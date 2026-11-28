@@ -99,6 +99,31 @@ export class GovernanceSystem {
     }
   }
 
+  ensureNation(tag: string, regime: RegimeType = 'autocracy'): void {
+    if (this.nations.has(tag)) return;
+    this.nationOrder.push(tag);
+    this.nations.set(tag, {
+      tag,
+      regime,
+      economyLaw: 'civilian',
+      conscriptionLaw: 'limited',
+      tradeLaw: 'priority_ration',
+      atWar: false,
+      atWarWithMajor: false,
+      homelandInvaded: false,
+      armyInferior: false,
+    });
+  }
+
+  hasLaw(tag: string, lawId: GovernanceLawId, slot?: GovernanceSlot): boolean {
+    const n = this.nations.get(tag);
+    if (!n) return false;
+    if (slot === 'economy') return n.economyLaw === lawId;
+    if (slot === 'conscription') return n.conscriptionLaw === lawId;
+    if (slot === 'trade') return n.tradeLaw === lawId;
+    return n.economyLaw === lawId || n.conscriptionLaw === lawId || n.tradeLaw === lawId;
+  }
+
   setWarFlags(
     tag: string,
     flags: Partial<Pick<NationGovernanceState, 'atWar' | 'atWarWithMajor' | 'homelandInvaded' | 'armyInferior'>>,

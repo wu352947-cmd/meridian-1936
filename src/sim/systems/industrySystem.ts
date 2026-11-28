@@ -41,6 +41,7 @@ export interface IndustryLawTechMods {
   exportSharePermille: number;
   factoryOutputModPermille: number;
   milOutputModPermille: number;
+  dockyardOutputModPermille?: number;
   buildSpeedModPermille: number;
   milBuildSpeedModPermille: number;
   synthBuildSpeedModPermille: number;
@@ -273,7 +274,7 @@ export class IndustrySystem {
         const outMult =
           spec.factoryKind === 'MIL'
             ? clampInt(FIXED_SCALE + m.factoryOutputModPermille + m.milOutputModPermille, 200, 3000)
-            : clampInt(FIXED_SCALE + m.factoryOutputModPermille, 200, 3000);
+            : clampInt(FIXED_SCALE + m.factoryOutputModPermille + (m.dockyardOutputModPermille ?? 0), 200, 3000);
         line.lastResourceMultPermille = resMult;
         line.lastDailyUnitsFixed = calcLineDailyUnitsFixed(spec, line.factories, line.masteryMicro, coh, outMult, resMult);
       }
@@ -624,6 +625,100 @@ export class IndustrySystem {
     else if (building === 'DOC') reg.doc += 1;
     else if (building === 'INFRA') reg.infra = Math.min(5, reg.infra + 1);
     else if (building === 'SYNTH') reg.synth += 1;
+  }
+
+  ensureNation(tag: string, cohesionByTag: ReadonlyMap<string, number>): void {
+    if (this.nations.has(tag)) return;
+    this.nationOrder.push(tag);
+    const lines = {} as Record<EquipmentType, LineState>;
+    for (const eq of EQUIPMENT_LIST) {
+      lines[eq] = {
+        factories: 0,
+        masteryMicro: MASTERY_INIT_MICRO,
+        masteryMaxMicro: MASTERY_MAX_INIT_MICRO,
+        stockpileFixed: eq === 'INF_EQ' ? 1200 * FIXED_SCALE : 200 * FIXED_SCALE,
+        lastDailyUnitsFixed: 0,
+        lastResourceMultPermille: FIXED_SCALE,
+      };
+    }
+    const zeroRes = (): ResourceBreakdown => ({ prod: 0, demand: 0, imported: 0, exported: 0, net: 0 });
+    this.nations.set(tag, {
+      tag,
+      economyLaw: 'civilian',
+      autoTrade: true,
+      civTotal: 0,
+      civConsumer: 0,
+      civTrade: 0,
+      civBuild: 0,
+      civIdle: 0,
+      milTotal: 0,
+      docTotal: 0,
+      convoysUsed: 0,
+      lines,
+      queue: [],
+      resources: { steel: zeroRes(), oil: zeroRes(), rare: zeroRes() },
+      deals: [],
+    });
+    this.recomputeEconomyPreview(cohesionByTag);
+  }
+
+  getRegionOwner(regionId: number): string {
+    return this.regionById.get(regionId)?.owner ?? '';
+  }
+
+  addBuildingImmediate(
+    tag: string,
+    regionId: number | undefined,
+    building: BuildingType,
+    count: number,
+    cohesionByTag: ReadonlyMap<string, number>,
+  ): boolean {
+    const nCount = Math.max(0, Math.trunc(count));
+    if (nCount <= 0) return false;
+    let reg = regionId !== undefined ? this.regionById.get(regionId) : undefined;
+    if (!reg || reg.owner !== tag) {
+      reg = this.regions.find((r) => r.owner === tag && (building !== 'DOC' || r.isCoastal))
+        ?? this.regions.find((r) => r.owner === tag);
+    }
+    if (!reg) return false;
+    for (let i = 0; i < nCount; i++) {
+      if (building === 'DOC' && !reg.isCoastal) break;
+      this.applyCompletedBuilding(reg, building);
+    }
+    const nation = this.nations.get(tag);
+    if (nation && building === 'MIL' && nation.lines.INF_EQ.factories === 0) {
+      nation.lines.INF_EQ.factories += nCount;
+    }
+    this.recomputeEconomyPreview(cohesionByTag);
+    return true;
+  }
+
+  addEquipmentImmediate(tag: string, eqType: EquipmentType, units: number): void {
+    const n = this.nations.get(tag);
+    if (!n || units === 0) return;
+    const line = n.lines[eqType];
+    line.stockpileFixed = Math.max(0, line.stockpileFixed + Math.trunc(units) * FIXED_SCALE);
+  }
+
+  transferRegionsByProvinces(
+    provinceIds: ReadonlySet<number>,
+    toTag: string,
+    cohesionByTag: ReadonlyMap<string, number>,
+  ): void {
+    let changed = false;
+    for (const def of REGIONS_1936) {
+      if (provinceIds.has(def.hubProvId)) {
+        const reg = this.regionById.get(def.id);
+        if (reg && reg.owner !== toTag) {
+          reg.owner = toTag;
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      this.ensureNation(toTag, cohesionByTag);
+      this.recomputeEconomyPreview(cohesionByTag);
+    }
   }
 
   private aggregateRegions(): Map<string, { civ: number; mil: number; doc: number; steel: number; oil: number; rare: number; hasCoastal: boolean }> {

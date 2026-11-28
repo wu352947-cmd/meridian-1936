@@ -4,7 +4,7 @@
  * Pure TypeScript — zero DOM/PIXI references.
  */
 import { ALL_PLAYABLE_NATIONS_1936 } from '../data/nations1936';
-import { getTechNode, STARTING_TECHS_BY_TAG, TECH_NODES } from '../data/techTree1936';
+import { getTechNode, STARTING_TECHS_BY_TAG, TECH_NODES, type TechBranchId } from '../data/techTree1936';
 import { applyModifierList, createEmptyModifiers, type NationModifiers } from './modifierTypes';
 import {
   calcTechActualDaysFixed,
@@ -17,12 +17,19 @@ import {
   type TechSnapshot,
 } from './techTypes';
 
+interface TechCategoryBonus {
+  category: TechBranchId | 'any';
+  bonusPermille: number;
+  uses: number;
+}
+
 interface ActiveSlotState {
   techId: string;
   progressMicro: number;
   dailyProgressMicro: number;
   aheadPenaltyPermille: number;
   actualDaysFixed: number;
+  slotBonusPermille?: number;
 }
 
 interface NationTechState {
@@ -31,6 +38,7 @@ interface NationTechState {
   completed: Set<string>;
   slots: Array<ActiveSlotState | null>;
   modifiers: NationModifiers;
+  bonuses: TechCategoryBonus[];
 }
 
 export class TechSystem {
@@ -57,9 +65,47 @@ export class TechSystem {
         completed,
         slots: Array.from({ length: p.researchSlots }, () => null),
         modifiers,
+        bonuses: [],
       });
     }
     this.recomputeAllRates(currentYear, getResearchBonus);
+  }
+
+  ensureNation(tag: string, slotCount = 2): void {
+    if (this.nations.has(tag)) return;
+    this.nationOrder.push(tag);
+    this.nations.set(tag, {
+      tag,
+      slotCount,
+      completed: new Set<string>(),
+      slots: Array.from({ length: slotCount }, () => null),
+      modifiers: createEmptyModifiers(),
+      bonuses: [],
+    });
+  }
+
+  addTechBonus(tag: string, category: TechBranchId | 'any', bonusPermille: number, uses: number): void {
+    const n = this.nations.get(tag);
+    if (!n || uses <= 0 || bonusPermille === 0) return;
+    n.bonuses.push({ category, bonusPermille: Math.trunc(bonusPermille), uses: Math.trunc(uses) });
+  }
+
+  addResearchSlot(tag: string, count = 1): void {
+    const n = this.nations.get(tag);
+    if (!n || count <= 0) return;
+    const add = Math.min(5 - n.slotCount, Math.trunc(count));
+    for (let i = 0; i < add; i++) {
+      n.slots.push(null);
+      n.slotCount += 1;
+    }
+  }
+
+  getSlotCount(tag: string): number {
+    return this.nations.get(tag)?.slotCount ?? 2;
+  }
+
+  getPendingBonuses(tag: string): readonly TechCategoryBonus[] {
+    return this.nations.get(tag)?.bonuses ?? [];
   }
 
   getTechModifiers(tag: string): Readonly<NationModifiers> {
@@ -115,12 +161,22 @@ export class TechSystem {
     }
     if (targetSlot < 0) return false;
 
+    let consumedBonus = 0;
+    const bIdx = n.bonuses.findIndex((b) => b.uses > 0 && (b.category === def.branch || b.category === 'any'));
+    if (bIdx >= 0) {
+      const rec = n.bonuses[bIdx]!;
+      consumedBonus = rec.bonusPermille;
+      rec.uses -= 1;
+      if (rec.uses <= 0) n.bonuses.splice(bIdx, 1);
+    }
+    const effBonus = researchBonusPermille + consumedBonus;
     n.slots[targetSlot] = {
       techId,
       progressMicro: 0,
-      dailyProgressMicro: calcTechDailyProgressMicro(def.baseDays, def.year, currentYear, researchBonusPermille),
+      dailyProgressMicro: calcTechDailyProgressMicro(def.baseDays, def.year, currentYear, effBonus),
       aheadPenaltyPermille: calcTechAheadPenaltyPermille(def.year, currentYear),
-      actualDaysFixed: calcTechActualDaysFixed(def.baseDays, def.year, currentYear, researchBonusPermille),
+      actualDaysFixed: calcTechActualDaysFixed(def.baseDays, def.year, currentYear, effBonus),
+      ...(consumedBonus !== 0 ? { slotBonusPermille: consumedBonus } : {}),
     };
     return true;
   }
@@ -145,9 +201,10 @@ export class TechSystem {
       if (!slot) continue;
       const def = getTechNode(slot.techId);
       if (!def) continue;
-      slot.dailyProgressMicro = calcTechDailyProgressMicro(def.baseDays, def.year, currentYear, researchBonusPermille);
+      const effBonus = researchBonusPermille + (slot.slotBonusPermille ?? 0);
+      slot.dailyProgressMicro = calcTechDailyProgressMicro(def.baseDays, def.year, currentYear, effBonus);
       slot.aheadPenaltyPermille = calcTechAheadPenaltyPermille(def.year, currentYear);
-      slot.actualDaysFixed = calcTechActualDaysFixed(def.baseDays, def.year, currentYear, researchBonusPermille);
+      slot.actualDaysFixed = calcTechActualDaysFixed(def.baseDays, def.year, currentYear, effBonus);
     }
   }
 
@@ -166,9 +223,10 @@ export class TechSystem {
         const def = getTechNode(slot.techId);
         if (!def) continue;
 
-        slot.dailyProgressMicro = calcTechDailyProgressMicro(def.baseDays, def.year, currentYear, bonus);
+        const effBonus = bonus + (slot.slotBonusPermille ?? 0);
+        slot.dailyProgressMicro = calcTechDailyProgressMicro(def.baseDays, def.year, currentYear, effBonus);
         slot.aheadPenaltyPermille = calcTechAheadPenaltyPermille(def.year, currentYear);
-        slot.actualDaysFixed = calcTechActualDaysFixed(def.baseDays, def.year, currentYear, bonus);
+        slot.actualDaysFixed = calcTechActualDaysFixed(def.baseDays, def.year, currentYear, effBonus);
         slot.progressMicro += slot.dailyProgressMicro;
 
         if (slot.progressMicro >= TECH_PROG_SCALE) {

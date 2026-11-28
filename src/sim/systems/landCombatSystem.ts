@@ -32,6 +32,7 @@ function warKey(a: string, b: string): string {
 export class LandCombatSystem {
   private wars = new Set<string>();
   private controllers = new Map<number, string>();
+  private ownerLookup: ((provId: number) => string) | null = null;
   private fortOverrides = new Map<number, number>();
   private battles = new Map<number, ActiveBattleState>();
   private pockets: EncircledPocketSnap[] = [];
@@ -52,9 +53,42 @@ export class LandCombatSystem {
     this.nextWipeoutId = 1;
   }
 
+  setOwnerLookup(fn: (provId: number) => string): void {
+    this.ownerLookup = fn;
+  }
+
   declareWar(tagA: string, tagB: string): void {
     if (!tagA || !tagB || tagA === tagB) return;
     this.wars.add(warKey(tagA, tagB));
+  }
+
+  whitePeace(tagA: string, tagB: string, army?: ArmySystem): void {
+    if (!tagA || !tagB || tagA === tagB) return;
+    this.wars.delete(warKey(tagA, tagB));
+    // End active battles between tagA and tagB and restore non-ceded occupations
+    for (const [pid, b] of [...this.battles.entries()]) {
+      const match =
+        (b.attackerTag === tagA && b.defenderTag === tagB) ||
+        (b.attackerTag === tagB && b.defenderTag === tagA);
+      if (match) {
+        if (army) {
+          for (const br of army.getAllBrigades()) {
+            if (br.inCombatBattleId === b.id) br.inCombatBattleId = null;
+          }
+        }
+        this.battles.delete(pid);
+      }
+    }
+    for (const [pid, ctrl] of [...this.controllers.entries()]) {
+      const owner = this.getOwnerOf(pid);
+      if ((ctrl === tagA && owner === tagB) || (ctrl === tagB && owner === tagA)) {
+        this.controllers.delete(pid);
+      }
+    }
+  }
+
+  private getOwnerOf(provId: number): string {
+    return this.ownerLookup ? this.ownerLookup(provId) : (getSimProvince(provId)?.owner ?? '');
   }
 
   areAtWar = (tagA: string, tagB: string): boolean => {
@@ -76,21 +110,25 @@ export class LandCombatSystem {
     const out = new Set<string>();
     for (const k of this.wars) {
       const [a, b] = k.split(':') as [string, string];
-      out.add(a);
-      out.add(b);
+      if (a) out.add(a);
+      if (b) out.add(b);
     }
     return out;
   }
 
   getController = (provId: number): string => {
-    return this.controllers.get(provId) ?? getSimProvince(provId)?.owner ?? '';
+    return this.controllers.get(provId) ?? this.getOwnerOf(provId);
   };
 
   setController(provId: number, newController: string): void {
-    const p = getSimProvince(provId);
-    if (!p) return;
-    if (p.owner === newController) this.controllers.delete(provId);
+    const owner = this.getOwnerOf(provId);
+    if (!owner) return;
+    if (owner === newController) this.controllers.delete(provId);
     else this.controllers.set(provId, newController);
+  }
+
+  clearControllerOverride(provId: number): void {
+    this.controllers.delete(provId);
   }
 
   setFortLevelOverride(provId: number, level: number): void {
@@ -298,7 +336,7 @@ export class LandCombatSystem {
       .sort((a, b) => a[0] - b[0])
       .map(([provId, controller]) => ({
         provId,
-        coreOwner: getSimProvince(provId)?.owner ?? '',
+        coreOwner: this.getOwnerOf(provId),
         controller,
       }));
     const battles = [...this.battles.values()]

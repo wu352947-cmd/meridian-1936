@@ -102,6 +102,34 @@ export class ManpowerSystem {
     n.casualties += delta;
   }
 
+  ensureNation(tag: string, corePop: number, baseRatePermille: number, rateModifierPermille: number): void {
+    if (this.nations.has(tag)) return;
+    this.nationOrder.push(tag);
+    const effPop = calcEffectivePop(corePop, 0);
+    const maxMp = calcMaxManpower(effPop, baseRatePermille, rateModifierPermille);
+    this.nations.set(tag, {
+      tag,
+      corePop,
+      nonCorePop: 0,
+      effectivePop: effPop,
+      baseRatePermille,
+      rateModifierPermille,
+      maxManpower: maxMp,
+      mobilizedPool: maxMp,
+      deployed: 0,
+      inTraining: 0,
+      casualties: 0,
+    });
+  }
+
+  addManpowerBonus(tag: string, men: number): void {
+    const n = this.nations.get(tag);
+    const delta = Math.trunc(men);
+    if (!n || delta === 0) return;
+    n.mobilizedPool = Math.max(0, n.mobilizedPool + delta);
+    if (n.mobilizedPool > n.maxManpower) n.maxManpower = n.mobilizedPool;
+  }
+
   /** Recalculate max cap immediately when laws/modifiers change; upward gap fills smoothly over time. */
   syncRates(tag: string, baseRatePermille: number, rateModifierPermille: number): void {
     const n = this.nations.get(tag);

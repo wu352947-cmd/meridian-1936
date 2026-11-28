@@ -24,6 +24,8 @@ export const COUNTRIES_1936: Record<string, CountryInfo> = {
   POL: { tag: 'POL', nameZh: '波兰共和国', nameEn: 'Poland', shortZh: '波兰', color: '#A86478', faction: 'neutral', capitalZh: '华沙', ideologyZh: '军政威权' },
   DNZ: { tag: 'DNZ', nameZh: '但泽自由市', nameEn: 'Free City of Danzig', shortZh: '但泽', color: '#C7B28E', faction: 'neutral', capitalZh: '但泽', ideologyZh: '国联托管自由市' },
   SPR: { tag: 'SPR', nameZh: '西班牙共和国', nameEn: 'Spanish Republic', shortZh: '西班牙', color: '#C48A47', faction: 'neutral', capitalZh: '马德里', ideologyZh: '议会共和' },
+  SPA: { tag: 'SPA', nameZh: '西班牙国民军', nameEn: 'Nationalist Spain', shortZh: '国民西班牙', color: '#B3633D', faction: 'axis', capitalZh: '萨拉曼卡', ideologyZh: '军政威权' },
+  VIC: { tag: 'VIC', nameZh: '维希行政区', nameEn: 'Vichy Administration', shortZh: '维希法国', color: '#7D8FA4', faction: 'neutral', capitalZh: '克莱蒙费朗', ideologyZh: '威权临时政府' },
   CZE: { tag: 'CZE', nameZh: '捷克斯洛伐克', nameEn: 'Czechoslovakia', shortZh: '捷克斯洛伐克', color: '#4E7A7D', faction: 'neutral', capitalZh: '布拉格', ideologyZh: '议会共和' },
   AUS: { tag: 'AUS', nameZh: '奥地利联邦', nameEn: 'Austria', shortZh: '奥地利', color: '#C8BDB0', faction: 'neutral', capitalZh: '维也纳', ideologyZh: '保守法团' },
   HUN: { tag: 'HUN', nameZh: '匈牙利王国', nameEn: 'Hungary', shortZh: '匈牙利', color: '#8F6B58', faction: 'neutral', capitalZh: '布达佩斯', ideologyZh: '摄政王国' },

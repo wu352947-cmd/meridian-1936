@@ -53,6 +53,7 @@ export class MapStage {
   private readonly world = new Container();
   private readonly meta: EuropeMapMeta;
   private readonly provById = new Map<number, ProvinceRecord>();
+  private readonly initialOwnerByProv = new Map<number, string>();
   private readonly ownerIdx: Map<string, number>;
   private readonly pickGrid: Uint16Array;
   private readonly pickW: number;
@@ -115,7 +116,10 @@ export class MapStage {
     this.pickH = bundle.pickHeight;
     this.cbs = cbs;
 
-    for (const p of this.meta.provinces) this.provById.set(p.id, p);
+    for (const p of this.meta.provinces) {
+      this.provById.set(p.id, p);
+      this.initialOwnerByProv.set(p.id, p.owner);
+    }
     this.ownerIdx = buildOwnerIndexMap(this.meta.provinces);
 
     // 1. Upload bit-exact province_id texture (NEAREST, NO premultiplyAlpha, NO mipmaps!)

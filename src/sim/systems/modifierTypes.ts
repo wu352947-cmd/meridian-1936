@@ -30,7 +30,13 @@ export type ModifierKey =
   | 'submarine_raiding'
   | 'naval_firepower'
   | 'amphibious_bonus'
-  | 'air_intercept';
+  | 'air_intercept'
+  | 'dockyard_output'
+  | 'repair_speed'
+  | 'resistance_decay'
+  | 'ap_gain'
+  | 'fort_defense'
+  | 'planning_speed';
 
 export interface ModifierEntry {
   key: ModifierKey;
@@ -68,6 +74,12 @@ export const ALL_MODIFIER_KEYS: readonly ModifierKey[] = [
   'naval_firepower',
   'amphibious_bonus',
   'air_intercept',
+  'dockyard_output',
+  'repair_speed',
+  'resistance_decay',
+  'ap_gain',
+  'fort_defense',
+  'planning_speed',
 ];
 
 export function createEmptyModifiers(): NationModifiers {

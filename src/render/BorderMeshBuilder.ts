@@ -317,6 +317,37 @@ export class BorderMeshBuilder {
     return this.decodedArcs;
   }
 
+  /** Recompute international & provincial borders after territorial transfers/annexations (Batch 08). */
+  rebuildDynamicBorders(): void {
+    this.intlBorderG.clear();
+    this.provBorderHaloG.clear();
+    this.provBorderGuideG.clear();
+    this.provBorderG.clear();
+
+    for (const arc of this.decodedArcs) {
+      if (arc.points.length < 2) continue;
+      if (arc.hasLand && !arc.hasSea) {
+        arc.owners.clear();
+        for (const pid of arc.provIds) {
+          const p = this.provById.get(pid);
+          if (p && !p.isSea) arc.owners.add(p.owner);
+        }
+        if (arc.owners.size > 1) {
+          drawPolyline(this.intlBorderG, arc.points);
+        } else if (arc.provIds.size > 1) {
+          drawDashedPolyline(this.provBorderHaloG, arc.points, 6.0, 2.4);
+          drawPolyline(this.provBorderGuideG, arc.points);
+          drawDashedPolyline(this.provBorderG, arc.points, 5.8, 2.4);
+        }
+      }
+    }
+
+    this.provBorderHaloG.stroke({ width: 1.50, color: 0xf0e7d6, alpha: 0.23, cap: 'round' });
+    this.provBorderGuideG.stroke({ width: 0.44, color: 0x322a22, alpha: 0.29, join: 'round', cap: 'round' });
+    this.provBorderG.stroke({ width: 0.90, color: 0x261f19, alpha: 0.90, cap: 'round' });
+    this.intlBorderG.stroke({ width: 2.05, color: 0x1c1815, alpha: 0.97, join: 'round', cap: 'round' });
+  }
+
   updateLod(zoom: number): void {
     let provAlpha = 0;
     if (zoom >= 0.90 && zoom < 1.55) {

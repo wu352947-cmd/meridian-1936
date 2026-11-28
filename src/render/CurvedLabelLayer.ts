@@ -1,4 +1,5 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { getCountryInfo } from '../data/countries1936';
 import type { CountryLabelCurve, EuropeMapMeta, ProvinceRecord } from '../types/map';
 
 interface QuadBezier {
@@ -89,6 +90,8 @@ export class CurvedLabelLayer {
   private readonly cityItems: CityLabelItem[] = [];
   private readonly provLabels: Array<{ prov: ProvinceRecord; label: Text; w: number; h: number }> = [];
   private lastPlacedBoxes: Array<[number, number, number, number]> = [];
+  private lastZoom = 1.0;
+  private lastView?: ViewportRect;
 
   getPlacedScreenBoxes(): ReadonlyArray<[number, number, number, number]> {
     return this.lastPlacedBoxes;
@@ -107,7 +110,11 @@ export class CurvedLabelLayer {
 
     for (const c of curves) {
       if (skipAsMicro.has(c.tag)) continue;
+      this.addCountryLabelItem(c);
+    }
+  }
 
+  private addCountryLabelItem(c: CountryLabelCurve): void {
       const container = new Container();
       const chars = Array.from(c.nameZh);
       const b: QuadBezier = { p0: c.curve[0], p1: c.curve[1], p2: c.curve[2] };
@@ -159,7 +166,94 @@ export class CurvedLabelLayer {
         minZoom,
         maxZoom,
       });
+  }
+
+  /** Refit curved country labels for countries whose territorial footprint changed (Batch 08/09). */
+  rebuildAffected(affectedTags: ReadonlySet<string>, provinces: readonly ProvinceRecord[]): void {
+    if (affectedTags.size === 0) return;
+    const skipAsMicro = new Set(['DNZ', 'LUX', 'SEA', 'EDG']);
+
+    for (let i = this.countryItems.length - 1; i >= 0; i--) {
+      const item = this.countryItems[i]!;
+      if (affectedTags.has(item.curve.tag)) {
+        this.countryGroup.removeChild(item.container);
+        item.container.destroy({ children: true });
+        this.countryItems.splice(i, 1);
+      }
     }
+
+    for (const tag of affectedTags) {
+      if (skipAsMicro.has(tag)) continue;
+      let owned = provinces.filter((p) => !p.isSea && p.owner === tag);
+      if (owned.length === 0) continue;
+      const euOnly = owned.filter((p) => p.cy < 2520);
+      if (euOnly.length > 0 && (tag === 'FRA' || tag === 'ITA' || tag === 'GBR' || tag === 'SPR' || tag === 'SPA' || tag === 'VIC')) {
+        owned = euOnly;
+      }
+
+      let totalArea = 0;
+      let wx = 0;
+      let wy = 0;
+      for (const p of owned) {
+        const w = Math.max(120, p.areaPx);
+        totalArea += w;
+        wx += p.cx * w;
+        wy += p.cy * w;
+      }
+      const cx = wx / totalArea;
+      const cy = wy / totalArea;
+
+      // Principal axis from area-weighted covariance of province centroids
+      let sxx = 0;
+      let sxy = 0;
+      let syy = 0;
+      for (const p of owned) {
+        const w = Math.max(120, p.areaPx);
+        const dx = p.cx - cx;
+        const dy = p.cy - cy;
+        sxx += w * dx * dx;
+        sxy += w * dx * dy;
+        syy += w * dy * dy;
+      }
+      let angle = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+      const maxTilt = (34 * Math.PI) / 180;
+      if (angle > Math.PI / 2) angle -= Math.PI;
+      if (angle < -Math.PI / 2) angle += Math.PI;
+      angle = Math.max(-maxTilt, Math.min(maxTilt, angle));
+      const ux = Math.cos(angle);
+      const uy = Math.sin(angle);
+
+      let minProj = 0;
+      let maxProj = 0;
+      for (const p of owned) {
+        const proj = (p.cx - cx) * ux + (p.cy - cy) * uy;
+        if (proj < minProj) minProj = proj;
+        if (proj > maxProj) maxProj = proj;
+      }
+      const halfSpan = Math.max(42, (maxProj - minProj) * 0.44 + Math.sqrt(totalArea) * 0.12);
+      const p0: [number, number] = [cx - ux * halfSpan, cy - uy * halfSpan];
+      const p2: [number, number] = [cx + ux * halfSpan, cy + uy * halfSpan];
+      const arch = Math.min(18, halfSpan * 0.09);
+      const p1: [number, number] = [cx - uy * arch, cy - Math.abs(ux) * arch];
+      const info = getCountryInfo(tag);
+      const nameZh = info.shortZh || info.nameZh;
+      const spanPx = halfSpan * 2;
+      const fontSize = Math.round(Math.max(14, Math.min(40, Math.min(Math.sqrt(totalArea) * 0.135, (spanPx / Math.max(nameZh.length, 2)) * 0.85))));
+
+      this.addCountryLabelItem({
+        tag,
+        nameZh,
+        nameEn: info.nameEn,
+        curve: [p0, p1, p2],
+        spanPx,
+        areaPx: totalArea,
+        fontSize,
+        priority: Math.round(totalArea),
+      });
+    }
+
+    this.countryItems.sort((a, b) => b.curve.priority - a.curve.priority);
+    this.updateLod(this.lastZoom, this.lastView);
   }
 
   private buildCityAndProvinceLabels(provinces: ProvinceRecord[]): void {
@@ -271,6 +365,8 @@ export class CurvedLabelLayer {
   }
 
   updateLod(zoom: number, view?: ViewportRect): void {
+    this.lastZoom = zoom;
+    this.lastView = view;
     const invScale = 1 / Math.max(0.45, zoom);
     const placed: Array<[number, number, number, number]> = [];
     const vw = view?.vw ?? 1440;

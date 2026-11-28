@@ -70,6 +70,13 @@ const FLAG_MAP: Record<string, string> = {
     `<rect y="8.3" width="30" height="3.4" fill="#B8292F"/>`,
   ),
   FRA: v3('#1E3F7A', '#F2EFE9', '#C0322E'),
+  VIC: v3(
+    '#244678',
+    '#EDE7DA',
+    '#B53632',
+    `<rect x="13.5" y="7.5" width="3" height="5" fill="#C5A059" stroke="#1E1C1A" stroke-width="0.4"/>` +
+      `<circle cx="15" cy="10" r="1.05" fill="#F2EFE9"/>`,
+  ),
   POL: h2('#F2EFE9', '#C42B3B'),
   DNZ: wrap(
     `<rect width="30" height="20" fill="#B8292F"/>` +

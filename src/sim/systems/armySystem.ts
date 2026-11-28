@@ -557,6 +557,66 @@ export class ArmySystem {
     return this.spawnBrigadeInternal(owner, template, provinceId, armyId, orgPermille, strengthPermille);
   }
 
+  spawnEventBrigade(
+    owner: string,
+    template: BrigadeType,
+    provinceId: number,
+    armyNameZh?: string,
+  ): BrigadeState {
+    let army = this.armies.find((a) => a.owner === owner && a.brigadeIds.length < MAX_ARMY_BRIGADES) ?? null;
+    if (!army) {
+      const idx = this.armies.filter((a) => a.owner === owner).length;
+      army = this.spawnArmyInternal(
+        owner,
+        armyNameZh ?? `${owner} 第${idx + 1}集团军`,
+        ARMY_COLORS[idx % ARMY_COLORS.length]!,
+        null,
+      );
+    }
+    return this.spawnBrigadeInternal(owner, template, provinceId, army.id, 1000, 1000);
+  }
+
+  transferOrDisbandForAnnex(fromTag: string, toTag: string, absorbArmy = false): void {
+    const targetBrigades = this.brigades.filter((b) => b.owner === fromTag);
+    if (absorbArmy) {
+      let destArmy = this.armies.find((a) => a.owner === toTag && a.brigadeIds.length < MAX_ARMY_BRIGADES) ?? null;
+      if (!destArmy) {
+        destArmy = this.spawnArmyInternal(toTag, '整编混成集团军', ARMY_COLORS[0]!, null);
+      }
+      for (const b of targetBrigades) {
+        b.owner = toTag;
+        b.armyId = destArmy.id;
+        b.path = [];
+        b.moveTargetProvId = null;
+        if (!destArmy.brigadeIds.includes(b.id)) destArmy.brigadeIds.push(b.id);
+      }
+    } else {
+      for (const b of targetBrigades) this.removeBrigade(b.id);
+    }
+    for (const a of this.armies.filter((x) => x.owner === fromTag)) {
+      this.armyById.delete(a.id);
+    }
+    this.armies = this.armies.filter((x) => x.owner !== fromTag);
+    this.training = this.training.filter((o) => o.owner !== fromTag);
+  }
+
+  relocateBrigadesFromProvinces(
+    provinceIds: ReadonlySet<number>,
+    displacedTag: string,
+    fallbackProvId: number | null,
+  ): void {
+    for (const b of this.brigades) {
+      if (b.owner === displacedTag && provinceIds.has(b.provinceId)) {
+        if (fallbackProvId !== null) {
+          b.provinceId = fallbackProvId;
+          b.path = [];
+          b.moveTargetProvId = null;
+          b.inCombatBattleId = null;
+        }
+      }
+    }
+  }
+
   removeBrigade(id: number): BrigadeState | null {
     const b = this.brigadeById.get(id);
     if (!b) return null;
