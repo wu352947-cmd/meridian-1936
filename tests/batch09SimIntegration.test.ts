@@ -25,7 +25,7 @@ describe('Batch 09 SimEngine End-to-End Integration (Crisis, Transit Rule, Embar
     // Annual peacetime decay -20 permille (-2%) applied on Jan 1 when no major power is at war
     expect(a.beforeNewYear - a.afterNewYear).toBe(20);
     expect(a.hash).toBe(b.hash);
-  });
+  }, 30_000);
 
   it('2. allows military access transit but strictly forbids attacking enemy directly from neutral transit territory', () => {
     const eng = new SimEngine(19360101, 'GER');

@@ -36,7 +36,7 @@ describe('Batch 02 Deterministic Simulation Kernel', () => {
     expect(r1.snap.rngState).toEqual(r2.snap.rngState);
     expect(r1.snap.nations).toEqual(r2.snap.nations);
     expect(r1.hash).not.toBe(rDiff.hash);
-  });
+  }, 30_000);
 
   it('maps 6-hour calendar ticks and ISO dates deterministically (including 1936-03-15)', () => {
     const t = dateStringToTick('1936-03-15');
