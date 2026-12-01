@@ -19,10 +19,11 @@ import { PocketLayer } from './PocketLayer';
 import { SupplyOverlayLayer } from './SupplyOverlayLayer';
 import { TerrainDetailLayer } from './TerrainDetailLayer';
 import { UnitCounterLayer, type CounterHitItem } from './UnitCounterLayer';
-import { buildOwnerIndexMap, fillProvinceLuts } from './lutPalette';
+import { buildOwnerIndexMap, fillProvinceLuts, type DiplomacyOverlayContext } from './lutPalette';
 import { createProvinceLutShader } from './shaders/provinceLut';
 import type { ArmySnap, BrigadeSnap } from '../sim/systems/armyTypes';
 import type { CombatSystemSnapshot, ProvinceBattleSnap } from '../sim/systems/combatTypes';
+import type { DeclareWarPreview, DiplomacySnapshot } from '../sim/systems/diplomacyTypes';
 import type { RegionDynamicSnap } from '../sim/systems/industryTypes';
 import type { ActiveSupplyHubSnap } from '../sim/systems/supplyTypes';
 import type { OrderToolMode } from '../ui/store/simStore';
@@ -91,6 +92,10 @@ export class MapStage {
   private hoveredProvId: number | null = null;
   private regionsById = new Map<number, RegionDynamicSnap>();
   private controllerByProv = new Map<number, string>();
+  private diploSnap: DiplomacySnapshot | null = null;
+  private warPreview: DeclareWarPreview | null = null;
+  private diploDrawerTarget: string | null = null;
+  private diploOverlayCtx: DiplomacyOverlayContext | null = null;
 
   // Camera state: world point centered in viewport + zoom scale
   private camX = 1880;
@@ -333,7 +338,71 @@ export class MapStage {
   setColorblind(enabled: boolean): void {
     this.colorblind = enabled;
     this.lutShader.resources.mapUniforms.uniforms.uColorblind = enabled ? 1.0 : 0.0;
+    this.rebuildDiplomacyOverlay();
     this.refreshLuts();
+  }
+
+  updateDiplomacyOverlay(
+    diplo: DiplomacySnapshot | null,
+    warPreview: DeclareWarPreview | null,
+    diploDrawerTarget: string | null,
+  ): void {
+    this.diploSnap = diplo;
+    this.warPreview = warPreview;
+    this.diploDrawerTarget = diploDrawerTarget;
+    this.rebuildDiplomacyOverlay();
+    this.refreshLuts();
+  }
+
+  private rebuildDiplomacyOverlay(): void {
+    const d = this.diploSnap;
+    const wp = this.warPreview;
+    const focus = wp ? wp.attackerTag : (this.selectedOwner ?? this.playerTag);
+
+    const factionMembers = new Set<string>();
+    const milAccessTags = new Set<string>();
+    const warOrTargetTags = new Set<string>();
+    const guarantorOrCascadeTags = new Set<string>();
+    const previewTargetTags = new Set<string>(wp ? wp.directEnemies : []);
+    const previewCascadeTags = new Set<string>(wp ? [...wp.factionAllies, ...wp.guarantors] : []);
+
+    if (d) {
+      const fac = d.factions.find((f) => f.members.includes(focus));
+      if (fac) for (const m of fac.members) if (m !== focus) factionMembers.add(m);
+      for (const [host, mover] of d.milAccessAll) {
+        if (mover === focus) milAccessTags.add(host);
+        else if (host === focus) milAccessTags.add(mover);
+      }
+      for (const w of d.wars) {
+        if (w.attackers.includes(focus)) for (const t of w.defenders) warOrTargetTags.add(t);
+        else if (w.defenders.includes(focus)) for (const t of w.attackers) warOrTargetTags.add(t);
+      }
+      for (const u of d.ultimatums) {
+        if (u.attackerTag === focus) warOrTargetTags.add(u.targetTag);
+      }
+      for (const [g, t] of d.guaranteesAll) {
+        if (g === focus) guarantorOrCascadeTags.add(t);
+        else if (t === focus) guarantorOrCascadeTags.add(g);
+        // Also highlight guarantors of any active war/ultimatum target of focus
+        if (warOrTargetTags.has(t) && g !== focus) guarantorOrCascadeTags.add(g);
+      }
+    }
+
+    this.diploOverlayCtx = {
+      focusTag: focus,
+      factionMembers,
+      milAccessTags,
+      warOrTargetTags,
+      guarantorOrCascadeTags,
+      previewTargetTags,
+      previewCascadeTags,
+    };
+    this.borders.setDiplomacyOverlay(
+      this.diploDrawerTarget,
+      previewTargetTags,
+      previewCascadeTags,
+      this.colorblind,
+    );
   }
 
   updateSupplyOverlay(
@@ -380,6 +449,7 @@ export class MapStage {
     if (!changed) return;
     this.borders.rebuildDynamicBorders();
     this.labels.rebuildAffected(affectedTags, this.meta.provinces);
+    this.rebuildDiplomacyOverlay();
     this.refreshLuts();
   }
 
@@ -455,6 +525,7 @@ export class MapStage {
     this.selectedOwner = prov && !prov.isSea ? prov.owner : null;
     this.borders.setSelection(this.selectedOwner, this.selectedProvId);
     this.borders.setHover(this.hoveredProvId);
+    this.rebuildDiplomacyOverlay();
     this.refreshLuts();
     this.cbs.onSelectProvince(prov);
   }
@@ -509,6 +580,7 @@ export class MapStage {
       regionsById: this.regionsById,
       controllerByProv: this.controllerByProv,
       supplyByProv: this.supplyByProv,
+      diploOverlay: this.diploOverlayCtx,
       colorblind: this.colorblind,
       simTick: this.simTick,
       primaryBuf: this.primaryBuf,

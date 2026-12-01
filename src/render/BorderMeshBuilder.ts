@@ -87,6 +87,7 @@ export class BorderMeshBuilder {
   private readonly riverMinorG = new Graphics();
   private readonly coastG = new Graphics();
   private readonly intlBorderG = new Graphics();
+  private readonly diploOverlayG = new Graphics();
   private readonly hoverBorderG = new Graphics();
   private readonly selectGlowG = new Graphics();
 
@@ -114,6 +115,7 @@ export class BorderMeshBuilder {
       this.provBorderG,
       this.coastG,
       this.intlBorderG,
+      this.diploOverlayG,
       this.hoverBorderG,
       this.selectGlowG,
     );
@@ -311,6 +313,48 @@ export class BorderMeshBuilder {
     this.hoverBorderG.stroke({ width: 2.2, color: 0x221c16, alpha: 0.34, join: 'round', cap: 'round' });
     for (const arc of provArcs) drawPolyline(this.hoverBorderG, arc.points);
     this.hoverBorderG.stroke({ width: 1.15, color: 0xd9b86c, alpha: 0.92, join: 'round', cap: 'round' });
+  }
+
+  /** Batch 09: 4px vermilion diplomacy outer glow, war-target alert frame & amber dashed cascade borders. */
+  setDiplomacyOverlay(
+    glowTag: string | null,
+    previewTargets: ReadonlySet<string>,
+    previewCascades: ReadonlySet<string>,
+    colorblind = false,
+  ): void {
+    this.diploOverlayG.clear();
+    const outerArcsOf = (tag: string) =>
+      this.decodedArcs.filter((arc) => arc.owners.has(tag) && (arc.hasSea || arc.owners.size > 1));
+
+    if (glowTag && !previewTargets.has(glowTag) && !previewCascades.has(glowTag)) {
+      const arcs = outerArcsOf(glowTag);
+      if (arcs.length > 0) {
+        for (const a of arcs) drawPolyline(this.diploOverlayG, a.points);
+        this.diploOverlayG.stroke({ width: 4.6, color: 0xb83a2d, alpha: 0.42, join: 'round', cap: 'round' });
+        for (const a of arcs) drawPolyline(this.diploOverlayG, a.points);
+        this.diploOverlayG.stroke({ width: 1.8, color: 0xd94b38, alpha: 0.90, join: 'round', cap: 'round' });
+      }
+    }
+
+    for (const tgt of previewTargets) {
+      const arcs = outerArcsOf(tgt);
+      if (arcs.length === 0) continue;
+      const red = colorblind ? 0xd55e00 : 0xc83228;
+      for (const a of arcs) drawPolyline(this.diploOverlayG, a.points);
+      this.diploOverlayG.stroke({ width: 5.5, color: red, alpha: 0.36, join: 'round', cap: 'round' });
+      for (const a of arcs) drawPolyline(this.diploOverlayG, a.points);
+      this.diploOverlayG.stroke({ width: 2.3, color: red, alpha: 0.96, join: 'round', cap: 'round' });
+    }
+
+    for (const cas of previewCascades) {
+      const arcs = outerArcsOf(cas);
+      if (arcs.length === 0) continue;
+      const amber = colorblind ? 0xe69f00 : 0xf0a028;
+      for (const a of arcs) drawDashedPolyline(this.diploOverlayG, a.points, 12.0, 7.0);
+      this.diploOverlayG.stroke({ width: 5.2, color: 0x1e1610, alpha: 0.46, join: 'round', cap: 'round' });
+      for (const a of arcs) drawDashedPolyline(this.diploOverlayG, a.points, 12.0, 7.0);
+      this.diploOverlayG.stroke({ width: 2.9, color: amber, alpha: 0.98, join: 'round', cap: 'round' });
+    }
   }
 
   getDecodedArcs(): readonly DecodedArc[] {

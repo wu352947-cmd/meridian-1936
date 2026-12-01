@@ -33,11 +33,20 @@ import {
   type AppActions,
 } from './store/simStore';
 
-const DIPLO_FACTION_LEGEND: Array<{ label: string; color: string; hatch?: boolean }> = [
-  { label: '协约同盟', color: '#4B7098' },
-  { label: '中欧同盟', color: '#9C4842' },
-  { label: '东方共同体', color: '#963E3A' },
-  { label: '中立国', color: '#A8A091' },
+const DIPLO_LEGEND_STD: Array<{ label: string; color: string; hatch?: boolean }> = [
+  { label: '本国', color: '#3E945B' },
+  { label: '同阵营', color: '#4889C4' },
+  { label: '军事通行', color: '#37A6A3' },
+  { label: '宣战/目标', color: '#C83B32' },
+  { label: '担保/连锁', color: '#D98C2B' },
+];
+
+const DIPLO_LEGEND_CB: Array<{ label: string; color: string; hatch?: boolean }> = [
+  { label: '本国', color: '#2268B2' },
+  { label: '同阵营', color: '#56B4E9' },
+  { label: '军事通行', color: '#009E73' },
+  { label: '宣战/目标', color: '#D55E00' },
+  { label: '担保/连锁', color: '#E69F00' },
 ];
 
 const SUPPLY_LEGEND_STD: Array<{ label: string; color: string; hatch?: boolean }> = [
@@ -184,8 +193,8 @@ export function AppShell({ actions }: Props) {
   const legendItems =
     mode === 'supply'
       ? (colorblind ? SUPPLY_LEGEND_CB : SUPPLY_LEGEND_STD)
-      : mode === 'diplomacy' && (!selected || selected.isSea)
-        ? DIPLO_FACTION_LEGEND
+      : mode === 'diplomacy'
+        ? (colorblind ? DIPLO_LEGEND_CB : DIPLO_LEGEND_STD)
         : LEGENDS[mode];
 
   return (
@@ -211,13 +220,13 @@ export function AppShell({ actions }: Props) {
                   {item.label}
                 </span>
               ))}
-              {mode === 'supply' && (
+              {(mode === 'supply' || mode === 'diplomacy') && (
                 <button
                   type="button"
                   class={`staff-btn${colorblind ? ' active' : ''}`}
                   style="padding:1px 6px;font-size:10px;margin-left:2px;"
                   onClick={() => actions.toggleColorblindMode()}
-                  title="切换色盲安全蓝-灰-橙补给色表 (Okabe-Ito)"
+                  title="切换色盲安全色表 (Okabe-Ito)"
                 >
                   {colorblind ? '色盲色表: 开' : '色盲色表'}
                 </button>

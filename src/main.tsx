@@ -54,6 +54,7 @@ import {
   selectedDiploTargetSig,
   simArmySig,
   simCombatSig,
+  simDiplomacySig,
   simIndustrySig,
   simLogisticsSig,
   simPlayerTagSig,
@@ -61,6 +62,7 @@ import {
   simSupplyByProvSig,
   simTerritorySig,
   simTickSig,
+  simWarPreviewSig,
   type AppActions,
 } from './ui/store/simStore';
 
@@ -140,6 +142,7 @@ async function bootstrap(): Promise<void> {
     },
     toggleDrawer: (tab) => {
       activeDrawerSig.value = tab;
+      syncDiplomacyStage();
     },
     queueConstruction: (regionId, building) => {
       sim?.queueConstruction(regionId, building);
@@ -238,6 +241,7 @@ async function bootstrap(): Promise<void> {
       selectedBattleProvIdSig.value = provId;
       activeDrawerSig.value = 'battle';
       syncArmyStage();
+    syncDiplomacyStage();
     },
     openDirectiveModal: (open) => {
       const next = typeof open === 'boolean' ? open : !directiveModalOpenSig.value;
@@ -261,6 +265,7 @@ async function bootstrap(): Promise<void> {
     },
     selectDiploTarget: (tag) => {
       selectedDiploTargetSig.value = tag;
+      syncDiplomacyStage();
     },
     diploAction: (targetTag, kind, lendLeaseEq) => {
       sim?.diploAction(targetTag, kind, lendLeaseEq);
@@ -296,6 +301,12 @@ async function bootstrap(): Promise<void> {
     render(<AppShell actions={actions} />, uiRoot);
   }
 
+  const syncDiplomacyStage = () => {
+    if (!stage) return;
+    const glowTarget = activeDrawerSig.value === 'diplomacy' ? selectedDiploTargetSig.value : null;
+    stage.updateDiplomacyOverlay(simDiplomacySig.value, simWarPreviewSig.value, glowTarget);
+  };
+
   const syncArmyStage = () => {
     const army = simArmySig.value;
     if (!army || !stage) return;
@@ -329,6 +340,9 @@ async function bootstrap(): Promise<void> {
             logistics?.allHubs ?? null,
             snap.tick,
           );
+        }
+        if (stage && diploBundle) {
+          syncDiplomacyStage();
         }
       },
     });
@@ -494,6 +508,7 @@ async function bootstrap(): Promise<void> {
       selectedBattleProvIdSig.value = (requested ?? simCombatSig.value.battles[0]!).provinceId;
     }
     syncArmyStage();
+    syncDiplomacyStage();
 
     actions.setMode(harness.mapmode);
     if (harness.cam) {

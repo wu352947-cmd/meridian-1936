@@ -87,13 +87,39 @@ function airSeaPreviewColor(p: ProvinceRecord): [number, number, number] {
   return [168, 164, 154];
 }
 
-/** Diplomacy lens color relative to selected country (or faction blocs if none selected). */
+export interface DiplomacyOverlayContext {
+  focusTag: string;
+  factionMembers: ReadonlySet<string>;
+  milAccessTags: ReadonlySet<string>;
+  warOrTargetTags: ReadonlySet<string>;
+  guarantorOrCascadeTags: ReadonlySet<string>;
+  previewTargetTags: ReadonlySet<string>;
+  previewCascadeTags: ReadonlySet<string>;
+}
+
+/** Diplomacy lens color relative to selected/player country (standard + colorblind-safe Okabe-Ito). */
 function diplomacyColor(
   p: ProvinceRecord,
   focusOwner: string | null,
+  diploCtx?: DiplomacyOverlayContext | null,
+  colorblind = false,
 ): [number, number, number] {
   const info = COUNTRIES_1936[p.owner];
   if (!info) return [184, 178, 168];
+
+  if (diploCtx) {
+    if (p.owner === diploCtx.focusTag) return colorblind ? [34, 104, 178] : [62, 148, 91];
+    if (diploCtx.previewTargetTags.has(p.owner) || diploCtx.warOrTargetTags.has(p.owner)) {
+      return colorblind ? [213, 94, 0] : [200, 59, 50];
+    }
+    if (diploCtx.previewCascadeTags.has(p.owner) || diploCtx.guarantorOrCascadeTags.has(p.owner)) {
+      return colorblind ? [230, 159, 0] : [217, 140, 43];
+    }
+    if (diploCtx.factionMembers.has(p.owner)) return colorblind ? [86, 180, 233] : [72, 137, 196];
+    if (diploCtx.milAccessTags.has(p.owner)) return colorblind ? [0, 158, 115] : [55, 166, 163];
+    if (info.isEdge) return [188, 182, 168];
+    return colorblind ? [170, 166, 158] : [175, 168, 155];
+  }
 
   if (!focusOwner || focusOwner === 'SEA') {
     if (info.faction === 'allies') return [75, 112, 152];
@@ -103,24 +129,13 @@ function diplomacyColor(
     return [168, 160, 145];
   }
 
-  if (p.owner === focusOwner) return [78, 138, 87]; // Own nation emerald
+  if (p.owner === focusOwner) return colorblind ? [34, 104, 178] : [62, 148, 91];
   const focusInfo = COUNTRIES_1936[focusOwner];
   if (focusInfo && info.faction !== 'neutral' && info.faction === focusInfo.faction) {
-    return [84, 132, 176]; // Same faction sky slate
+    return colorblind ? [86, 180, 233] : [72, 137, 196];
   }
-  // Historical 1936 tension hints (non-binding preview for Batch 01 diplomacy mapmode)
-  const rivals: Record<string, string[]> = {
-    GER: ['FRA', 'POL', 'CZE', 'SOV'],
-    FRA: ['GER', 'ITA'],
-    GBR: ['GER', 'ITA'],
-    POL: ['GER', 'SOV'],
-    SOV: ['GER', 'POL', 'FIN'],
-    ITA: ['GBR', 'FRA', 'YUG'],
-    CZE: ['GER', 'HUN'],
-  };
-  if (rivals[focusOwner]?.includes(p.owner)) return [184, 82, 68];
   if (info.isEdge) return [188, 182, 168];
-  return [176, 168, 154];
+  return [175, 168, 155];
 }
 
 export interface LutUpdateOptions {
@@ -133,6 +148,7 @@ export interface LutUpdateOptions {
   regionsById?: ReadonlyMap<number, RegionDynamicSnap>;
   controllerByProv?: ReadonlyMap<number, string>;
   supplyByProv?: Uint8Array | null;
+  diploOverlay?: DiplomacyOverlayContext | null;
   colorblind?: boolean;
   simTick?: number;
   primaryBuf: Uint8Array;
@@ -144,14 +160,14 @@ export interface LutUpdateOptions {
  * Fill the 4096x1 RGBA primary, secondary, and occupier LUT buffers in O(N) (<0.1ms).
  * primary:   RGB = fill color, A = fill strength hint (255 = land, 0 = sea)
  * secondary: R = effectiveControllerIndex (0..255),
- *            G = bit7=selectedCountry | bit6=constructing | bit5=supplyZero | bits0..1=weather(0/1=winter/2=mud),
+ *            G = bit7=selectedCountry | bit6=constructing | bit5=supplyZero | bit4=warPreviewTarget | bit3=warPreviewCascade | bits0..1=weather(0/1=winter/2=mud),
  *            B = selectedProv, A = hoveredProv
  * occupier:  RGB = occupier color when militarily occupied (controller !== coreOwner), A = 255 occupied / 0 normal
  */
 export function fillProvinceLuts(opts: LutUpdateOptions): void {
   const {
     provinces, ownerIdx, mode, selectedProvId, selectedOwner, hoveredProvId,
-    regionsById, controllerByProv, supplyByProv, colorblind = false, simTick = 0,
+    regionsById, controllerByProv, supplyByProv, diploOverlay, colorblind = false, simTick = 0,
     primaryBuf, secondaryBuf, occupierBuf,
   } = opts;
   primaryBuf.fill(0);
@@ -191,7 +207,7 @@ export function fillProvinceLuts(opts: LutUpdateOptions): void {
     } else if (mode === 'supply') {
       rgb = supplyLiveColor(supVal, colorblind);
     } else if (mode === 'diplomacy') {
-      rgb = diplomacyColor(p, selectedOwner);
+      rgb = diplomacyColor(p, selectedOwner, diploOverlay, colorblind);
     } else if (mode === 'air_sea') {
       rgb = airSeaPreviewColor(p);
     } else {
@@ -207,10 +223,12 @@ export function fillProvinceLuts(opts: LutUpdateOptions): void {
     const selFlag = selectedOwner && ctrl === selectedOwner ? 128 : 0;
     const buildFlag = regDyn && regDyn.activeBuilding ? 64 : 0;
     const zeroSupFlag = mode === 'supply' && supVal === 0 ? 32 : 0;
+    const warPrevTgtFlag = diploOverlay?.previewTargetTags.has(p.owner) ? 16 : 0;
+    const warPrevCasFlag = diploOverlay?.previewCascadeTags.has(p.owner) ? 8 : 0;
     const wx = getProvinceSeasonCondition(p.id, simTick);
     const wxBits = wx === 'winter' ? 1 : wx === 'mud' ? 2 : 0;
     secondaryBuf[off] = ownerIdx.get(ctrl) ?? 254;
-    secondaryBuf[off + 1] = selFlag | buildFlag | zeroSupFlag | wxBits;
+    secondaryBuf[off + 1] = selFlag | buildFlag | zeroSupFlag | warPrevTgtFlag | warPrevCasFlag | wxBits;
     secondaryBuf[off + 2] = p.id === selectedProvId ? 255 : 0;
     secondaryBuf[off + 3] = p.id === hoveredProvId ? 255 : 0;
 

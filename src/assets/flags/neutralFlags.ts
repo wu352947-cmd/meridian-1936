@@ -74,8 +74,11 @@ const FLAG_MAP: Record<string, string> = {
     '#244678',
     '#EDE7DA',
     '#B53632',
-    `<rect x="13.5" y="7.5" width="3" height="5" fill="#C5A059" stroke="#1E1C1A" stroke-width="0.4"/>` +
-      `<circle cx="15" cy="10" r="1.05" fill="#F2EFE9"/>`,
+    `<g transform="translate(15,10)">` +
+      `<path d="M-2.8,-3.5 H2.8 V0.5 C2.8,2.5 0,3.8 0,3.8 C0,3.8 -2.8,2.5 -2.8,0.5 Z" fill="#C9A24B" stroke="#1E1C1A" stroke-width="0.45"/>` +
+      `<path d="M-1.8,-1.8 H1.8 V0.3 C1.8,1.5 0,2.4 0,2.4 C0,2.4 -1.8,1.5 -1.8,0.3 Z" fill="none" stroke="#F4EFE6" stroke-width="0.45"/>` +
+      `<circle cx="0" cy="-0.2" r="0.7" fill="#F4EFE6"/>` +
+      `</g>`,
   ),
   POL: h2('#F2EFE9', '#C42B3B'),
   DNZ: wrap(

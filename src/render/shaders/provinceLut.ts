@@ -86,6 +86,8 @@ void main() {
   bool isSelCountry = gByte >= 127.5;
   bool isConstructing = mod(gByte, 128.0) >= 63.5;
   bool isSupplyZero = mod(gByte, 64.0) >= 31.5;
+  bool isWarPreviewTarget = mod(gByte, 32.0) >= 15.5;
+  bool isWarPreviewCascade = mod(gByte, 16.0) >= 7.5;
   float weatherCode = mod(gByte, 4.0); // 0=normal, 1=winter, 2=mud
   bool isSelProv = sec.b > 0.5;
   bool isHoverProv = sec.a > 0.5;
@@ -265,6 +267,18 @@ void main() {
   if (isConstructing) {
     float stripe = step(mod(gl_FragCoord.x + gl_FragCoord.y, 11.0), 3.6);
     col = mix(col, vec3(0.89, 0.69, 0.27), stripe * 0.44);
+  }
+
+  // Batch 09 War Declaration Preview: crisp vermilion diagonal + subtle cross warning stripes on direct target
+  if (isWarPreviewTarget) {
+    float d1 = step(mod(gl_FragCoord.x + gl_FragCoord.y, 11.0), 4.2);
+    float d2 = step(mod(gl_FragCoord.x - gl_FragCoord.y + 4096.0, 22.0), 2.4);
+    vec3 alertCol = uColorblind > 0.5 ? vec3(0.86, 0.36, 0.04) : vec3(0.76, 0.16, 0.14);
+    col = mix(col, alertCol, clamp(d1 * 0.52 + d2 * 0.22, 0.0, 0.68));
+  } else if (isWarPreviewCascade) {
+    // Cascading guarantor / faction ally: subtle warm amber caution wash (paired with dashed amber outer border)
+    vec3 amberCol = uColorblind > 0.5 ? vec3(0.92, 0.65, 0.06) : vec3(0.88, 0.56, 0.16);
+    col = mix(col, amberCol, 0.24);
   }
 
   // Selected province: soft vermilion inner edge glow (#B83A2D) + relief-preserving warm lift
