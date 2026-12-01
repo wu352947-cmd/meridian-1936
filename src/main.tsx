@@ -48,6 +48,7 @@ import {
   loadErrorSig,
   mapCountsSig,
   mapModeSig,
+  mapOverlayBoxesSig,
   mapReadySig,
   selectedProvSig,
   showCreditsSig,
@@ -649,6 +650,9 @@ async function bootstrap(): Promise<void> {
       },
       onCameraChange: (cam) => {
         cameraSig.value = cam;
+      },
+      onOverlayBoxesChange: (boxes) => {
+        mapOverlayBoxesSig.value = boxes;
       },
       onClickCounter: (hit) => {
         if (screenModeSig.value !== 'game') return;

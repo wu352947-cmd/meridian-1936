@@ -202,8 +202,14 @@ export class CombatBubbleLayer {
     const meanLen = Math.max(1, Math.hypot(meanX, meanY));
     const mux = meanX / meanLen, muy = meanY / meanLen;
 
-    const inv = 1 / Math.max(0.75, Math.min(3.2, this.cam.zoom));
-    const cinCol = this.colorblind ? 0xd55e00 : 0xc23b2b;
+    const z = Math.max(0.38, this.cam.zoom);
+    // Keep pincer jaws bold at overview zoom (0.6-1.0x: >=6px main stroke) without bloating close-up
+    const screenScale = Math.max(1.0, Math.min(1.38, 0.90 + z * 0.18));
+    const pxToWorld = 1 / z;
+    const outerW = 10.6 * screenScale * pxToWorld;
+    const mainW = 6.2 * screenScale * pxToWorld;
+    const coreW = 1.65 * screenScale * pxToWorld;
+    const cinCol = this.colorblind ? 0xd55e00 : 0xc63626;
 
     for (let idx = 0; idx < origProvs.length; idx++) {
       const o = origProvs[idx]!;
@@ -217,15 +223,15 @@ export class CombatBubbleLayer {
       const cross = (o.cx - target.cx) * muy - (o.cy - target.cy) * mux;
       const side = Math.abs(cross) < 2 ? (idx % 2 === 0 ? 1 : -1) : Math.sign(cross);
 
-      const sx = o.cx + ux * Math.min(14 * inv, len * 0.16);
-      const sy = o.cy + uy * Math.min(14 * inv, len * 0.16);
-      const ex = target.cx - ux * Math.min(18 * inv, len * 0.22);
-      const ey = target.cy - uy * Math.min(18 * inv, len * 0.22);
-      const mx = (sx + ex) * 0.5 + nx * side * Math.min(30 * inv, len * 0.30);
-      const my = (sy + ey) * 0.5 + ny * side * Math.min(30 * inv, len * 0.30);
+      const sx = o.cx + ux * Math.min(15 * pxToWorld, len * 0.14);
+      const sy = o.cy + uy * Math.min(15 * pxToWorld, len * 0.14);
+      const ex = target.cx - ux * Math.min(20 * pxToWorld, len * 0.20);
+      const ey = target.cy - uy * Math.min(20 * pxToWorld, len * 0.20);
+      const mx = (sx + ex) * 0.5 + nx * side * Math.min(34 * pxToWorld, len * 0.34);
+      const my = (sy + ey) * 0.5 + ny * side * Math.min(34 * pxToWorld, len * 0.34);
 
       // Sample quadratic Bezier curve into smooth polyline for tapered ink + cinnabar pincer arc
-      const steps = 16;
+      const steps = 18;
       const pts: Array<[number, number]> = [];
       for (let i = 0; i <= steps; i++) {
         const t = i / steps;
@@ -238,38 +244,41 @@ export class CombatBubbleLayer {
         for (let i = 1; i < pts.length; i++) this.pincerG.lineTo(pts[i]![0], pts[i]![1]);
       };
 
-      // Original staff-map ink + cinnabar layered stroke (not HOI4 solid block arrow)
+      // Original staff-map ink + cinnabar layered stroke (bold screen-pixel minimum across zoom)
       traceCurve();
-      this.pincerG.stroke({ width: 6.4 * inv, color: 0x1a1410, alpha: 0.78, cap: 'round', join: 'round' });
+      this.pincerG.stroke({ width: outerW, color: 0x16100c, alpha: 0.90, cap: 'round', join: 'round' });
       traceCurve();
-      this.pincerG.stroke({ width: 3.4 * inv, color: cinCol, alpha: 0.96, cap: 'round', join: 'round' });
+      this.pincerG.stroke({ width: mainW, color: cinCol, alpha: 0.98, cap: 'round', join: 'round' });
       traceCurve();
-      this.pincerG.stroke({ width: 0.95 * inv, color: 0xf7e8cc, alpha: 0.75, cap: 'round', join: 'round' });
+      this.pincerG.stroke({ width: coreW, color: 0xfae9c8, alpha: 0.84, cap: 'round', join: 'round' });
 
       // Origin ink brass tail ring
-      this.pincerG.circle(sx, sy, 3.6 * inv).fill(0x1a1410).stroke({ width: 1.2 * inv, color: 0xebd08c });
+      this.pincerG
+        .circle(sx, sy, 5.2 * screenScale * pxToWorld)
+        .fill(0x16100c)
+        .stroke({ width: 1.8 * screenScale * pxToWorld, color: 0xf0d38a });
 
-      // Sharp calligraphic cinnabar-and-ink spearhead along final tangent
+      // Larger calligraphic cinnabar-and-ink spearhead along final tangent
       const pPrev = pts[pts.length - 2]!;
       const pEnd = pts[pts.length - 1]!;
       const tx = pEnd[0] - pPrev[0], ty = pEnd[1] - pPrev[1];
       const tl = Math.max(1, Math.hypot(tx, ty));
       const tux = tx / tl, tuy = ty / tl;
       const tnx = -tuy, tny = tux;
-      const hs = 11.5 * inv;
-      const tipX = pEnd[0] + tux * 3.2 * inv;
-      const tipY = pEnd[1] + tuy * 3.2 * inv;
-      const backX = pEnd[0] - tux * hs * 0.55;
-      const backY = pEnd[1] - tuy * hs * 0.55;
+      const hs = 19.5 * screenScale * pxToWorld;
+      const tipX = pEnd[0] + tux * 5.2 * screenScale * pxToWorld;
+      const tipY = pEnd[1] + tuy * 5.2 * screenScale * pxToWorld;
+      const backX = pEnd[0] - tux * hs * 0.52;
+      const backY = pEnd[1] - tuy * hs * 0.52;
       this.pincerG
         .poly([
           tipX, tipY,
-          pEnd[0] - tux * hs + tnx * hs * 0.66, pEnd[1] - tuy * hs + tny * hs * 0.66,
+          pEnd[0] - tux * hs + tnx * hs * 0.68, pEnd[1] - tuy * hs + tny * hs * 0.68,
           backX, backY,
-          pEnd[0] - tux * hs - tnx * hs * 0.66, pEnd[1] - tuy * hs - tny * hs * 0.66,
+          pEnd[0] - tux * hs - tnx * hs * 0.68, pEnd[1] - tuy * hs - tny * hs * 0.68,
         ])
-        .fill({ color: cinCol, alpha: 0.98 })
-        .stroke({ width: 1.45 * inv, color: 0x1a1410, join: 'round' });
+        .fill({ color: cinCol, alpha: 0.99 })
+        .stroke({ width: 2.2 * screenScale * pxToWorld, color: 0x16100c, join: 'round' });
     }
   }
 

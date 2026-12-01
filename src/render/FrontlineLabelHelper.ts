@@ -365,3 +365,100 @@ export function tryPlaceArrowLabel(
   commitCandidate(parent, cand, view, placedBoxes);
   return true;
 }
+
+export function screenBoxOverlapArea(a: ScreenBox, b: ScreenBox, pad = 0): number {
+  const ox = Math.min(a[2], b[2] + pad) - Math.max(a[0], b[0] - pad);
+  const oy = Math.min(a[3], b[3] + pad) - Math.max(a[1], b[1] - pad);
+  return ox > 0 && oy > 0 ? ox * oy : 0;
+}
+
+export interface HoverCardPlacementInput {
+  anchorBox: ScreenBox;
+  cardW: number;
+  cardH: number;
+  vw: number;
+  vh: number;
+  avoidCounters: readonly ScreenBox[];
+  avoidSeals: readonly ScreenBox[];
+  avoidExtra?: readonly ScreenBox[];
+}
+
+/**
+ * Place a floating card (e.g., AttackOddsHoverCard) near a target province/counter while
+ * strongly preferring top-right or bottom-left open space, avoiding unit counters, combat
+ * seals, HUD zones, and remaining strictly inside the viewport.
+ */
+export function findAvoidedHoverCardPos(input: HoverCardPlacementInput): { left: number; top: number } {
+  const { anchorBox, cardW, cardH, vw, vh, avoidCounters, avoidSeals, avoidExtra = [] } = input;
+  const [a0, a1, a2, a3] = anchorBox;
+  const acx = (a0 + a2) * 0.5;
+  const acy = (a1 + a3) * 0.5;
+  const gap = 14;
+
+  // Ordered candidate positions: [left, top, priorityBonus] (prefer TR then BL)
+  const cands: Array<[number, number, number]> = [
+    // Top-right candidates
+    [a2 + gap, a1 - cardH + 14, -46],
+    [a2 + gap, a1 - cardH - 8, -42],
+    [a2 + gap, a1 - 24, -34],
+    // Bottom-left candidates
+    [a0 - cardW - gap, a3 - 14, -40],
+    [a0 - cardW - gap, a3 + 8, -36],
+    [a0 - cardW - gap, a1 + 12, -30],
+    // Top-left & bottom-right secondary candidates
+    [a0 - cardW - gap, a1 - cardH + 14, -20],
+    [a2 + gap, a3 + 8, -18],
+    [acx - cardW * 0.5, a1 - cardH - gap - 6, -16],
+    [acx - cardW * 0.5, a3 + gap + 6, -14],
+  ];
+
+  // Radial search rings so dense frontlines still guarantee a zero-overlap pocket
+  const dirs = 12;
+  for (const dist of [44, 82, 124, 172, 224, 280]) {
+    for (let k = 0; k < dirs; k++) {
+      const ang = (k * Math.PI * 2) / dirs - Math.PI * 0.25;
+      const cx = acx + Math.cos(ang) * (dist + cardW * 0.42);
+      const cy = acy + Math.sin(ang) * (dist + cardH * 0.42);
+      const isTrOrBl = (cx >= acx && cy <= acy) || (cx <= acx && cy >= acy);
+      cands.push([cx - cardW * 0.5, cy - cardH * 0.5, isTrOrBl ? -10 : 0]);
+    }
+  }
+
+  const clampLeft = (x: number) => Math.max(16, Math.min(vw - cardW - 16, x));
+  const clampTop = (y: number) => Math.max(66, Math.min(vh - cardH - 16, y));
+
+  let bestLeft = clampLeft(a2 + gap);
+  let bestTop = clampTop(a1 - cardH + 14);
+  let bestCost = Infinity;
+
+  for (const [rawL, rawT, bonus] of cands) {
+    const left = clampLeft(rawL);
+    const top = clampTop(rawT);
+    const box: ScreenBox = [left, top, left + cardW, top + cardH];
+    const bcx = left + cardW * 0.5;
+    const bcy = top + cardH * 0.5;
+    let cost = Math.hypot(bcx - acx, bcy - acy) * 0.58 + bonus;
+
+    if (!inHudSafe(box, vw, vh)) cost += 26000;
+    const anchorOverlap = screenBoxOverlapArea(box, anchorBox, 10);
+    if (anchorOverlap > 0) cost += 140000 + anchorOverlap * 140;
+    for (const cb of avoidCounters) {
+      const area = screenBoxOverlapArea(box, cb, 8);
+      if (area > 0) cost += 120000 + area * 120;
+    }
+    for (const sb of avoidSeals) {
+      const area = screenBoxOverlapArea(box, sb, 6);
+      if (area > 0) cost += 90000 + area * 100;
+    }
+    for (const eb of avoidExtra) {
+      const area = screenBoxOverlapArea(box, eb, 4);
+      if (area > 0) cost += 35000 + area * 40;
+    }
+    if (cost < bestCost) {
+      bestCost = cost;
+      bestLeft = left;
+      bestTop = top;
+    }
+  }
+  return { left: Math.round(bestLeft), top: Math.round(bestTop) };
+}

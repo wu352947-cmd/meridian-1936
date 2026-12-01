@@ -43,6 +43,12 @@ export interface MapStageCallbacks {
   onOrderClickProvince?: (prov: ProvinceRecord) => void;
   onLeftClickProvince?: (prov: ProvinceRecord | null, shiftKey: boolean) => boolean;
   onArrowDragComplete?: (startProv: ProvinceRecord, endProv: ProvinceRecord) => void;
+  onOverlayBoxesChange?: (state: {
+    counters: Array<[number, number, number, number]>;
+    seals: Array<[number, number, number, number]>;
+    countersByProv: ReadonlyMap<number, Array<{ sx: number; sy: number; w: number; h: number }>>;
+    pointer: { x: number; y: number } | null;
+  }) => void;
 }
 
 const MODE_NUM: Record<MapMode, number> = {
@@ -123,6 +129,7 @@ export class MapStage {
   private downPtrY = 0;
   private lastPtrX = 0;
   private lastPtrY = 0;
+  private hoverScreenPtr: { x: number; y: number } | null = null;
   private mergeDragSource: CounterHitItem | null = null;
   private lastCounterClickKey = '';
   private lastCounterClickMs = 0;
@@ -335,6 +342,16 @@ export class MapStage {
       ],
     );
     this.cbs.onCameraChange({ x: this.camX, y: this.camY, zoom: this.zoom });
+    this.emitOverlayBoxes();
+  }
+
+  private emitOverlayBoxes(): void {
+    this.cbs.onOverlayBoxesChange?.({
+      counters: this.counters.getPlacedScreenBoxes(),
+      seals: this.combatBubbles.getPlacedScreenBoxes(),
+      countersByProv: this.counters.getPlacedCentersByProvince(),
+      pointer: this.hoverScreenPtr,
+    });
   }
 
   zoomBy(factor: number, screenX?: number, screenY?: number): void {
@@ -556,6 +573,7 @@ export class MapStage {
         ...this.combatBubbles.getPlacedScreenBoxes(),
       ],
     );
+    this.emitOverlayBoxes();
   }
 
   selectProvince(provId: number | null): void {
@@ -754,8 +772,11 @@ export class MapStage {
         this.lastPtrY = e.clientY;
         this.setCamera(this.camX - dx / this.zoom, this.camY - dy / this.zoom, this.zoom);
       } else {
+        this.hoverScreenPtr = { x: sx, y: sy };
+        const prevHov = this.hoveredProvId;
         const pid = this.pickAtScreen(e.clientX, e.clientY);
         this.hoverProvince(pid);
+        if (pid !== prevHov) this.emitOverlayBoxes();
       }
     });
 

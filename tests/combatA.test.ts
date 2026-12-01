@@ -16,6 +16,7 @@ import {
   computeNeighborOrderHighlights,
 } from '../src/ui/combatOrderHelper';
 import { evaluateAttackOdds, mapScoreToOddsBand, ODDS_BANDS } from '../src/ui/attackOddsHelper';
+import { findAvoidedHoverCardPos, screenBoxOverlapArea, type ScreenBox } from '../src/render/FrontlineLabelHelper';
 import {
   computeGroupCentroid,
   planMergeBrigades,
@@ -528,4 +529,33 @@ describe('Combat Batch A — Click-to-Order, Highlights & Manual Readiness', () 
     eng.stepMany(4);
     expect(eng.getEventSnapshot().pending).toBeNull();
   }, 15000);
+
+  it('11. places AttackOddsHoverCard in open TR/BL space without overlapping unit counters or combat seals', () => {
+    const anchor: ScreenBox = [710, 440, 770, 484];
+    const counters: ScreenBox[] = [
+      anchor,
+      [782, 340, 842, 384], // blocks immediate TR
+      [810, 405, 870, 449], // blocks right
+      [880, 430, 940, 474],
+    ];
+    const seals: ScreenBox[] = [[640, 420, 690, 480]];
+    const cardW = 248;
+    const cardH = 148;
+    const pos = findAvoidedHoverCardPos({
+      anchorBox: anchor,
+      cardW,
+      cardH,
+      vw: 1440,
+      vh: 900,
+      avoidCounters: counters,
+      avoidSeals: seals,
+    });
+    const placed: ScreenBox = [pos.left, pos.top, pos.left + cardW, pos.top + cardH];
+    expect(placed[0]).toBeGreaterThanOrEqual(16);
+    expect(placed[1]).toBeGreaterThanOrEqual(66);
+    expect(placed[2]).toBeLessThanOrEqual(1440 - 16);
+    expect(placed[3]).toBeLessThanOrEqual(900 - 16);
+    for (const c of counters) expect(screenBoxOverlapArea(placed, c, 0)).toBe(0);
+    for (const s of seals) expect(screenBoxOverlapArea(placed, s, 0)).toBe(0);
+  });
 });
