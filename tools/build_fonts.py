@@ -55,10 +55,13 @@ def collect_charset() -> str:
         for c in meta.get("labelCurves", []):
             chars.update(c.get("nameZh", ""))
             chars.update(c.get("nameEn", ""))
-    for json_file in [
+    json_files = [
         ROOT / "public" / "data" / "europe_1936" / "tech_tree.json",
+        ROOT / "public" / "data" / "europe_1936" / "events.json",
         ROOT / "src" / "sim" / "data" / "regions1936.json",
-    ]:
+        *sorted((ROOT / "public" / "data" / "europe_1936" / "directives").glob("*.json")),
+    ]
+    for json_file in json_files:
         if json_file.exists():
             chars.update(json_file.read_text(encoding="utf-8"))
     for src_file in (ROOT / "src").rglob("*.ts*"):

@@ -87,7 +87,7 @@
     "sourceUrl": "https://github.com/meridian-1936",
     "license": "MIT / CC0 (Original Work)",
     "licenseUrl": "https://opensource.org/licenses/MIT",
-    "modifications": "Hand-coded original geometric 3:2 SVG flags compliant with neutral historical standards."
+    "modifications": "Hand-coded original geometric 3:2 SVG flags compliant with neutral historical standards (including SPA and VIC neutral geometric designs)."
   },
   {
     "assetId": "icons_original_combat_svg",
@@ -112,5 +112,17 @@
     "license": "MIT / CC0 (Original Work)",
     "licenseUrl": "https://opensource.org/licenses/MIT",
     "modifications": "Hand-coded original vector SVG logistics markers, jerrycan supply alert, and procedural seasonal corner filigree."
+  },
+  {
+    "assetId": "icons_original_directive_stamps_svg",
+    "files": [
+      "src/assets/icons/directiveStamps.ts"
+    ],
+    "title": "Meridian 1936 Original Geometric State Directive Rubber-Stamp SVG Emblems",
+    "author": "Meridian 1936 Project",
+    "sourceUrl": "https://github.com/meridian-1936",
+    "license": "MIT / CC0 (Original Work)",
+    "licenseUrl": "https://opensource.org/licenses/MIT",
+    "modifications": "Hand-coded original neutral linework SVG rubber-stamp icons for State Directives and Standing Directives."
   }
 ]

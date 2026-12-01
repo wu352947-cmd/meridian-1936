@@ -190,6 +190,34 @@ export class CurvedLabelLayer {
       if (euOnly.length > 0 && (tag === 'FRA' || tag === 'ITA' || tag === 'GBR' || tag === 'SPR' || tag === 'SPA' || tag === 'VIC')) {
         owned = euOnly;
       }
+      // Pick the largest contiguous component (by province adjacency) so split nations like SPA place labels inside their main territory
+      const ownedById = new Map(owned.map((p) => [p.id, p]));
+      const visited = new Set<number>();
+      let bestComp: ProvinceRecord[] = owned;
+      let bestCompArea = -1;
+      for (const start of owned) {
+        if (visited.has(start.id)) continue;
+        const comp: ProvinceRecord[] = [];
+        const stack = [start];
+        visited.add(start.id);
+        let compArea = 0;
+        while (stack.length > 0) {
+          const cur = stack.pop()!;
+          comp.push(cur);
+          compArea += Math.max(120, cur.areaPx);
+          for (const nid of cur.neighbors) {
+            if (!visited.has(nid) && ownedById.has(nid)) {
+              visited.add(nid);
+              stack.push(ownedById.get(nid)!);
+            }
+          }
+        }
+        if (compArea > bestCompArea) {
+          bestCompArea = compArea;
+          bestComp = comp;
+        }
+      }
+      owned = bestComp;
 
       let totalArea = 0;
       let wx = 0;

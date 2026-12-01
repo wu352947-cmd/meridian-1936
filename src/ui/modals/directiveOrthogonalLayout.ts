@@ -4,11 +4,11 @@
  */
 import type { DirectiveNodeDef } from '../../sim/schema/directiveEventSchema';
 
-export const DIR_CARD_W = 160;
-export const DIR_CARD_H = 56;
-export const DIR_COL_GAP = 22;
-export const DIR_ROW_GAP = 26;
-export const DIR_PAD_X = 16;
+export const DIR_CARD_W = 168;
+export const DIR_CARD_H = 60;
+export const DIR_COL_GAP = 16;
+export const DIR_ROW_GAP = 24;
+export const DIR_PAD_X = 14;
 export const DIR_PAD_Y = 28;
 export const DIR_COL_PITCH = DIR_CARD_W + DIR_COL_GAP;
 export const DIR_ROW_PITCH = DIR_CARD_H + DIR_ROW_GAP;
