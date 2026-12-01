@@ -225,13 +225,14 @@ export class ArmySystem {
     speedModPermille: number,
     hostileTags?: ReadonlySet<string>,
     getController?: ControllerResolver,
+    accessTags?: ReadonlySet<string>,
   ): number {
     let moved = 0;
     for (const bid of brigadeIds) {
       const b = this.brigadeById.get(bid);
       if (!b || b.owner !== owner || b.retreating) continue;
       const spd = this.getArmySpeedMod(owner, b.armyId, speedModPermille);
-      if (assignBrigadePath(b, targetProvId, spd, true, hostileTags, getController)) {
+      if (assignBrigadePath(b, targetProvId, spd, true, hostileTags, getController, accessTags)) {
         moved += 1;
       }
     }

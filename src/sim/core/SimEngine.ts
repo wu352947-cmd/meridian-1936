@@ -42,13 +42,31 @@ import {
   type UnlockManualOverridePayload,
 } from './GameCommand';
 import { createSimEffectContext } from './simEffectBridge';
+import {
+  applyBatch09StartupMocks,
+  buildDiploHost,
+  handleDiplomacyCommand,
+  stepDailyDiplomacyBridge,
+  syncDiplomacyEconomy,
+  type SimDiplomacyHost,
+} from './simDiplomacyBridge';
 import { SeededRng } from './SeededRng';
 import type { SimNationSnapshot, WorldSnapshot } from './SnapshotCodec';
 import { BRIGADE_TEMPLATES } from '../data/brigadeTemplates';
 import { ALL_PLAYABLE_NATIONS_1936, isPlayableTag } from '../data/nations1936';
+import { getSimProvince } from '../data/provinces1936';
 import { ArmySystem } from '../systems/armySystem';
 import type { ArmySystemSnapshot } from '../systems/armyTypes';
 import type { CombatSystemSnapshot } from '../systems/combatTypes';
+import {
+  clearWarPairInLedger,
+  mixDiplomacyHash,
+  recordWarContribution,
+  recordWarPairInLedger,
+} from '../systems/diplomacyRuntime';
+import { buildDiplomacySnapshot } from '../systems/diplomacySnapshot';
+import { DiplomacySystem } from '../systems/diplomacySystem';
+import type { DeclareWarPreview, DiplomacySnapshot } from '../systems/diplomacyTypes';
 import { DirectiveSystem } from '../systems/directiveSystem';
 import type { DirectiveSystemSnapshot } from '../systems/directiveTypes';
 import type { EffectWorldContext } from '../systems/effectRunner';
@@ -63,11 +81,15 @@ import { buildLogisticsSnapshot, resolveMotorizedSupplyFunding } from '../system
 import { ManpowerSystem } from '../systems/manpowerSystem';
 import { applyMockWarPreset } from '../systems/mockWarPresets';
 import { ALL_MODIFIER_KEYS, createEmptyModifiers, type NationModifiers } from '../systems/modifierTypes';
+import { PeaceConferenceSystem } from '../systems/peaceConferenceSystem';
+import type { PeaceConferenceSnapshot } from '../systems/peaceConferenceTypes';
 import { countBrigadesByOwnerProv, evaluateSupplyEffect, stepBrigadeSupplyTick } from '../systems/supplyPenalties';
 import { SupplyNetwork } from '../systems/supplySystem';
 import type { LogisticsSnapshot } from '../systems/supplyTypes';
 import { TechSystem } from '../systems/techSystem';
 import type { TechSnapshot } from '../systems/techTypes';
+import type { VictoryLedgerSnapshot } from '../systems/victoryLedger';
+import { buildDeclareWarPreview } from '../systems/warCascade';
 import { getWeatherMarchMultPermille, getWinterAttritionMultPermille } from '../systems/weatherSystem';
 import { WorldPoliticsState, type TerritoryOwnershipSnapshot } from '../systems/worldPoliticsState';
 
@@ -102,15 +124,20 @@ export class SimEngine {
   private readonly combat = new LandCombatSystem();
   private readonly supply = new SupplyNetwork();
   private readonly politics = new WorldPoliticsState();
+  private readonly diplomacy = new DiplomacySystem();
+  private readonly peace = new PeaceConferenceSystem();
   private readonly directives = new DirectiveSystem();
   private readonly events = new EventEngine();
   private readonly effectCtx: EffectWorldContext;
+  private victoryLedger: VictoryLedgerSnapshot | null = null;
+  private warPreviewTarget: string | null = null;
   private fundedMotorizedTags = new Set<string>();
   private dispatches: TickerDispatch[] = [];
   private nextDispatchId = 1;
   private industryRevision = 1;
   private armyRevision = 1;
   private directiveRevision = 1;
+  private diplomacyRevision = 1;
 
   constructor(seed = 19360101, playerTag = 'GER') {
     this.seed = seed >>> 0;
@@ -140,6 +167,15 @@ export class SimEngine {
         this.industryRevision += 1;
         this.armyRevision += 1;
         this.directiveRevision += 1;
+        this.diplomacyRevision += 1;
+      },
+      onWarOpened: (att, def) => {
+        recordWarPairInLedger(this.diplomacy, att, def, this.tick);
+        this.diplomacyRevision += 1;
+      },
+      onWarClosed: (a, b) => {
+        clearWarPairInLedger(this.diplomacy, a, b);
+        this.diplomacyRevision += 1;
       },
       governance: this.governance,
       manpower: this.manpower,
@@ -232,6 +268,10 @@ export class SimEngine {
     this.army.reset();
     this.combat.reset();
     this.politics.reset();
+    this.diplomacy.reset();
+    this.peace.reset();
+    this.victoryLedger = null;
+    this.warPreviewTarget = null;
     this.directives.reset(opts.historicalAi ?? true);
     this.events.reset();
     this.combat.setOwnerLookup((pid) => this.politics.getOwner(pid));
@@ -314,6 +354,13 @@ export class SimEngine {
         this.directiveRevision += 1;
       }
     }
+    if (opts.previewDeclareWar || opts.mockPeaceConference || opts.mockVictoryLedger) {
+      applyBatch09StartupMocks(opts, this.buildDiplomacyHost());
+      if (opts.previewDeclareWar) this.warPreviewTarget = opts.previewDeclareWar;
+      this.syncNationsFromSystems();
+      this.directiveRevision += 1;
+      this.diplomacyRevision += 1;
+    }
   }
 
   enqueueCommand(cmd: GameCommand): void {
@@ -349,7 +396,14 @@ export class SimEngine {
       onBeforeEnterProvince: (b, nextProvId) => {
         const ctrl = this.combat.getController(nextProvId);
         if (ctrl === b.owner) return 'allow';
-        if (!this.combat.areAtWar(b.owner, ctrl)) return 'block';
+        if (!this.combat.areAtWar(b.owner, ctrl)) {
+          return this.diplomacy.hasMilAccess(b.owner, ctrl) ? 'allow' : 'block';
+        }
+        // Carbon §4.3: strictly forbid attacking an enemy province directly from neutral transit territory
+        const curCtrl = this.combat.getController(b.provinceId);
+        if (curCtrl !== b.owner && !this.combat.areAtWar(curCtrl, ctrl)) {
+          return 'block';
+        }
         const res = this.combat.startOrJoinAttack(b, nextProvId, this.tick, this.army);
         if (res === 'started') return 'combat';
         if (res === 'occupy_empty') return 'allow';
@@ -359,6 +413,8 @@ export class SimEngine {
         const ctrl = this.combat.getController(provId);
         if (ctrl !== b.owner && this.combat.areAtWar(b.owner, ctrl)) {
           this.combat.setController(provId, b.owner);
+          const vp = Math.max(1, getSimProvince(provId)?.vp ?? 1);
+          recordWarContribution(this.diplomacy, b.owner, 'vpCaptured', vp);
           this.supply.markOccupied(provId, this.tick);
           this.recomputeSupplyNetwork(false);
           this.army.refreshFrontlines(this.combat.getController);
@@ -377,9 +433,15 @@ export class SimEngine {
         const n = combatStackCounts.get(`${b.owner}:${b.provinceId}`) ?? 1;
         return evaluateSupplyEffect(this.supply.getSupply(b.provinceId), n, b.zeroSupplyTicks);
       },
-      onControllerChanged: (provId, _newCtrl, t) => {
+      onControllerChanged: (provId, newCtrl, t) => {
+        const vp = Math.max(1, getSimProvince(provId)?.vp ?? 1);
+        recordWarContribution(this.diplomacy, newCtrl, 'vpCaptured', vp);
         this.supply.markOccupied(provId, t);
         this.recomputeSupplyNetwork(false);
+      },
+      onBrigadesWipedOut: (victorTag, _victimTag, count) => {
+        recordWarContribution(this.diplomacy, victorTag, 'brigadesDestroyed', count);
+        this.diplomacyRevision += 1;
       },
     });
     if (combatChanged) {
@@ -458,7 +520,9 @@ export class SimEngine {
       }
     }
     this.events.stepDaily(this.buildEventAdapter());
+    stepDailyDiplomacyBridge(this.buildDiplomacyHost());
     this.directiveRevision += 1;
+    this.diplomacyRevision += 1;
 
     // Batch 03 daily industrial production, construction & auto-trade settlement
     const completed = this.industry.stepDaily(this.getCohesionMap());
@@ -641,6 +705,7 @@ export class SimEngine {
           this.industryRevision += 1;
           this.armyRevision += 1;
           this.directiveRevision += 1;
+          this.diplomacyRevision += 1;
           this.pushDispatch('info', `统帅部执掌切换至 ${tag}，参谋卷宗已同步更新。`, tag);
         }
         break;
@@ -799,7 +864,8 @@ export class SimEngine {
         const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
         const spdMod = this.getCombinedModifiers(actor).army_speed;
         const hostile = this.combat.getHostileTagsFor(actor);
-        if (this.army.marchBrigades(actor, brigadeIds, targetProvId, spdMod, hostile, this.combat.getController) > 0) {
+        const access = this.diplomacy.getMilAccessHostsFor(actor);
+        if (this.army.marchBrigades(actor, brigadeIds, targetProvId, spdMod, hostile, this.combat.getController, access) > 0) {
           this.armyRevision += 1;
         }
         break;
@@ -914,7 +980,63 @@ export class SimEngine {
         }
         break;
       }
+      case 'SET_WAR_PREVIEW_TARGET': {
+        this.warPreviewTarget = (cmd.payload as { targetTag: string | null }).targetTag;
+        this.diplomacyRevision += 1;
+        break;
+      }
+      default: {
+        if (cmd.type === 'DECLARE_WAR_CONFIRM') this.warPreviewTarget = null;
+        handleDiplomacyCommand(cmd, this.buildDiplomacyHost());
+        break;
+      }
     }
+  }
+
+  private buildDiplomacyHost(): SimDiplomacyHost {
+    return {
+      getTick: () => this.tick,
+      setTick: (t) => { this.tick = t; },
+      getPlayerTag: () => this.playerTag,
+      setPlayerTag: (tag) => { this.playerTag = tag; },
+      getCrisisPermille: () => this.crisisPermille,
+      setCrisisPermille: (v) => { this.crisisPermille = v; },
+      setPaused: (p) => { this.paused = p; },
+      getNations: () => this.nations,
+      findNation: (t) => this.findNation(t),
+      getCohesionMap: () => this.getCohesionMap(),
+      calcDailyAp: (c) => this.calcDailyAp(c),
+      getVictoryLedger: () => this.victoryLedger,
+      setVictoryLedger: (v) => { this.victoryLedger = v; },
+      bumpDiplomacyRevision: () => { this.diplomacyRevision += 1; },
+      bumpIndustryRevision: () => { this.industryRevision += 1; },
+      onTerritoryChanged: () => {
+        syncDiplomacyEconomy(this.buildDiplomacyHost());
+        this.recomputeSupplyNetwork(false);
+        this.army.refreshFrontlines(this.combat.getController);
+        this.combat.scanPockets(this.army);
+        this.refreshBrigadeSupplyPreview();
+        this.syncNationsFromSystems();
+        this.industryRevision += 1;
+        this.armyRevision += 1;
+        this.directiveRevision += 1;
+        this.diplomacyRevision += 1;
+      },
+      syncNationsFromSystems: () => this.syncNationsFromSystems(),
+      transferProvinces: (pids, toTag, addCore) => this.effectCtx.transferProvinces(pids, toTag, addCore),
+      openWarPair: (a, b) => this.effectCtx.declareWar(a, b),
+      closeWarPair: (a, b) => this.effectCtx.whitePeace(a, b),
+      pushDispatch: (k, txt, tag) => this.pushDispatch(k, txt, tag),
+      getPlayerCasualties: () => this.manpower.getSnapshotFor(this.playerTag).casualties,
+      diplomacy: this.diplomacy,
+      peace: this.peace,
+      politics: this.politics,
+      combat: this.combat,
+      army: this.army,
+      industry: this.industry,
+      directives: this.directives,
+      tech: this.tech,
+    };
   }
 
   recomputeSupplyNetwork(consumeDailyTrucks: boolean): void {
@@ -987,6 +1109,7 @@ export class SimEngine {
     this.combat.mixHash(mix);
     this.supply.mixHash(mix);
     this.politics.mixHash(mix);
+    mixDiplomacyHash(this.diplomacy, mix);
     this.directives.mixHash(mix);
     this.events.mixHash(mix);
     return h >>> 0;
@@ -1028,6 +1151,39 @@ export class SimEngine {
 
   getDirectiveRevision(): number {
     return this.directiveRevision;
+  }
+
+  getDiplomacyRevision(): number {
+    return this.diplomacyRevision;
+  }
+
+  getDiplomacySnapshot(tag = this.playerTag): DiplomacySnapshot {
+    return buildDiplomacySnapshot(this.diplomacy, tag, buildDiploHost(this.buildDiplomacyHost()));
+  }
+
+  getDeclareWarPreview(targetTag: string, attackerTag = this.playerTag): DeclareWarPreview {
+    return buildDeclareWarPreview(this.diplomacy, attackerTag, targetTag, buildDiploHost(this.buildDiplomacyHost()));
+  }
+
+  getActiveWarPreview(): DeclareWarPreview | null {
+    if (!this.warPreviewTarget) return null;
+    return this.getDeclareWarPreview(this.warPreviewTarget, this.playerTag);
+  }
+
+  getPeaceConferenceSnapshot(): PeaceConferenceSnapshot | null {
+    return this.peace.getSnapshot(this.politics);
+  }
+
+  getVictoryLedgerSnapshot(): VictoryLedgerSnapshot | null {
+    return this.victoryLedger;
+  }
+
+  getDiplomacySystemForTest(): DiplomacySystem {
+    return this.diplomacy;
+  }
+
+  getPeaceSystemForTest(): PeaceConferenceSystem {
+    return this.peace;
   }
 
   getTagOrder(): string[] {

@@ -15,6 +15,7 @@ export function assignBrigadePath(
   manualOverride: boolean,
   hostileTags?: ReadonlySet<string>,
   getController?: (provId: number) => string,
+  accessTags?: ReadonlySet<string>,
 ): boolean {
   const tmpl = BRIGADE_TEMPLATES[b.template];
   const res = findLandPath({
@@ -24,6 +25,7 @@ export function assignBrigadePath(
     speedTenth: tmpl.speedTenth,
     speedModPermille,
     hostileTags,
+    accessTags,
     getController,
   });
   if (!res) return false;

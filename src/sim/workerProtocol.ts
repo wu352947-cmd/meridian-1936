@@ -6,12 +6,15 @@ import type { GameCommand, InitScenarioPayload } from './core/GameCommand';
 import type { TickerDispatch } from './core/SimEngine';
 import type { ArmySystemSnapshot } from './systems/armyTypes';
 import type { CombatSystemSnapshot } from './systems/combatTypes';
+import type { DeclareWarPreview, DiplomacySnapshot } from './systems/diplomacyTypes';
 import type { DirectiveSystemSnapshot } from './systems/directiveTypes';
 import type { EventEngineSnapshot } from './systems/eventTypes';
 import type { GovernanceSnapshot } from './systems/governanceTypes';
 import type { IndustrySnapshot } from './systems/industryTypes';
+import type { PeaceConferenceSnapshot } from './systems/peaceConferenceTypes';
 import type { LogisticsSnapshot } from './systems/supplyTypes';
 import type { TechSnapshot } from './systems/techTypes';
+import type { VictoryLedgerSnapshot } from './systems/victoryLedger';
 import type { TerritoryOwnershipSnapshot } from './systems/worldPoliticsState';
 
 export type MainToWorkerMessage =
@@ -36,4 +39,8 @@ export type WorkerToMainMessage =
       directives?: DirectiveSystemSnapshot;
       events?: EventEngineSnapshot;
       territory?: TerritoryOwnershipSnapshot;
+      diplomacy?: DiplomacySnapshot;
+      warPreview?: DeclareWarPreview | null;
+      peaceConference?: PeaceConferenceSnapshot | null;
+      victoryLedger?: VictoryLedgerSnapshot | null;
     };

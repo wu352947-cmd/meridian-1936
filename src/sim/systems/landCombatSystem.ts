@@ -23,6 +23,7 @@ export interface CombatTickAdapter {
   onDispatch?: (kind: 'info' | 'alert', textZh: string, focusTag?: string) => void;
   getSupplyEffect?: (b: BrigadeState) => BrigadeSupplyEffect;
   onControllerChanged?: (provId: number, newController: string, tick: number) => void;
+  onBrigadesWipedOut?: (victorTag: string, victimTag: string, count: number) => void;
 }
 
 function warKey(a: string, b: string): string {
@@ -291,6 +292,7 @@ export class LandCombatSystem {
       };
       this.recentWipeouts.unshift(ev);
       if (this.recentWipeouts.length > 8) this.recentWipeouts.length = 8;
+      adapter.onBrigadesWipedOut?.(battle.attackerTag, battle.defenderTag, defenders.length);
       adapter.onDispatch?.('alert', `合围歼灭！在${provName}全歼敌军 ${defenders.length} 旅并缴获 15% 装备`, battle.attackerTag);
     }
 

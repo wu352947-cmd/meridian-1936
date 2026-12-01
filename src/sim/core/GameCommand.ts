@@ -4,8 +4,10 @@
  */
 import type { SimSpeed } from './ClockCalendar';
 import type { BrigadeType } from '../data/brigadeTemplates';
+import type { DiplomacyActionKind, LendLeaseEqType } from '../systems/diplomacyTypes';
 import type { GovernanceLawId, GovernanceSlot } from '../systems/governanceTypes';
 import type { BuildingType, EquipmentType } from '../systems/industryTypes';
+import type { PeaceActionType } from '../systems/peaceConferenceTypes';
 
 export type CommandType =
   | 'INIT_SCENARIO'
@@ -41,7 +43,16 @@ export type CommandType =
   | 'SET_STANDING_DIRECTIVE'
   | 'SET_HISTORICAL_AI'
   | 'RESOLVE_EVENT_OPTION'
-  | 'TRIGGER_EVENT_DEBUG';
+  | 'TRIGGER_EVENT_DEBUG'
+  | 'DIPLO_ACTION'
+  | 'SET_WAR_PREVIEW_TARGET'
+  | 'DECLARE_WAR_CONFIRM'
+  | 'RESPOND_GUARANTEE_CALL'
+  | 'PEACE_SUBMIT_DEMAND'
+  | 'PEACE_UNDO_DEMAND'
+  | 'PEACE_NEXT_ROUND'
+  | 'PEACE_FINALIZE'
+  | 'DISMISS_VICTORY_LEDGER';
 
 export interface InitScenarioPayload {
   scenarioId: '1936';
@@ -68,6 +79,9 @@ export interface InitScenarioPayload {
   historicalAi?: boolean;
   triggerEvent?: string;
   demoEvent?: string;
+  previewDeclareWar?: string;
+  mockPeaceConference?: string;
+  mockVictoryLedger?: boolean;
 }
 
 export interface SelectCountryPayload {
@@ -223,6 +237,35 @@ export interface TriggerEventDebugPayload {
   targetTag?: string;
 }
 
+export interface DiploActionPayload {
+  targetTag: string;
+  kind: DiplomacyActionKind;
+  lendLeaseEq?: LendLeaseEqType;
+}
+
+export interface DeclareWarConfirmPayload {
+  targetTag: string;
+}
+
+export interface SetWarPreviewTargetPayload {
+  targetTag: string | null;
+}
+
+export interface RespondGuaranteeCallPayload {
+  callId: number;
+  honor: boolean;
+}
+
+export interface PeaceSubmitDemandPayload {
+  action: PeaceActionType;
+  regionId?: number;
+  targetTag?: string;
+}
+
+export interface PeaceUndoDemandPayload {
+  demandId: number;
+}
+
 export type GameCommandPayload =
   | InitScenarioPayload
   | SelectCountryPayload
@@ -257,7 +300,14 @@ export type GameCommandPayload =
   | SetStandingDirectivePayload
   | SetHistoricalAiPayload
   | ResolveEventOptionPayload
-  | TriggerEventDebugPayload;
+  | TriggerEventDebugPayload
+  | DiploActionPayload
+  | SetWarPreviewTargetPayload
+  | DeclareWarConfirmPayload
+  | RespondGuaranteeCallPayload
+  | PeaceSubmitDemandPayload
+  | PeaceUndoDemandPayload
+  | Record<string, never>;
 
 export interface GameCommand<T extends CommandType = CommandType> {
   tick: number;

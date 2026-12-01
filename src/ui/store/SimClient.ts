@@ -10,14 +10,29 @@ import type { BrigadeType } from '../../sim/data/brigadeTemplates';
 import { PLAYABLE_TAG_LIST } from '../../sim/data/nations1936';
 import type { ArmySystemSnapshot } from '../../sim/systems/armyTypes';
 import type { CombatSystemSnapshot } from '../../sim/systems/combatTypes';
+import type {
+  DeclareWarPreview,
+  DiplomacyActionKind,
+  DiplomacySnapshot,
+  LendLeaseEqType,
+} from '../../sim/systems/diplomacyTypes';
 import type { DirectiveSystemSnapshot } from '../../sim/systems/directiveTypes';
 import type { EventEngineSnapshot } from '../../sim/systems/eventTypes';
 import type { GovernanceLawId, GovernanceSlot, GovernanceSnapshot } from '../../sim/systems/governanceTypes';
 import type { BuildingType, EquipmentType, IndustrySnapshot } from '../../sim/systems/industryTypes';
+import type { PeaceActionType, PeaceConferenceSnapshot } from '../../sim/systems/peaceConferenceTypes';
 import type { LogisticsSnapshot } from '../../sim/systems/supplyTypes';
 import type { TechSnapshot } from '../../sim/systems/techTypes';
+import type { VictoryLedgerSnapshot } from '../../sim/systems/victoryLedger';
 import type { TerritoryOwnershipSnapshot } from '../../sim/systems/worldPoliticsState';
 import type { MainToWorkerMessage, WorkerToMainMessage } from '../../sim/workerProtocol';
+
+export interface DiplomacySnapshotBundle {
+  diplomacy?: DiplomacySnapshot;
+  warPreview?: DeclareWarPreview | null;
+  peaceConference?: PeaceConferenceSnapshot | null;
+  victoryLedger?: VictoryLedgerSnapshot | null;
+}
 
 export interface SimClientHandlers {
   onSnapshot: (
@@ -32,6 +47,7 @@ export interface SimClientHandlers {
     directives?: DirectiveSystemSnapshot,
     events?: EventEngineSnapshot,
     territory?: TerritoryOwnershipSnapshot,
+    diploBundle?: DiplomacySnapshotBundle,
   ) => void;
 }
 
@@ -82,6 +98,17 @@ export class SimClient {
           msg.directives,
           msg.events,
           msg.territory,
+          msg.diplomacy !== undefined ||
+            msg.warPreview !== undefined ||
+            msg.peaceConference !== undefined ||
+            msg.victoryLedger !== undefined
+            ? {
+                diplomacy: msg.diplomacy,
+                warPreview: msg.warPreview,
+                peaceConference: msg.peaceConference,
+                victoryLedger: msg.victoryLedger,
+              }
+            : undefined,
         );
 
         if (this.snapshotWaiters.length > 0) {
@@ -253,6 +280,42 @@ export class SimClient {
 
   triggerEventDebug(eventId: string, targetTag?: string): void {
     this.sendCommand('TRIGGER_EVENT_DEBUG', { eventId, targetTag });
+  }
+
+  diploAction(targetTag: string, kind: DiplomacyActionKind, lendLeaseEq?: LendLeaseEqType): void {
+    this.sendCommand('DIPLO_ACTION', { targetTag, kind, lendLeaseEq });
+  }
+
+  setWarPreviewTarget(targetTag: string | null): void {
+    this.sendCommand('SET_WAR_PREVIEW_TARGET', { targetTag });
+  }
+
+  declareWarConfirm(targetTag: string): void {
+    this.sendCommand('DECLARE_WAR_CONFIRM', { targetTag });
+  }
+
+  respondGuaranteeCall(callId: number, honor: boolean): void {
+    this.sendCommand('RESPOND_GUARANTEE_CALL', { callId, honor });
+  }
+
+  peaceSubmitDemand(action: PeaceActionType, opts: { regionId?: number; targetTag?: string }): void {
+    this.sendCommand('PEACE_SUBMIT_DEMAND', { action, ...opts });
+  }
+
+  peaceUndoDemand(demandId: number): void {
+    this.sendCommand('PEACE_UNDO_DEMAND', { demandId });
+  }
+
+  peaceNextRound(): void {
+    this.sendCommand('PEACE_NEXT_ROUND', {});
+  }
+
+  peaceFinalize(): void {
+    this.sendCommand('PEACE_FINALIZE', {});
+  }
+
+  dismissVictoryLedger(): void {
+    this.sendCommand('DISMISS_VICTORY_LEDGER', {});
   }
 
   stepOnce(): void {

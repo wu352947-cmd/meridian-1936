@@ -27,6 +27,7 @@ let lastDispatchId = 0;
 let lastIndustryRev = -1;
 let lastArmyRev = -1;
 let lastDirectiveRev = -1;
+let lastDiplomacyRev = -1;
 let lastTagCount = -1;
 
 function clearTickTimer(): void {
@@ -72,6 +73,10 @@ function emitSnapshot(forceFull = false): void {
   const sendDirectives = forceFull || dirRev !== lastDirectiveRev;
   if (sendDirectives) lastDirectiveRev = dirRev;
 
+  const dipRev = engine.getDiplomacyRevision();
+  const sendDiplomacy = forceFull || dipRev !== lastDiplomacyRev;
+  if (sendDiplomacy) lastDiplomacyRev = dipRev;
+
   const tagOrder = engine.getTagOrder();
   const sendTags = forceFull || tagOrder.length !== lastTagCount;
   if (sendTags) lastTagCount = tagOrder.length;
@@ -101,6 +106,14 @@ function emitSnapshot(forceFull = false): void {
             directives: engine.getDirectiveSnapshot(),
             events: engine.getEventSnapshot(),
             territory: engine.getTerritorySnapshot(),
+          }
+        : {}),
+      ...(sendDiplomacy
+        ? {
+            diplomacy: engine.getDiplomacySnapshot(),
+            warPreview: engine.getActiveWarPreview(),
+            peaceConference: engine.getPeaceConferenceSnapshot(),
+            victoryLedger: engine.getVictoryLedgerSnapshot(),
           }
         : {}),
     },

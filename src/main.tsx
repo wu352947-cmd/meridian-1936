@@ -51,6 +51,7 @@ import {
   selectedBattleProvIdSig,
   selectedBrigadeIdsSig,
   selectedCountrySig,
+  selectedDiploTargetSig,
   simArmySig,
   simCombatSig,
   simIndustrySig,
@@ -258,6 +259,36 @@ async function bootstrap(): Promise<void> {
     resolveEventOption: (eventId, optionId) => {
       sim?.resolveEventOption(eventId, optionId);
     },
+    selectDiploTarget: (tag) => {
+      selectedDiploTargetSig.value = tag;
+    },
+    diploAction: (targetTag, kind, lendLeaseEq) => {
+      sim?.diploAction(targetTag, kind, lendLeaseEq);
+    },
+    openDeclareWarPreview: (targetTag) => {
+      sim?.setWarPreviewTarget(targetTag);
+    },
+    confirmDeclareWar: (targetTag) => {
+      sim?.declareWarConfirm(targetTag);
+    },
+    respondGuaranteeCall: (callId, honor) => {
+      sim?.respondGuaranteeCall(callId, honor);
+    },
+    peaceSubmitDemand: (action, opts) => {
+      sim?.peaceSubmitDemand(action, opts);
+    },
+    peaceUndoDemand: (demandId) => {
+      sim?.peaceUndoDemand(demandId);
+    },
+    peaceNextRound: () => {
+      sim?.peaceNextRound();
+    },
+    peaceFinalize: () => {
+      sim?.peaceFinalize();
+    },
+    dismissVictoryLedger: () => {
+      sim?.dismissVictoryLedger();
+    },
   };
 
   const uiRoot = document.getElementById('ui-root');
@@ -281,8 +312,8 @@ async function bootstrap(): Promise<void> {
 
   try {
     sim = new SimClient({
-      onSnapshot: (snap, dispatches, industry, governance, tech, army, combat, logistics, directives, events, territory) => {
-        applyWorldSnapshot(snap, dispatches, industry, governance, tech, army, combat, logistics, directives, events, territory);
+      onSnapshot: (snap, dispatches, industry, governance, tech, army, combat, logistics, directives, events, territory, diploBundle) => {
+        applyWorldSnapshot(snap, dispatches, industry, governance, tech, army, combat, logistics, directives, events, territory, diploBundle);
         if (territory && stage) {
           stage.applyOwnershipOverrides(territory.revision, territory.overrides);
         }

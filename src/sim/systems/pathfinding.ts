@@ -22,6 +22,8 @@ export interface FindPathOptions {
   speedModPermille?: number;
   /** Optional hostile tags that units are permitted to enter (default: none — own territory only). */
   hostileTags?: ReadonlySet<string>;
+  /** Optional military access / allied tags permitting peaceful transit (cannot attack enemies from neutral transit). */
+  accessTags?: ReadonlySet<string>;
   /** Optional dynamic province controller resolver (defaults to static 1936 owner). */
   getController?: (provId: number) => string;
 }
@@ -50,23 +52,25 @@ function canTraverse(
   prov: SimProvince,
   ownerTag: string,
   hostileTags?: ReadonlySet<string>,
+  accessTags?: ReadonlySet<string>,
   getController?: (provId: number) => string,
 ): boolean {
   const ctrl = getController ? getController(prov.id) : prov.owner;
   if (ctrl === ownerTag) return true;
   if (hostileTags && hostileTags.has(ctrl)) return true;
+  if (accessTags && accessTags.has(ctrl)) return true;
   return false;
 }
 
 export function findLandPath(opts: FindPathOptions): PathResult | null {
-  const { startProvId, goalProvId, ownerTag, speedTenth, speedModPermille = 0, hostileTags, getController } = opts;
+  const { startProvId, goalProvId, ownerTag, speedTenth, speedModPermille = 0, hostileTags, accessTags, getController } = opts;
   const start = getSimProvince(startProvId);
   const goal = getSimProvince(goalProvId);
   if (!start || !goal) return null;
   if (startProvId === goalProvId) {
-    return canTraverse(goal, ownerTag, hostileTags, getController) ? { path: [], totalTicksFixed: 0 } : null;
+    return canTraverse(goal, ownerTag, hostileTags, accessTags, getController) ? { path: [], totalTicksFixed: 0 } : null;
   }
-  if (!canTraverse(goal, ownerTag, hostileTags, getController)) return null;
+  if (!canTraverse(goal, ownerTag, hostileTags, accessTags, getController)) return null;
 
   const maxSpeedTenth = calcEffectiveSpeedTenth(speedTenth, speedModPermille);
   const heuristic = (p: SimProvince): number => {
@@ -117,10 +121,16 @@ export function findLandPath(opts: FindPathOptions): PathResult | null {
     const curProv = getSimProvince(curId)!;
     const curG = gScore.get(curId) ?? 0;
 
+    const curCtrl = getController ? getController(curProv.id) : curProv.owner;
+    const inNeutralTransit = curCtrl !== ownerTag && Boolean(accessTags?.has(curCtrl)) && !hostileTags?.has(curCtrl);
+
     for (const nbId of curProv.neighbors) {
       if (closed.has(nbId)) continue;
       const nb = getSimProvince(nbId);
-      if (!nb || !canTraverse(nb, ownerTag, hostileTags, getController)) continue;
+      if (!nb || !canTraverse(nb, ownerTag, hostileTags, accessTags, getController)) continue;
+      const nbCtrl = getController ? getController(nb.id) : nb.owner;
+      // Carbon §4.3: strictly forbid attacking an enemy directly from a neutral transit country
+      if (inNeutralTransit && hostileTags?.has(nbCtrl)) continue;
 
       const stepCost = calcEdgeMarchTicksFixed(curProv, nb, speedTenth, speedModPermille);
       const tentG = curG + stepCost;

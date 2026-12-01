@@ -128,11 +128,15 @@ export class IndustrySystem {
   private regionById = new Map<number, RegionState>();
   private nations = new Map<string, NationIndustryState>();
   private modsByTag = new Map<string, IndustryLawTechMods>();
+  private blockedTradePairs = new Set<string>();
+  private reparationCivDelta = new Map<string, number>();
   private nationOrder: string[] = [];
   private nextProjectId = 1;
 
   reset(cohesionByTag: ReadonlyMap<string, number>, modsByTag?: ReadonlyMap<string, IndustryLawTechMods>): void {
     this.modsByTag.clear();
+    this.blockedTradePairs.clear();
+    this.reparationCivDelta.clear();
     if (modsByTag) {
       for (const [k, v] of modsByTag.entries()) this.modsByTag.set(k, { ...v });
     }
@@ -208,6 +212,33 @@ export class IndustrySystem {
     this.recomputeEconomyPreview(cohesionByTag);
   }
 
+  setDiplomacyEconomy(
+    blockedTradePairs: ReadonlySet<string>,
+    reparationCivDelta: ReadonlyMap<string, number>,
+  ): void {
+    this.blockedTradePairs = new Set(blockedTradePairs);
+    this.reparationCivDelta = new Map(reparationCivDelta);
+  }
+
+  getCivByTag(): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const r of this.regions) out.set(r.owner, (out.get(r.owner) ?? 0) + r.civ);
+    return out;
+  }
+
+  transferEquipmentBetween(fromTag: string, toTag: string, eqType: EquipmentType, units: number): number {
+    if (units <= 0 || fromTag === toTag) return 0;
+    const src = this.nations.get(fromTag)?.lines[eqType];
+    const dst = this.nations.get(toTag)?.lines[eqType];
+    if (!src || !dst) return 0;
+    const avail = Math.floor(src.stockpileFixed / FIXED_SCALE);
+    const send = Math.min(avail, Math.trunc(units));
+    if (send <= 0) return 0;
+    src.stockpileFixed -= send * FIXED_SCALE;
+    dst.stockpileFixed += send * FIXED_SCALE;
+    return send;
+  }
+
   private getMods(tag: string): IndustryLawTechMods {
     return this.modsByTag.get(tag) ?? DEFAULT_IND_MODS;
   }
@@ -222,7 +253,7 @@ export class IndustrySystem {
       const ag = prodByTag.get(tag)!;
       const m = this.getMods(tag);
       n.economyLaw = m.economyLaw;
-      n.civTotal = ag.civ;
+      n.civTotal = Math.max(0, ag.civ + (this.reparationCivDelta.get(tag) ?? 0));
       n.milTotal = ag.mil;
       n.docTotal = ag.doc;
       this.clampLineFactoriesToTotals(n);
@@ -244,7 +275,7 @@ export class IndustrySystem {
       });
     }
 
-    const tradeResults = resolveDailyTrade(tradeInputs);
+    const tradeResults = resolveDailyTrade(tradeInputs, this.blockedTradePairs);
 
     for (const inp of tradeInputs) {
       const n = this.nations.get(inp.tag)!;

@@ -29,6 +29,8 @@ export interface SimBridgeHost {
   calcDailyAp: (cohesionPermille: number) => number;
   onModifiersChanged: (tag: string) => void;
   onTerritoryChanged: () => void;
+  onWarOpened?: (attackerTag: string, defenderTag: string) => void;
+  onWarClosed?: (tagA: string, tagB: string) => void;
   governance: GovernanceSystem;
   manpower: ManpowerSystem;
   tech: TechSystem;
@@ -200,6 +202,7 @@ export function createSimEffectContext(host: SimBridgeHost): EffectWorldContext 
       if (opts.atWarWith) {
         host.combat.declareWar(opts.tag, opts.atWarWith);
         host.politics.recordWarStart(opts.tag, opts.atWarWith, host.getTick());
+        host.onWarOpened?.(opts.tag, opts.atWarWith);
         host.governance.setWarFlags(opts.tag, { atWar: true });
         host.governance.setWarFlags(opts.atWarWith, { atWar: true });
       }
@@ -212,6 +215,7 @@ export function createSimEffectContext(host: SimBridgeHost): EffectWorldContext 
       for (const foe of host.combat.getHostileTagsFor(targetTag)) {
         host.combat.whitePeace(targetTag, foe, host.army);
         host.politics.clearWar(targetTag, foe);
+        host.onWarClosed?.(targetTag, foe);
       }
       host.politics.markAnnexed(targetTag);
       host.onTerritoryChanged();
@@ -229,6 +233,7 @@ export function createSimEffectContext(host: SimBridgeHost): EffectWorldContext 
       if (!attackerTag || !targetTag || attackerTag === targetTag) return;
       host.combat.declareWar(attackerTag, targetTag);
       host.politics.recordWarStart(attackerTag, targetTag, host.getTick());
+      host.onWarOpened?.(attackerTag, targetTag);
       const aMajor = host.findNation(attackerTag)?.isMajor ?? false;
       const bMajor = host.findNation(targetTag)?.isMajor ?? false;
       host.governance.setWarFlags(attackerTag, { atWar: true, atWarWithMajor: bMajor });
@@ -238,6 +243,7 @@ export function createSimEffectContext(host: SimBridgeHost): EffectWorldContext 
     whitePeace: (tagA, tagB) => {
       host.combat.whitePeace(tagA, tagB, host.army);
       host.politics.clearWar(tagA, tagB);
+      host.onWarClosed?.(tagA, tagB);
       host.governance.setWarFlags(tagA, { atWar: host.combat.getHostileTagsFor(tagA).size > 0 });
       host.governance.setWarFlags(tagB, { atWar: host.combat.getHostileTagsFor(tagB).size > 0 });
       host.onTerritoryChanged();

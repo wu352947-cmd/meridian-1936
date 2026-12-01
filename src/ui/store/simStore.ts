@@ -9,14 +9,23 @@ import type { SimNationSnapshot, WorldSnapshot } from '../../sim/core/SnapshotCo
 import type { BrigadeType } from '../../sim/data/brigadeTemplates';
 import type { ArmySystemSnapshot } from '../../sim/systems/armyTypes';
 import type { CombatSystemSnapshot } from '../../sim/systems/combatTypes';
+import type {
+  DeclareWarPreview,
+  DiplomacyActionKind,
+  DiplomacySnapshot,
+  LendLeaseEqType,
+} from '../../sim/systems/diplomacyTypes';
 import type { DirectiveSystemSnapshot } from '../../sim/systems/directiveTypes';
 import type { EventEngineSnapshot } from '../../sim/systems/eventTypes';
 import type { GovernanceLawId, GovernanceSlot, GovernanceSnapshot } from '../../sim/systems/governanceTypes';
 import type { BuildingType, EquipmentType, IndustrySnapshot } from '../../sim/systems/industryTypes';
+import type { PeaceActionType, PeaceConferenceSnapshot } from '../../sim/systems/peaceConferenceTypes';
 import type { LogisticsSnapshot } from '../../sim/systems/supplyTypes';
 import type { TechSnapshot } from '../../sim/systems/techTypes';
+import type { VictoryLedgerSnapshot } from '../../sim/systems/victoryLedger';
 import type { TerritoryOwnershipSnapshot } from '../../sim/systems/worldPoliticsState';
 import type { MapMode } from '../../types/map';
+import type { DiplomacySnapshotBundle } from './SimClient';
 
 export type OrderToolMode = 'select' | 'march' | 'frontline' | 'arrow';
 
@@ -50,6 +59,12 @@ export const simLogisticsSig = signal<LogisticsSnapshot | null>(null);
 export const simDirectivesSig = signal<DirectiveSystemSnapshot | null>(null);
 export const simEventsSig = signal<EventEngineSnapshot | null>(null);
 export const simTerritorySig = signal<TerritoryOwnershipSnapshot | null>(null);
+export const simDiplomacySig = signal<DiplomacySnapshot | null>(null);
+export const simWarPreviewSig = signal<DeclareWarPreview | null>(null);
+export const simPeaceConferenceSig = signal<PeaceConferenceSnapshot | null>(null);
+export const simVictoryLedgerSig = signal<VictoryLedgerSnapshot | null>(null);
+export const selectedDiploTargetSig = signal<string | null>(null);
+export const hoverDiploActionSig = signal<DiplomacyActionKind | null>(null);
 export const directiveModalOpenSig = signal<boolean>(false);
 export const hoverOptionIdxSig = signal<number | null>(null);
 export const simSupplyByProvSig = signal<Uint8Array | null>(null);
@@ -67,6 +82,7 @@ export function applyWorldSnapshot(
   directives?: DirectiveSystemSnapshot,
   events?: EventEngineSnapshot,
   territory?: TerritoryOwnershipSnapshot,
+  diploBundle?: DiplomacySnapshotBundle,
 ): void {
   const byTag: Record<string, SimNationSnapshot> = {};
   for (const n of snap.nations) byTag[n.tag] = n;
@@ -91,6 +107,12 @@ export function applyWorldSnapshot(
     }
     if (events) simEventsSig.value = events;
     if (territory) simTerritorySig.value = territory;
+    if (diploBundle) {
+      if (diploBundle.diplomacy !== undefined) simDiplomacySig.value = diploBundle.diplomacy;
+      if (diploBundle.warPreview !== undefined) simWarPreviewSig.value = diploBundle.warPreview;
+      if (diploBundle.peaceConference !== undefined) simPeaceConferenceSig.value = diploBundle.peaceConference;
+      if (diploBundle.victoryLedger !== undefined) simVictoryLedgerSig.value = diploBundle.victoryLedger;
+    }
     simReadySig.value = true;
   });
 }
@@ -142,4 +164,14 @@ export interface AppActions {
   setStandingDirective: (standingId: string | null) => void;
   setHistoricalAi: (enabled: boolean) => void;
   resolveEventOption: (eventId: string, optionId: string) => void;
+  selectDiploTarget: (tag: string | null) => void;
+  diploAction: (targetTag: string, kind: DiplomacyActionKind, lendLeaseEq?: LendLeaseEqType) => void;
+  openDeclareWarPreview: (targetTag: string | null) => void;
+  confirmDeclareWar: (targetTag: string) => void;
+  respondGuaranteeCall: (callId: number, honor: boolean) => void;
+  peaceSubmitDemand: (action: PeaceActionType, opts: { regionId?: number; targetTag?: string }) => void;
+  peaceUndoDemand: (demandId: number) => void;
+  peaceNextRound: () => void;
+  peaceFinalize: () => void;
+  dismissVictoryLedger: () => void;
 }
