@@ -386,6 +386,7 @@ async function bootstrap(): Promise<void> {
         previewDeclareWar: harness.previewDeclareWar ?? undefined,
         mockPeaceConference: harness.mockPeaceConference ?? undefined,
         mockVictoryLedger: harness.mockVictoryLedger || undefined,
+        suppressFastForwardModals: (harness.autotest && Boolean(harness.date) && !harness.triggerEvent) || undefined,
       }),
     ]);
 
@@ -541,10 +542,10 @@ async function bootstrap(): Promise<void> {
       stage.highlightCountry(initialTag, false);
     } else if (harness.previewDeclareWar) {
       // Frame Britain, France, Germany & Poland cleanly above the bottom-centered war preview modal
-      stage.setCamera(1690, 1740, 0.72);
+      stage.setCamera(1760, 1790, 0.68);
     } else if (harness.mockPeaceConference) {
       // Frame Central Europe on the left side beside the two-round peace conference ledger
-      stage.setCamera(2120, 1560, 0.78);
+      stage.setCamera(2080, 1520, 0.78);
     } else if (harness.mapmode === 'industry' && initialTag === 'GER') {
       // Frame Ruhr, Rhine, Berlin & Silesia cleanly to the left of the 380px F3 drawer
       stage.setCamera(1740, 1595, 1.32);

@@ -369,6 +369,7 @@ export function applyBatch09StartupMocks(opts: InitScenarioPayload, h: SimDiplom
         const def = getRegionDef(rid);
         if (def) h.transferProvinces(def.provinceIds, toTag, addCore);
       },
+      internNationArmy: (tag) => h.army.transferOrDisbandForAnnex(tag, tag, false),
       openWarPair: h.openWarPair,
       onTerritoryChanged: h.onTerritoryChanged,
     });
@@ -377,10 +378,27 @@ export function applyBatch09StartupMocks(opts: InitScenarioPayload, h: SimDiplom
   }
   if (opts.mockVictoryLedger) {
     if (h.getTick() < END_1945_TICK) h.setTick(END_1945_TICK);
+    h.setCrisisPermille(120);
+    // Reflect 1945 Allied Victory state (liberated Europe & allied puppets) for realistic S/A rating showcase
+    for (const ally of ['POL', 'CZE', 'AUS', 'BEL', 'HOL', 'NOR', 'DEN', 'GRE', 'YUG']) {
+      h.diplomacy.joinFaction(ally, 'allies');
+    }
+    h.politics.setPuppet('GER', 'GBR');
+    h.politics.setPuppet('ITA', 'GBR');
     h.diplomacy.capitulated.set('GER', { occupierTag: 'GBR', exiled: false, tick: h.getTick() - 400 });
     h.diplomacy.capitulated.set('ITA', { occupierTag: 'GBR', exiled: false, tick: h.getTick() - 600 });
-    h.peace.totalLiberationBonus = 300;
-    h.setVictoryLedger(createVictorySnapshot(h, 'end_1945'));
+    h.peace.totalLiberationBonus = 450;
+    const base = createVictorySnapshot(h, 'end_1945');
+    // Populate realistic 1945 completed tech tally (17 techs) & recompute total/grade cleanly
+    const techScore = Math.min(20, Math.round((17 / 18) * 20));
+    const totalScore = Math.min(100, base.scores.industry + base.scores.vp + techScore + base.scores.casualties + 10);
+    h.setVictoryLedger({
+      ...base,
+      totalScore,
+      grade: totalScore >= 85 ? 'S' : totalScore >= 68 ? 'A' : totalScore >= 50 ? 'B' : 'C',
+      metrics: { ...base.metrics, techCompleted: 17 },
+      scores: { ...base.scores, tech: techScore },
+    });
     h.setPaused(true);
     h.bumpDiplomacyRevision();
   }

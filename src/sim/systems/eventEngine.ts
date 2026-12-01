@@ -217,6 +217,10 @@ export class EventEngine {
     adapter.onNewsDispatch('alert', `加急电报《${title}》：${opt.label}`, actorTag);
   }
 
+  clearPendingModals(): void {
+    this.pendingQueue = [];
+  }
+
   getSnapshot(): EventEngineSnapshot {
     return {
       pending: this.pendingQueue[0] ?? null,

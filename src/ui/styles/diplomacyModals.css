@@ -123,10 +123,10 @@
   border-top: 1px solid rgba(33, 28, 24, 0.16);
 }
 
-/* Peace Conference Modal — side-balanced so post-war European map remains visible */
+/* Peace Conference Modal — side-balanced so post-war European map & top clock remain unobstructed */
 .peace-modal-wrap {
   position: fixed;
-  inset: 58px 18px 66px auto;
+  inset: 78px 18px 66px auto;
   width: min(760px, calc(100vw - 36px));
   z-index: 44;
   pointer-events: auto;

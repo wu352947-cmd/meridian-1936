@@ -329,6 +329,16 @@ export class SimEngine {
       const targetTick = dateStringToTick(opts.startDate);
       if (targetTick !== null && targetTick > 0) {
         this.stepMany(targetTick);
+        if (opts.suppressFastForwardModals && !opts.triggerEvent) {
+          this.events.clearPendingModals();
+        }
+        if (typeof opts.crisisPermille === 'number') {
+          this.crisisPermille = clampInt(opts.crisisPermille, 0, FIXED_SCALE);
+        }
+        this.paused = opts.paused ?? true;
+        this.syncNationsFromSystems();
+        this.directiveRevision += 1;
+        this.diplomacyRevision += 1;
       }
     }
     if (typeof opts.fastForwardTicks === 'number' && opts.fastForwardTicks > 0) {

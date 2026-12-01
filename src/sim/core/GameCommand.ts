@@ -82,6 +82,7 @@ export interface InitScenarioPayload {
   previewDeclareWar?: string;
   mockPeaceConference?: string;
   mockVictoryLedger?: boolean;
+  suppressFastForwardModals?: boolean;
 }
 
 export interface SelectCountryPayload {

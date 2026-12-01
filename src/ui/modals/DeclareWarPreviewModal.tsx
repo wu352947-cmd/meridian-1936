@@ -64,8 +64,8 @@ export function DeclareWarPreviewModal({ actions }: Props) {
 
           <div class="war-side-box">
             <div class="war-side-title">
-              <span>守方与连锁卷入（红斜纹 / 琥珀虚线）</span>
-              <span class="mono-num">{pv.defenderPower.brigades} 旅 · {pv.defenderPower.mil} 军工</span>
+              <span>守方与连锁卷入</span>
+              <span class="mono-num" style="white-space:nowrap;">{pv.defenderPower.brigades} 旅 · {pv.defenderPower.mil} 军工</span>
             </div>
             <div class="war-tag-list">
               {pv.directEnemies.map((t) => (

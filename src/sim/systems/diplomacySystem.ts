@@ -69,6 +69,8 @@ export class DiplomacySystem {
       const rec = this.getOrCreateRelation(a, b);
       rec.opinion = clampInt(op, -100, 100);
     }
+    // Historical 1936 Franco-Belgian staff transit agreement (showcases military access in M4 & F2)
+    this.setMilAccess('BEL', 'FRA', true);
     this.revision = 1;
   }
 

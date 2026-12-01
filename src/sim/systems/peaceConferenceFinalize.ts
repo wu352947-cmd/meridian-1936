@@ -4,11 +4,12 @@
  */
 import { TICKS_PER_DAY } from '../core/ClockCalendar';
 import type { SimNationSnapshot } from '../core/SnapshotCodec';
+import { getCapitalProvince } from '../data/provinces1936';
 import { getRegionDef } from '../data/regions1936';
 import { removeWarById } from './diplomacyRuntime';
 import type { DiplomacySystem } from './diplomacySystem';
 import type { PeaceConferenceSystem } from './peaceConferenceSystem';
-import { calcRegionAnnexCost, canVictorAnnexContiguously } from './peaceRegionGraph';
+import { calcRegionAnnexCost, canVictorAnnexContiguously, getRegionNeighbors } from './peaceRegionGraph';
 import type { WorldPoliticsState } from './worldPoliticsState';
 
 export interface PeaceApplyHost {
@@ -48,10 +49,12 @@ export function runPeaceAiRound(
       }
     }
 
-    // 2. Annex contiguous border/coastal regions (sorted by core -> factories -> regionId)
+    // 2. Annex contiguous border/nearby coastal regions (prefer land-adjacent, forbid distant overseas grabs)
+    const cap = getCapitalProvince(part.tag);
+    const maxClaims = conf.round === 1 ? 4 : 6;
     let madeProgress = true;
     let guard = 0;
-    while (madeProgress && guard < 12) {
+    while (madeProgress && guard < maxClaims) {
       madeProgress = false;
       guard++;
       const candidates = conf.loserRegionIds
@@ -60,10 +63,25 @@ export function runPeaceAiRound(
           const def = getRegionDef(rid)!;
           const isCore = def.provinceIds.some((pid) => politics.hasCore(pid, part.tag));
           const cost = calcRegionAnnexCost(rid, isCore);
-          return { rid, nameZh: def.nameZh, isCore, cost, facs: def.civ + def.mil + def.doc };
+          let landAdj = false;
+          for (const nb of getRegionNeighbors(rid)) {
+            if (conf.plannedOwnerByRegion.get(nb) === part.tag) {
+              landAdj = true;
+              break;
+            }
+          }
+          const dist = cap ? Math.round(Math.hypot(def.cx - cap.cx, def.cy - cap.cy)) : 600;
+          return { rid, nameZh: def.nameZh, isCore, landAdj, dist, cost, facs: def.civ + def.mil + def.doc };
         })
-        .filter((c) => part.spentScore + c.cost <= budgetCap && part.remainingScore >= c.cost)
-        .sort((a, b) => Number(b.isCore) - Number(a.isCore) || b.facs - a.facs || a.rid - b.rid);
+        .filter((c) => (c.landAdj || c.dist <= 650) && part.spentScore + c.cost <= budgetCap && part.remainingScore >= c.cost)
+        .sort(
+          (a, b) =>
+            Number(b.isCore) - Number(a.isCore) ||
+            Number(b.landAdj) - Number(a.landAdj) ||
+            a.dist - b.dist ||
+            b.facs - a.facs ||
+            a.rid - b.rid,
+        );
 
       const pick = candidates[0];
       if (pick) {

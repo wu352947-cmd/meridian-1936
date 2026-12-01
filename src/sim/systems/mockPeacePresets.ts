@@ -23,6 +23,7 @@ export interface MockPeaceHost {
   peace: PeaceConferenceSystem;
   getRegionOwner: (rid: number) => string;
   transferRegionTo: (rid: number, toTag: string, addCore: boolean) => void;
+  internNationArmy?: (tag: string) => void;
   openWarPair: (a: string, b: string) => void;
   onTerritoryChanged: () => void;
 }
@@ -56,6 +57,8 @@ export function applyMockPeaceAlliesWin(host: MockPeaceHost): void {
   }
   host.diplomacy.capitulated.set('GER', { occupierTag: 'SOV', exiled: false, tick: veTick });
   host.diplomacy.capitulated.set('ITA', { occupierTag: 'GBR', exiled: false, tick: veTick - 200 });
+  host.internNationArmy?.('GER');
+  host.internNationArmy?.('ITA');
 
   const conf = host.peace.openConference({
     warId: host.diplomacy.wars[0]?.id ?? 1,
