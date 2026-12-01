@@ -101,10 +101,40 @@ export interface OccupiedProvinceSnap {
   controller: string;
 }
 
+export interface BattleSummaryFactor {
+  key: string;
+  labelZh: string;
+  /** Signed permille deviation from 1000 (+250 = +25%, -200 = -20%). */
+  deltaPermille: number;
+  favorable: boolean;
+}
+
+export interface BattleResultSummary {
+  id: number;
+  tick: number;
+  provinceId: number;
+  provinceNameZh: string;
+  attackerTag: string;
+  defenderTag: string;
+  victorTag: string;
+  attackerWon: boolean;
+  isWipeout: boolean;
+  wipeoutBrigades: number;
+  attackDirections: number;
+  attackerManpowerLost: number;
+  defenderManpowerLost: number;
+  attackerOrgEndAvgPct: number;
+  defenderOrgEndAvgPct: number;
+  topFactors: BattleSummaryFactor[];
+  wipeoutReasonsZh: string[];
+  finalBattleSnap: ProvinceBattleSnap | null;
+}
+
 export interface CombatSystemSnapshot {
   wars: Array<[string, string]>;
   occupiedProvinces: OccupiedProvinceSnap[];
   battles: ProvinceBattleSnap[];
   pockets: EncircledPocketSnap[];
   recentWipeouts: WipeoutEvent[];
+  recentResults?: BattleResultSummary[];
 }

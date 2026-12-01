@@ -7,6 +7,7 @@ import { SimEngine } from '../src/sim/core/SimEngine';
 import { getOwnerProvinces, getSimProvince, SIM_PROVINCES } from '../src/sim/data/provinces1936';
 import { ArmySystem } from '../src/sim/systems/armySystem';
 import { updateBrigadeReadinessTick } from '../src/sim/systems/arrowExecution';
+import { extractTopBattleFactors } from '../src/sim/systems/battleSummaryHelper';
 import { findMultiLegLandPath } from '../src/sim/systems/pathfinding';
 import {
   buildOrderAccessContext,
@@ -410,5 +411,45 @@ describe('Combat Batch A — Click-to-Order, Highlights & Manual Readiness', () 
     expect(est1!.etaDays).toBe(2);
     // Read-only guarantee: SimEngine state hash is bit-identical
     expect(eng.computeStateHash()).toBe(hashBefore);
+  });
+
+  it('8. extracts top 3 decisive factors by |delta| and emits deterministic BattleResultSummary on battle end', () => {
+    const runBattle = () => {
+      const eng = new SimEngine(19360902, 'GER');
+      eng.resetScenario({
+        scenarioId: '1936',
+        countryTag: 'GER',
+        seed: 19360902,
+        mockWar: 'GER_POL',
+      });
+      let firstResult = null;
+      for (let t = 0; t < 240; t++) {
+        eng.stepTick();
+        const snap = eng.getCombatSnapshot();
+        if (snap.recentResults && snap.recentResults.length > 0) {
+          firstResult = snap.recentResults[0]!;
+          break;
+        }
+      }
+      return { firstResult, hash: eng.computeStateHash() };
+    };
+
+    const r1 = runBattle();
+    const r2 = runBattle();
+    expect(r1.firstResult).not.toBeNull();
+    expect(r1.hash).toBe(r2.hash);
+    expect(r1.firstResult!.topFactors.length).toBeLessThanOrEqual(3);
+    expect(r1.firstResult!.finalBattleSnap).not.toBeNull();
+
+    // Verify top-3 factor ordering strictly sorts by |deltaPermille| descending
+    const snap = r1.firstResult!.finalBattleSnap!;
+    const atkTop = extractTopBattleFactors(snap, snap.attackerTag);
+    const defTop = extractTopBattleFactors(snap, snap.defenderTag);
+    for (let i = 1; i < atkTop.length; i++) {
+      expect(Math.abs(atkTop[i - 1]!.deltaPermille)).toBeGreaterThanOrEqual(Math.abs(atkTop[i]!.deltaPermille));
+    }
+    if (atkTop.length > 0 && defTop.length > 0) {
+      expect(atkTop[0]!.favorable).toBe(!defTop[0]!.favorable);
+    }
   });
 });

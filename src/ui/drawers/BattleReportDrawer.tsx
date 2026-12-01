@@ -88,19 +88,26 @@ function SlotGrid({
 export function BattleReportDrawer({ actions }: Props) {
   const combat = simCombatSig.value;
   const battles = combat?.battles ?? [];
+  const recentResults = combat?.recentResults ?? [];
   const targetProvId = selectedBattleProvIdSig.value;
   const [pickedUnitId, setPickedUnitId] = useState<number | null>(null);
 
-  if (battles.length === 0) {
+  const liveMatch = battles.find((b) => b.provinceId === targetProvId);
+  const archivedMatch =
+    !liveMatch && targetProvId !== null
+      ? recentResults.find((r) => r.provinceId === targetProvId && r.finalBattleSnap)?.finalBattleSnap ?? null
+      : null;
+  const battle: ProvinceBattleSnap | null =
+    liveMatch ?? archivedMatch ?? battles[0] ?? recentResults.find((r) => r.finalBattleSnap)?.finalBattleSnap ?? null;
+
+  if (!battle) {
     return (
       <div class="br-empty">
-        当前战区暂无正在进行的陆战交锋。点击地图上的交叉刺刀印章可随时调阅战地简报。
+        当前战区暂无正在进行的陆战交锋。点击地图上的交叉刺刀印章或战报卡可随时调阅战地简报。
       </div>
     );
   }
-
-  const battle: ProvinceBattleSnap =
-    battles.find((b) => b.provinceId === targetProvId) ?? battles[0]!;
+  const isArchived = !battles.some((b) => b.id === battle.id);
   const atkInfo = getCountryInfo(battle.attackerTag);
   const defInfo = getCountryInfo(battle.defenderTag);
   const days = (battle.durationTicks / 4).toFixed(1);
@@ -145,7 +152,7 @@ export function BattleReportDrawer({ actions }: Props) {
 
       <div class="br-banner">
         <div class="br-title-row">
-          <span class="br-title">{battle.provinceNameZh}战役</span>
+          <span class="br-title">{battle.provinceNameZh}战役{isArchived ? '（已结束）' : ''}</span>
           <span class="br-dur mono-num">持续 {days} 天</span>
         </div>
         <div class="br-meta-row">

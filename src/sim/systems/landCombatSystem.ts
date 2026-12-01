@@ -9,8 +9,9 @@ import { assignBrigadePath } from './armyMovement';
 import type { ArmySystem } from './armySystem';
 import type { BrigadeState } from './armyTypes';
 import { executeOffensiveArrowsTick, updateBrigadeReadinessTick } from './arrowExecution';
+import { buildWipeoutReasons, extractTopBattleFactors } from './battleSummaryHelper';
 import { resolveBattleTick, type ActiveBattleState } from './combatBattleStep';
-import type { CombatSystemSnapshot, EncircledPocketSnap, WipeoutEvent } from './combatTypes';
+import type { BattleResultSummary, CombatSystemSnapshot, EncircledPocketSnap, WipeoutEvent } from './combatTypes';
 import type { EquipmentType } from './industryTypes';
 import type { NationModifiers } from './modifierTypes';
 import { computeEncirclementWipeout, findRetreatProvince, scanEncircledPockets } from './retreatPocket';
@@ -38,9 +39,12 @@ export class LandCombatSystem {
   private battles = new Map<number, ActiveBattleState>();
   private pockets: EncircledPocketSnap[] = [];
   private recentWipeouts: WipeoutEvent[] = [];
+  private recentBattleResults: BattleResultSummary[] = [];
+  private battleCasualties = new Map<number, { atkMen: number; defMen: number }>();
   private destroyedEq = new Map<string, Partial<Record<EquipmentType, number>>>();
   private nextBattleId = 1;
   private nextWipeoutId = 1;
+  private nextResultId = 1;
 
   reset(): void {
     this.wars.clear();
@@ -49,9 +53,12 @@ export class LandCombatSystem {
     this.battles.clear();
     this.pockets = [];
     this.recentWipeouts = [];
+    this.recentBattleResults = [];
+    this.battleCasualties.clear();
     this.destroyedEq.clear();
     this.nextBattleId = 1;
     this.nextWipeoutId = 1;
+    this.nextResultId = 1;
   }
 
   setOwnerLookup(fn: (provId: number) => string): void {
@@ -207,12 +214,18 @@ export class LandCombatSystem {
     const activeProvIds = new Set<number>(this.battles.keys());
     for (const provId of [...this.battles.keys()].sort((a, b) => a - b)) {
       const battle = this.battles.get(provId)!;
+      const casRec = this.battleCasualties.get(battle.id) ?? { atkMen: 0, defMen: 0 };
+      this.battleCasualties.set(battle.id, casRec);
       const outcome = resolveBattleTick(battle, tick, rng, {
         getBrigade: (id) => army.getBrigade(id),
         getAllBrigades: () => army.getAllBrigades(),
         getArmy: (id) => army.getArmy(id),
         getModifiers: adapter.getModifiers,
-        addCasualties: adapter.addCasualties,
+        addCasualties: (tag, men) => {
+          if (tag === battle.attackerTag) casRec.atkMen += men;
+          else if (tag === battle.defenderTag) casRec.defMen += men;
+          adapter.addCasualties(tag, men);
+        },
         getSupplyEffect: adapter.getSupplyEffect,
         recordEquipmentLoss: (tag, eq, u) => {
           const rec = this.destroyedEq.get(tag) ?? {};
@@ -249,17 +262,56 @@ export class LandCombatSystem {
     for (const a of attackers) if (a.inCombatBattleId === battle.id) a.inCombatBattleId = null;
     for (const d of defenders) if (d.inCombatBattleId === battle.id) d.inCombatBattleId = null;
 
+    const casRec = this.battleCasualties.get(battle.id) ?? { atkMen: 0, defMen: 0 };
+    this.battleCasualties.delete(battle.id);
+    const provName = getSimProvince(battle.provinceId)?.nameZh ?? `#${battle.provinceId}`;
+    const atkOrgEndAvgPct =
+      attackers.length > 0
+        ? Math.round(attackers.reduce((s, a) => s + a.orgPermille, 0) / (attackers.length * 10))
+        : 0;
+    const defOrgEndAvgPct =
+      defenders.length > 0
+        ? Math.round(defenders.reduce((s, d) => s + d.orgPermille, 0) / (defenders.length * 10))
+        : 0;
+    const defHadZeroSupply = defenders.some((d) => d.supplyStatus === 'starving' || d.supplyValue === 0);
+
+    const recordSummary = (isWipeout: boolean, wipeoutBrigades: number, extraDefMenLost: number) => {
+      const snap = battle.lastSnap;
+      const summary: BattleResultSummary = {
+        id: this.nextResultId++,
+        tick,
+        provinceId: battle.provinceId,
+        provinceNameZh: provName,
+        attackerTag: battle.attackerTag,
+        defenderTag: battle.defenderTag,
+        victorTag: outcome === 'attacker_won' ? battle.attackerTag : battle.defenderTag,
+        attackerWon: outcome === 'attacker_won',
+        isWipeout,
+        wipeoutBrigades,
+        attackDirections: snap?.attackDirections ?? Math.max(1, new Set(battle.attackerFromProv.values()).size),
+        attackerManpowerLost: casRec.atkMen,
+        defenderManpowerLost: casRec.defMen + extraDefMenLost,
+        attackerOrgEndAvgPct: atkOrgEndAvgPct,
+        defenderOrgEndAvgPct: isWipeout ? 0 : defOrgEndAvgPct,
+        topFactors: extractTopBattleFactors(snap, battle.attackerTag),
+        wipeoutReasonsZh: isWipeout ? buildWipeoutReasons(snap, defHadZeroSupply) : [],
+        finalBattleSnap: snap,
+      };
+      this.recentBattleResults.unshift(summary);
+      if (this.recentBattleResults.length > 8) this.recentBattleResults.length = 8;
+    };
+
     if (outcome === 'defender_won') {
       for (const a of attackers) {
         a.path = [];
         a.moveTargetProvId = null;
       }
+      recordSummary(false, 0, 0);
       return;
     }
 
     // Attacker won: retreat defenders or wipe out if encircled
     const retreatTarget = findRetreatProvince(battle.provinceId, battle.defenderTag, this.getController, activeProvIds);
-    const provName = getSimProvince(battle.provinceId)?.nameZh ?? `#${battle.provinceId}`;
 
     if (retreatTarget !== null) {
       const spdMod = adapter.getModifiers(battle.defenderTag).army_speed;
@@ -272,6 +324,7 @@ export class LandCombatSystem {
         if (ok) d.retreating = true;
         else d.provinceId = retreatTarget;
       }
+      recordSummary(false, 0, 0);
     } else if (defenders.length > 0) {
       const loot = computeEncirclementWipeout(defenders);
       adapter.addCasualties(battle.defenderTag, loot.manpowerLost);
@@ -294,6 +347,9 @@ export class LandCombatSystem {
       if (this.recentWipeouts.length > 8) this.recentWipeouts.length = 8;
       adapter.onBrigadesWipedOut?.(battle.attackerTag, battle.defenderTag, defenders.length);
       adapter.onDispatch?.('alert', `合围歼灭！在${provName}全歼敌军 ${defenders.length} 旅并缴获 15% 装备`, battle.attackerTag);
+      recordSummary(true, defenders.length, loot.manpowerLost);
+    } else {
+      recordSummary(false, 0, 0);
     }
 
     // Advance vanguard attackers into conquered province & flip controller
@@ -351,6 +407,11 @@ export class LandCombatSystem {
       battles,
       pockets: this.pockets.map((p) => ({ ...p, provinceIds: p.provinceIds.slice(), brigadeIds: p.brigadeIds.slice() })),
       recentWipeouts: this.recentWipeouts.map((w) => ({ ...w, equipmentCaptured: { ...w.equipmentCaptured } })),
+      recentResults: this.recentBattleResults.map((r) => ({
+        ...r,
+        topFactors: r.topFactors.map((f) => ({ ...f })),
+        wipeoutReasonsZh: r.wipeoutReasonsZh.slice(),
+      })),
     };
   }
 

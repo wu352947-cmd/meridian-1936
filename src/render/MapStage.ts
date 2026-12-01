@@ -360,6 +360,7 @@ export class MapStage {
   setColorblind(enabled: boolean): void {
     this.colorblind = enabled;
     this.lutShader.resources.mapUniforms.uniforms.uColorblind = enabled ? 1.0 : 0.0;
+    this.combatBubbles.setColorblind(enabled);
     this.rebuildDiplomacyOverlay();
     this.refreshLuts();
   }

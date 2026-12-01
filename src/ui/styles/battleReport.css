@@ -423,3 +423,158 @@
 .odds-factor.is-bad .odds-dot { background: #DF6656; }
 .odds-factor.is-neutral { color: #D7CBB4; }
 .odds-factor.is-neutral .odds-dot { background: #B8A582; }
+
+/* Combat Batch A: 3-Line Post-Battle Report Card */
+.brc-card {
+  position: fixed;
+  top: 122px;
+  right: 18px;
+  z-index: 23;
+  width: 348px;
+  pointer-events: auto;
+  cursor: pointer;
+  background: linear-gradient(180deg, rgba(38, 31, 24, 0.97), rgba(22, 18, 14, 0.97));
+  border: 1.5px solid #A48653;
+  border-radius: 6px;
+  padding: 9px 11px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.56);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #F4EAD6;
+}
+
+.brc-card.is-win {
+  border-left: 4px solid #59B870;
+}
+
+.brc-card.is-loss {
+  border-left: 4px solid #D94E3E;
+}
+
+.brc-card:hover {
+  border-color: #E5C068;
+}
+
+.brc-line1 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.brc-verdict-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.brc-verdict-badge.is-win {
+  background: rgba(71, 168, 95, 0.3);
+  border: 1px solid #6FD084;
+  color: #C4F8CE;
+}
+
+.brc-verdict-badge.is-loss {
+  background: rgba(196, 60, 46, 0.3);
+  border: 1px solid #E36B5C;
+  color: #FBC8C0;
+}
+
+.brc-headline {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 700;
+  color: #FFF5DF;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.brc-close-btn {
+  background: transparent;
+  border: none;
+  color: #BBA98A;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.brc-close-btn:hover {
+  color: #FFF5DF;
+}
+
+.brc-line2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: #D7CBB4;
+}
+
+.brc-sep {
+  color: #8A7148;
+}
+
+.brc-line3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(138, 113, 72, 0.32);
+}
+
+.brc-cause-lbl {
+  font-size: 10px;
+  color: #BBA98A;
+  flex-shrink: 0;
+}
+
+.brc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.brc-chip {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.brc-chip.is-pos {
+  background: rgba(65, 148, 86, 0.25);
+  border-color: rgba(107, 204, 128, 0.6);
+  color: #A9EBB6;
+}
+
+.brc-chip.is-neg {
+  background: rgba(190, 58, 44, 0.25);
+  border-color: rgba(224, 98, 84, 0.6);
+  color: #F7B7AE;
+}
+
+.brc-chip.is-mid {
+  background: rgba(185, 148, 72, 0.2);
+  border-color: rgba(214, 178, 96, 0.5);
+  color: #F2DB9E;
+}
+
+.brc-detail-hint {
+  font-size: 10px;
+  color: #DFB763;
+  flex-shrink: 0;
+}

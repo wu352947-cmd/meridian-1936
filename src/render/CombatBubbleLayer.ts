@@ -45,6 +45,7 @@ export class CombatBubbleLayer {
   private readonly provById = new Map<number, ProvinceRecord>();
   private battles: ProvinceBattleSnap[] = [];
   private playerTag = 'GER';
+  private colorblind = false;
   private selectedProvId: number | null = null;
   private hitBoxes: StampHitBox[] = [];
   private avoidCounters: readonly ScreenBox[] = [];
@@ -58,6 +59,11 @@ export class CombatBubbleLayer {
   }
 
   setVisible(visible: boolean): void { this.root.visible = visible; }
+
+  setColorblind(enabled: boolean): void {
+    this.colorblind = enabled;
+    this.rebuild();
+  }
 
   setAvoidContext(
     counterBoxes: readonly ScreenBox[],
@@ -85,13 +91,13 @@ export class CombatBubbleLayer {
     if (!this.root.visible) return null;
     for (let i = this.hitBoxes.length - 1; i >= 0; i--) {
       const h = this.hitBoxes[i]!;
-      if (Math.abs(sx - h.sx) <= 21 && sy >= h.sy - 21 && sy <= h.sy + 29) return h.battle;
+      if (Math.abs(sx - h.sx) <= 24 && sy >= h.sy - 21 && sy <= h.sy + 37) return h.battle;
     }
     return null;
   }
 
   getPlacedScreenBoxes(): ScreenBox[] {
-    return this.hitBoxes.map((h) => [h.sx - 21, h.sy - 21, h.sx + 21, h.sy + 29]);
+    return this.hitBoxes.map((h) => [h.sx - 24, h.sy - 21, h.sx + 24, h.sy + 37]);
   }
 
   private toScreen(wx: number, wy: number): [number, number] {
@@ -128,7 +134,7 @@ export class CombatBubbleLayer {
     }
     let bestX = cMaxX + 25, bestY = ay - 3, bestCost = Infinity;
     for (const [x, y, isSide] of cands) {
-      const box: ScreenBox = [x - 19, y - 19, x + 19, y + 27];
+      const box: ScreenBox = [x - 24, y - 19, x + 24, y + 36];
       let cost = Math.hypot(x - px, y - py) * 1.15 + (isSide ? -14 : 0);
       if (box[0] < 20 || box[2] > vw - 20 || box[1] < 76 || box[3] > vh - 86) cost += 24000;
       if (box[0] < 550 && box[1] < 76) cost += 24000;
@@ -168,7 +174,7 @@ export class CombatBubbleLayer {
 
       const [cx, cy] = this.pickSidePosition(battle.provinceId, px, py, placedBoxes);
       this.hitBoxes.push({ battle, sx: cx, sy: cy, r: SEAL_R });
-      placedBoxes.push([cx - 19, cy - 19, cx + 19, cy + 27]);
+      placedBoxes.push([cx - 24, cy - 19, cx + 24, cy + 36]);
 
       if (Math.hypot(cx - px, cy - py) > 18) {
         const dx = px - cx, dy = py - cy;
@@ -212,6 +218,28 @@ export class CombatBubbleLayer {
       txt.resolution = 2;
       txt.anchor.set(0.5, 0.5);
       txt.position.set(0, 19.4);
+
+      // Combat Batch A: Live dual-color organization battle bar (friendly org vs enemy org, per tick)
+      const atkUnits = [...battle.attackerFront, ...battle.attackerSupport, ...battle.attackerReserves];
+      const defUnits = [...battle.defenderFront, ...battle.defenderSupport, ...battle.defenderReserves];
+      const atkOrgAvg = atkUnits.length > 0 ? atkUnits.reduce((s, u) => s + u.orgPermille, 0) / atkUnits.length : 0;
+      const defOrgAvg = defUnits.length > 0 ? defUnits.reduce((s, u) => s + u.orgPermille, 0) / defUnits.length : 0;
+      const ownIsDef = battle.defenderTag === this.playerTag;
+      const ownOrg = ownIsDef ? defOrgAvg : atkOrgAvg;
+      const foeOrg = ownIsDef ? atkOrgAvg : defOrgAvg;
+      const share = ownOrg + foeOrg > 0 ? Math.max(0.08, Math.min(0.92, ownOrg / (ownOrg + foeOrg))) : 0.5;
+      const barW = 44;
+      const barH = 6.2;
+      const barX = -barW * 0.5;
+      const barY = 28.0;
+      const ownW = Math.round(barW * share);
+      const ownBarCol = this.colorblind ? 0x3b9ad9 : 0x47b56a;
+      const foeBarCol = this.colorblind ? 0xd96614 : 0xcf4134;
+      g.roundRect(barX - 1, barY - 1, barW + 2, barH + 2, 2.5).fill(0x16110d);
+      g.rect(barX, barY, ownW, barH).fill(ownBarCol);
+      g.rect(barX + ownW, barY, barW - ownW, barH).fill(foeBarCol);
+      g.rect(barX + ownW - 0.6, barY - 0.4, 1.2, barH + 0.8).fill(0xfaf2de);
+      g.roundRect(barX - 1, barY - 1, barW + 2, barH + 2, 2.5).stroke({ width: 0.9, color: 0x8a7148 });
 
       cont.addChild(g, rifles, txt);
       cont.position.set(cx, cy);
