@@ -16,6 +16,8 @@ import './ui/styles/logistics.css';
 import './ui/styles/directiveTree.css';
 import './ui/styles/directiveTreeCards.css';
 import './ui/styles/dispatchEvent.css';
+import './ui/styles/diplomacyDrawer.css';
+import './ui/styles/diplomacyModals.css';
 
 import { render } from 'preact';
 import { loadMeridianFonts } from './assets/loadFonts';
@@ -43,6 +45,7 @@ import {
   autotestModeSig,
   colorblindModeSig,
   directiveModalOpenSig,
+  hoverDiploActionSig,
   hoverOptionIdxSig,
   industrySubTabSig,
   orderToolModeSig,
@@ -85,6 +88,8 @@ async function bootstrap(): Promise<void> {
     activeDrawerSig.value = harness.panel;
   }
   hoverOptionIdxSig.value = harness.hoverOption;
+  hoverDiploActionSig.value = harness.hoverDiploAction;
+  if (harness.diploTarget) selectedDiploTargetSig.value = harness.diploTarget;
   if (harness.subtab) industrySubTabSig.value = harness.subtab;
 
   const actions: AppActions = {
@@ -378,6 +383,9 @@ async function bootstrap(): Promise<void> {
         initialTraining: harness.train.length > 0 ? harness.train.map((template) => ({ template })) : undefined,
         triggerEvent: harness.triggerEvent ?? undefined,
         demoEvent: harness.demoEvent ?? undefined,
+        previewDeclareWar: harness.previewDeclareWar ?? undefined,
+        mockPeaceConference: harness.mockPeaceConference ?? undefined,
+        mockVictoryLedger: harness.mockVictoryLedger || undefined,
       }),
     ]);
 
@@ -407,6 +415,20 @@ async function bootstrap(): Promise<void> {
           return;
         }
         selectedProvSig.value = p;
+        // Batch 09: clicking foreign land territory opens F2 DiplomacyDrawer & draws 4px vermilion glow
+        if (
+          p &&
+          !p.isSea &&
+          p.owner !== simPlayerTagSig.value &&
+          isPlayableTag(p.owner) &&
+          orderToolModeSig.value === 'select' &&
+          mapReadySig.value
+        ) {
+          selectedDiploTargetSig.value = p.owner;
+          directiveModalOpenSig.value = false;
+          activeDrawerSig.value = 'diplomacy';
+          syncDiplomacyStage();
+        }
       },
       onCameraChange: (cam) => {
         cameraSig.value = cam;
@@ -517,6 +539,12 @@ async function bootstrap(): Promise<void> {
       // Frame continental Europe cleanly beside the right dossier folder
       stage.setCamera(1880, 1615, 0.50);
       stage.highlightCountry(initialTag, false);
+    } else if (harness.previewDeclareWar) {
+      // Frame Britain, France, Germany & Poland cleanly above the bottom-centered war preview modal
+      stage.setCamera(1690, 1740, 0.72);
+    } else if (harness.mockPeaceConference) {
+      // Frame Central Europe on the left side beside the two-round peace conference ledger
+      stage.setCamera(2120, 1560, 0.78);
     } else if (harness.mapmode === 'industry' && initialTag === 'GER') {
       // Frame Ruhr, Rhine, Berlin & Silesia cleanly to the left of the 380px F3 drawer
       stage.setCamera(1740, 1595, 1.32);

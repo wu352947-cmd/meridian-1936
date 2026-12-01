@@ -5,9 +5,12 @@ import { CreditsModal } from './CreditsModal';
 import { ProvinceInfoCard } from './ProvinceInfoCard';
 import { ScenarioSelectModal } from './ScenarioSelectModal';
 import { RightDossierDrawer } from './drawers/RightDossierDrawer';
+import { DeclareWarPreviewModal } from './modals/DeclareWarPreviewModal';
 import { DirectiveTreeModal } from './modals/DirectiveTreeModal';
 import { DispatchEventModal } from './modals/DispatchEventModal';
+import { PeaceConferenceModal } from './modals/PeaceConferenceModal';
 import { TechBlueprintModal } from './modals/TechBlueprintModal';
+import { VictoryLedgerModal } from './modals/VictoryLedgerModal';
 import { ArmyCardsBar } from './hud/ArmyCardsBar';
 import { BottomCommandDock } from './hud/BottomCommandDock';
 import { DispatchTicker } from './hud/DispatchTicker';
@@ -30,6 +33,7 @@ import {
   directiveModalOpenSig,
   screenModeSig,
   simPlayerTagSig,
+  simWarPreviewSig,
   type AppActions,
 } from './store/simStore';
 
@@ -135,6 +139,7 @@ export function AppShell({ actions }: Props) {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') {
         if (showCreditsSig.value) showCreditsSig.value = false;
+        else if (simWarPreviewSig.value) actions.openDeclareWarPreview(null);
         else if (directiveModalOpenSig.value) actions.openDirectiveModal(false);
         else if (activeDrawerSig.value) actions.toggleDrawer(null);
         else actions.clearSelection();
@@ -246,6 +251,9 @@ export function AppShell({ actions }: Props) {
             actions={actions}
           />
           <DispatchEventModal actions={actions} />
+          <DeclareWarPreviewModal actions={actions} />
+          <PeaceConferenceModal actions={actions} />
+          <VictoryLedgerModal actions={actions} />
 
           <ProvinceInfoCard
             hovered={hovered}

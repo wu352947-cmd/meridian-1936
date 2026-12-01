@@ -349,6 +349,7 @@ export function applyBatch09StartupMocks(opts: InitScenarioPayload, h: SimDiplom
       setCrisis: h.setCrisisPermille,
       politics: h.politics,
       diplomacy: h.diplomacy,
+      transferProvinces: h.transferProvinces,
     });
     h.setPaused(true);
     h.bumpDiplomacyRevision();

@@ -1,5 +1,6 @@
 import type { SimSpeed } from '../sim/core/ClockCalendar';
 import { BRIGADE_TEMPLATES, type BrigadeType } from '../sim/data/brigadeTemplates';
+import type { DiplomacyActionKind } from '../sim/systems/diplomacyTypes';
 import {
   CONSCRIPTION_LAW_SPECS,
   ECONOMY_LAW_SPECS,
@@ -53,6 +54,11 @@ export interface UrlHarnessParams {
   triggerEvent: string | null;
   demoEvent: string | null;
   hoverOption: number | null;
+  previewDeclareWar: string | null;
+  mockPeaceConference: string | null;
+  mockVictoryLedger: boolean;
+  diploTarget: string | null;
+  hoverDiploAction: DiplomacyActionKind | null;
 }
 
 const VALID_MODES = new Set<MapMode>([
@@ -149,6 +155,9 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     sp.has('date') ||
     sp.has('triggerEvent') ||
     sp.has('demoEvent') ||
+    sp.has('previewDeclareWar') ||
+    sp.has('mockPeaceConference') ||
+    sp.has('mockVictoryLedger') ||
     panel !== null
   ) {
     screen = 'game';
@@ -233,6 +242,16 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
   const parsedHoverOpt = rawHoverOpt !== null && rawHoverOpt.trim() !== '' ? Number.parseInt(rawHoverOpt, 10) : NaN;
   const hoverOption = Number.isFinite(parsedHoverOpt) && parsedHoverOpt >= 0 ? parsedHoverOpt : null;
 
+  const rawPrevWar = (sp.get('previewDeclareWar') ?? '').trim().toUpperCase();
+  const previewDeclareWar = /^[A-Z]{3}$/.test(rawPrevWar) ? rawPrevWar : null;
+  const rawMockPeace = (sp.get('mockPeaceConference') ?? '').trim();
+  const mockPeaceConference = rawMockPeace ? rawMockPeace : null;
+  const mockVictoryLedger = isFlag('mockVictoryLedger');
+  const rawDiploTarget = (sp.get('diploTarget') ?? '').trim().toUpperCase();
+  const diploTarget = /^[A-Z]{3}$/.test(rawDiploTarget) ? rawDiploTarget : null;
+  const rawHoverDiplo = (sp.get('hoverDiploAction') ?? '').trim() as DiplomacyActionKind;
+  const hoverDiploAction = rawHoverDiplo ? rawHoverDiplo : null;
+
   return {
     autotest,
     screen,
@@ -272,6 +291,11 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     triggerEvent,
     demoEvent,
     hoverOption,
+    previewDeclareWar,
+    mockPeaceConference,
+    mockVictoryLedger,
+    diploTarget,
+    hoverDiploAction,
   };
 }
 

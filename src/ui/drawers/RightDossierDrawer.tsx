@@ -12,6 +12,7 @@ import {
 } from '../store/simStore';
 import { ArmyDrawer } from './ArmyDrawer';
 import { BattleReportDrawer } from './BattleReportDrawer';
+import { DiplomacyDrawer } from './DiplomacyDrawer';
 import { GovernanceDrawer } from './GovernanceDrawer';
 import { IndustryDrawer } from './IndustryDrawer';
 import { LogisticsDrawer } from './LogisticsDrawer';
@@ -101,6 +102,8 @@ export function RightDossierDrawer({ actions, onClose }: Props) {
 
       {tab === 'industry' ? (
         <IndustryDrawer actions={actions} />
+      ) : tab === 'diplomacy' ? (
+        <DiplomacyDrawer actions={actions} />
       ) : tab === 'directives' ? (
         <GovernanceDrawer actions={actions} />
       ) : tab === 'army' ? (

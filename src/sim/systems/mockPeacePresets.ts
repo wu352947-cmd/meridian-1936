@@ -107,11 +107,19 @@ export function prepareDeclareWarPreviewContext(
     setCrisis: (v: number) => void;
     politics: WorldPoliticsState;
     diplomacy: DiplomacySystem;
+    transferProvinces?: (pids: readonly number[], toTag: string, addCore?: boolean) => void;
   },
 ): void {
   const actor = host.getPlayerTag();
   if (actor === 'GER' && targetTag === 'POL') {
     if (host.getCrisis() < 680) host.setCrisis(680);
+    // Align 1939-09-01 Central Europe borders (Anschluss + Sudetenland) if player GER skipped AI directives
+    if (host.transferProvinces && host.politics.countryExists('AUS')) {
+      const ausIds = host.politics.getOwnedProvinceIds('AUS');
+      if (ausIds.length > 0) host.transferProvinces(ausIds, 'GER', true);
+      host.politics.markAnnexed('AUS');
+      host.transferProvinces([37, 44, 45], 'GER', true);
+    }
     host.politics.setGuarantee('GBR', 'POL');
     host.politics.setGuarantee('FRA', 'POL');
   }

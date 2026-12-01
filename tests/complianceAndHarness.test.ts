@@ -50,6 +50,12 @@ describe('Asset Licensing & Neutral Flag Compliance', () => {
     expect(jpn).not.toContain('<line');
     expect(jpn).not.toContain('<path');
 
+    // VIC: French tricolor + neutral heraldic golden shield (zero fasces)
+    const vic = getFlagSvg('VIC');
+    expect(vic).toContain('#244678');
+    expect(vic).toContain('#C9A24B');
+    expect(vic).toContain('<path');
+
     // Landmark engraving SVGs also pass clean check
     for (const lid of ['berlin', 'london', 'paris', 'moscow', 'rome', 'warsaw', 'madrid', 'prague', 'compass']) {
       const svg = getLandmarkSvg(lid);
@@ -113,5 +119,22 @@ describe('Deterministic URL Harness Parser', () => {
     expect(p.mapmode).toBe('political');
     expect(p.cam).toBeNull();
     expect(p.selectProv).toBeNull();
+  });
+
+  it('parses Batch 09 previewDeclareWar, mockPeaceConference, diploTarget and hoverDiploAction', () => {
+    const warP = parseUrlHarness('?autotest=1&scenario=1936&country=GER&mapmode=diplomacy&date=1939-09-01&previewDeclareWar=POL');
+    expect(warP.screen).toBe('game');
+    expect(warP.mapmode).toBe('diplomacy');
+    expect(warP.date).toBe('1939-09-01');
+    expect(warP.previewDeclareWar).toBe('POL');
+
+    const peaceP = parseUrlHarness('?autotest=1&mockPeaceConference=allies_win');
+    expect(peaceP.screen).toBe('game');
+    expect(peaceP.mockPeaceConference).toBe('allies_win');
+
+    const diploP = parseUrlHarness('?autotest=1&panel=diplomacy&diploTarget=SWI&hoverDiploAction=invite_faction');
+    expect(diploP.panel).toBe('diplomacy');
+    expect(diploP.diploTarget).toBe('SWI');
+    expect(diploP.hoverDiploAction).toBe('invite_faction');
   });
 });

@@ -21,7 +21,7 @@ interface Props {
 const SPEEDS: readonly SimSpeed[] = [1, 2, 3, 4];
 
 /** Semi-circular SVG brass pressure gauge for European Crisis Index (0..1000 permille). */
-function CrisisDial({ permille }: { permille: number }) {
+function CrisisDial({ permille, onClick }: { permille: number; onClick?: () => void }) {
   const pct = Math.max(0, Math.min(100, Math.round(permille / 10)));
   const angleDeg = -90 + (pct / 100) * 180;
   const danger = pct >= 50;
@@ -29,7 +29,12 @@ function CrisisDial({ permille }: { permille: number }) {
   const accent = danger ? '#C84738' : warn ? '#D49A42' : '#6A9B6E';
 
   return (
-    <div class="crisis-dial" title={`欧洲危机度：${pct}%（25% 解锁整军，50% 解锁担保）`}>
+    <div
+      class="crisis-dial"
+      style="cursor:pointer;"
+      onClick={onClick}
+      title={`欧洲危机度：${pct}%（25% 解锁整军与担保，50% 全面担保警戒，75% 宪政主动入盟）· 点击打开 F2 外交`}
+    >
       <svg viewBox="0 0 56 34" width="52" height="32" aria-hidden="true">
         <path
           d="M 6 30 A 22 22 0 0 1 50 30"
@@ -126,7 +131,7 @@ export function TopRightClockBar({ actions }: Props) {
 
       <div class="hud-sep" />
 
-      <CrisisDial permille={crisis} />
+      <CrisisDial permille={crisis} onClick={() => actions.toggleDrawer('diplomacy')} />
 
       <div class="hud-sep" />
 
