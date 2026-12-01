@@ -19,6 +19,7 @@ import {
   type GameCommand,
   type InitScenarioPayload,
   type MarchBrigadesPayload,
+  type MarchBrigadesViaPayload,
   type QueueConstructionPayload,
   type QueueTrainingPayload,
   type ReorderConstructionPayload,
@@ -876,6 +877,17 @@ export class SimEngine {
         const hostile = this.combat.getHostileTagsFor(actor);
         const access = this.diplomacy.getMilAccessHostsFor(actor);
         if (this.army.marchBrigades(actor, brigadeIds, targetProvId, spdMod, hostile, this.combat.getController, access) > 0) {
+          this.armyRevision += 1;
+        }
+        break;
+      }
+      case 'MARCH_BRIGADES_VIA': {
+        const { brigadeIds, waypointProvIds } = cmd.payload as MarchBrigadesViaPayload;
+        const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
+        const spdMod = this.getCombinedModifiers(actor).army_speed;
+        const hostile = this.combat.getHostileTagsFor(actor);
+        const access = this.diplomacy.getMilAccessHostsFor(actor);
+        if (this.army.marchBrigadesVia(actor, brigadeIds, waypointProvIds, spdMod, hostile, this.combat.getController, access) > 0) {
           this.armyRevision += 1;
         }
         break;

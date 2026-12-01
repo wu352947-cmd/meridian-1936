@@ -3,11 +3,14 @@
  * split/merge/groups, attack odds bands, battle report card, pincer directions, date-skip).
  */
 import { describe, expect, it } from 'vitest';
+import { SimEngine } from '../src/sim/core/SimEngine';
 import { getOwnerProvinces, getSimProvince, SIM_PROVINCES } from '../src/sim/data/provinces1936';
 import { ArmySystem } from '../src/sim/systems/armySystem';
 import { updateBrigadeReadinessTick } from '../src/sim/systems/arrowExecution';
+import { findMultiLegLandPath } from '../src/sim/systems/pathfinding';
 import {
   buildOrderAccessContext,
+  buildRoutePreview,
   classifyOrderTarget,
   computeNeighborOrderHighlights,
 } from '../src/ui/combatOrderHelper';
@@ -141,5 +144,121 @@ describe('Combat Batch A — Click-to-Order, Highlights & Manual Readiness', () 
     expect(army.marchBrigades('GER', [brig.id], nbGer, 0)).toBe(1);
     expect(brig.manualOverride).toBe(true);
     expect(brig.entrenchPermille).toBe(0);
+  });
+
+  it('3. matches route preview exact tick count & days to actual march arrival tick count', () => {
+    const army = new ArmySystem();
+    army.reset();
+    const gerBrigs = army.getAllBrigades().filter((b) => b.owner === 'GER');
+    const b = gerBrigs[0]!;
+    const gerProvs = getOwnerProvinces('GER');
+    // Pick a distant reachable GER province (at least 3 hops away)
+    const startId = b.provinceId;
+    const farProv = gerProvs.find((p) => {
+      if (p.id === startId) return false;
+      const r = findMultiLegLandPath({
+        startProvId: startId,
+        waypointProvIds: [p.id],
+        ownerTag: 'GER',
+        speedTenth: 40,
+      });
+      return Boolean(r && r.path.length >= 3);
+    });
+    expect(farProv).toBeDefined();
+
+    const snap = army.getSnapshotFor('GER', () => 0, 0);
+    const bSnap = snap.brigades.find((x) => x.id === b.id)!;
+    const ctx = buildOrderAccessContext('GER', null, null);
+    const preview = buildRoutePreview([bSnap], snap.armies, 'GER', snap.playerArmySpeedModPermille, [farProv!.id], ctx, true);
+    expect(preview).not.toBeNull();
+    expect(preview!.totalTicks).toBeGreaterThan(0);
+    expect(preview!.totalDays).toBe(Math.max(1, Math.ceil(preview!.totalTicks / 4)));
+
+    // Execute real march and count ticks to arrival
+    expect(army.marchBrigades('GER', [b.id], farProv!.id, 0)).toBe(1);
+    let ticks = 0;
+    while (b.provinceId !== farProv!.id && ticks < 400) {
+      army.stepTick(() => 0);
+      ticks += 1;
+    }
+    expect(b.provinceId).toBe(farProv!.id);
+    expect(ticks).toBe(preview!.totalTicks);
+  });
+
+  it('4. splices Shift waypoints deterministically via MARCH_BRIGADES_VIA and visits waypoint in order', () => {
+    const gerProvs = getOwnerProvinces('GER');
+    // Find a valid start -> wp -> goal triple inside GER where direct path does NOT pass through wp
+    const startProv = gerProvs[0]!;
+    let wpId = -1;
+    let goalId = -1;
+    for (const g of gerProvs) {
+      if (g.id === startProv.id) continue;
+      const direct = findMultiLegLandPath({
+        startProvId: startProv.id,
+        waypointProvIds: [g.id],
+        ownerTag: 'GER',
+        speedTenth: 40,
+      });
+      if (!direct || direct.path.length < 2) continue;
+      const directSet = new Set(direct.path);
+      const detour = gerProvs.find((w) => {
+        if (w.id === startProv.id || w.id === g.id || directSet.has(w.id)) return false;
+        const via = findMultiLegLandPath({
+          startProvId: startProv.id,
+          waypointProvIds: [w.id, g.id],
+          ownerTag: 'GER',
+          speedTenth: 40,
+        });
+        return Boolean(via && via.legs.length === 2);
+      });
+      if (detour) {
+        wpId = detour.id;
+        goalId = g.id;
+        break;
+      }
+    }
+    expect(wpId).toBeGreaterThan(0);
+    expect(goalId).toBeGreaterThan(0);
+
+    const runViaSim = () => {
+      const eng = new SimEngine(19360808, 'GER');
+      eng.resetScenario({ scenarioId: '1936', countryTag: 'GER', seed: 19360808 });
+      const snap0 = eng.getArmySnapshot('GER');
+      const b0 = snap0.brigades.find((b) => b.owner === 'GER' && b.provinceId === startProv.id)
+        ?? snap0.brigades.find((b) => b.owner === 'GER')!;
+      // Re-resolve waypoints from b0.provinceId if needed
+      const start = b0.provinceId;
+      const multi = findMultiLegLandPath({
+        startProvId: start,
+        waypointProvIds: [wpId, goalId],
+        ownerTag: 'GER',
+        speedTenth: 40,
+      });
+      expect(multi).not.toBeNull();
+      eng.enqueueCommand({
+        tick: 0,
+        actorTag: 'GER',
+        type: 'MARCH_BRIGADES_VIA',
+        payload: { brigadeIds: [b0.id], waypointProvIds: [wpId, goalId] },
+      });
+      let visitedWp = false;
+      let arrivedGoal = false;
+      for (let t = 0; t < 300; t++) {
+        eng.stepTick();
+        const cur = eng.getArmySnapshot('GER').brigades.find((x) => x.id === b0.id)!;
+        if (cur.provinceId === wpId) visitedWp = true;
+        if (cur.provinceId === goalId && visitedWp) {
+          arrivedGoal = true;
+          break;
+        }
+      }
+      return { visitedWp, arrivedGoal, hash: eng.computeStateHash() };
+    };
+
+    const r1 = runViaSim();
+    const r2 = runViaSim();
+    expect(r1.visitedWp).toBe(true);
+    expect(r1.arrivedGoal).toBe(true);
+    expect(r1.hash).toBe(r2.hash);
   });
 });

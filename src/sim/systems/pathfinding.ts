@@ -14,6 +14,32 @@ export interface PathResult {
   totalTicksFixed: number;
 }
 
+export interface LegPathSegment {
+  fromProvId: number;
+  toProvId: number;
+  path: number[];
+  ticksFixed: number;
+  ticks: number;
+  days: number;
+}
+
+export interface MultiLegPathResult {
+  /** Concatenated province sequence (excludes startProvId, includes all waypoints & final goal). */
+  path: number[];
+  /** Individual leg breakdowns from start through each waypoint to final destination. */
+  legs: LegPathSegment[];
+  /** Total march duration in tick-permille (1000 = 1 six-hour tick). */
+  totalTicksFixed: number;
+  /** Exact 6-hour tick count under nominal supply & weather (matches movement overflow). */
+  totalTicks: number;
+  /** Rounded-up display days (ceil(totalTicks / 4)). */
+  totalDays: number;
+}
+
+export interface FindMultiLegPathOptions extends Omit<FindPathOptions, 'goalProvId'> {
+  waypointProvIds: readonly number[];
+}
+
 export interface FindPathOptions {
   startProvId: number;
   goalProvId: number;
@@ -148,6 +174,66 @@ export function findLandPath(opts: FindPathOptions): PathResult | null {
   }
 
   return null;
+}
+
+/**
+ * Deterministically splice a multi-waypoint land route via consecutive A* legs.
+ * Total ticks (`ceil(totalTicksFixed / 1000)`) matches `stepBrigadesMovementTick` arrival under nominal supply/weather.
+ */
+export function findMultiLegLandPath(opts: FindMultiLegPathOptions): MultiLegPathResult | null {
+  const { startProvId, waypointProvIds, ownerTag, speedTenth, speedModPermille = 0, hostileTags, accessTags, getController } = opts;
+  if (waypointProvIds.length === 0) return null;
+
+  const cleanedTargets: number[] = [];
+  let prevTarget = startProvId;
+  for (const wp of waypointProvIds) {
+    if (wp === prevTarget) continue;
+    cleanedTargets.push(wp);
+    prevTarget = wp;
+  }
+  if (cleanedTargets.length === 0) {
+    return { path: [], legs: [], totalTicksFixed: 0, totalTicks: 0, totalDays: 0 };
+  }
+
+  const combinedPath: number[] = [];
+  const legs: LegPathSegment[] = [];
+  let totalTicksFixed = 0;
+  let cur = startProvId;
+
+  for (const target of cleanedTargets) {
+    const leg = findLandPath({
+      startProvId: cur,
+      goalProvId: target,
+      ownerTag,
+      speedTenth,
+      speedModPermille,
+      hostileTags,
+      accessTags,
+      getController,
+    });
+    if (!leg) return null;
+    combinedPath.push(...leg.path);
+    totalTicksFixed += leg.totalTicksFixed;
+    const legTicks = Math.ceil(leg.totalTicksFixed / FIXED_SCALE);
+    legs.push({
+      fromProvId: cur,
+      toProvId: target,
+      path: leg.path,
+      ticksFixed: leg.totalTicksFixed,
+      ticks: legTicks,
+      days: legTicks > 0 ? Math.max(1, Math.ceil(legTicks / 4)) : 0,
+    });
+    cur = target;
+  }
+
+  const totalTicks = Math.ceil(totalTicksFixed / FIXED_SCALE);
+  return {
+    path: combinedPath,
+    legs,
+    totalTicksFixed,
+    totalTicks,
+    totalDays: totalTicks > 0 ? Math.max(1, Math.ceil(totalTicks / 4)) : 0,
+  };
 }
 
 /** Estimate total remaining march ticks (ceil integer) for a brigade already mid-path. */

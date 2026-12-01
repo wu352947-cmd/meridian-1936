@@ -30,6 +30,7 @@ import type { MapMode } from './types/map';
 import { AppShell } from './ui/AppShell';
 import {
   buildOrderAccessContext,
+  buildRoutePreview,
   classifyOrderTarget,
   computeNeighborOrderHighlights,
 } from './ui/combatOrderHelper';
@@ -54,6 +55,8 @@ import {
   hoverOptionIdxSig,
   industrySubTabSig,
   orderToolModeSig,
+  routePendingTargetSig,
+  routeWaypointsSig,
   screenModeSig,
   selectedArmyIdSig,
   selectedBattleProvIdSig,
@@ -193,6 +196,8 @@ async function bootstrap(): Promise<void> {
     selectBrigades: (ids, armyId) => {
       selectedBrigadeIdsSig.value = ids;
       if (armyId !== undefined) selectedArmyIdSig.value = armyId;
+      routeWaypointsSig.value = [];
+      routePendingTargetSig.value = null;
       syncArmyStage();
     },
     queueTraining: (template, deployProvId, armyId) => {
@@ -211,7 +216,16 @@ async function bootstrap(): Promise<void> {
       sim?.assignBrigadeArmy(brigadeId, armyId);
     },
     marchBrigades: (brigadeIds, targetProvId) => {
+      routeWaypointsSig.value = [];
+      routePendingTargetSig.value = null;
       sim?.marchBrigades(brigadeIds, targetProvId);
+      syncOrderHighlights();
+    },
+    marchBrigadesVia: (brigadeIds, waypointProvIds) => {
+      routeWaypointsSig.value = [];
+      routePendingTargetSig.value = null;
+      sim?.marchBrigadesVia(brigadeIds, waypointProvIds);
+      syncOrderHighlights();
     },
     unlockManualOverride: (brigadeId) => {
       sim?.unlockManualOverride(brigadeId);
@@ -315,6 +329,7 @@ async function bootstrap(): Promise<void> {
     const selIds = selectedBrigadeIdsSig.value;
     if (screenModeSig.value !== 'game' || !army || selIds.length === 0) {
       stage.setOrderNeighborHighlights(null, null);
+      stage.setRoutePreview(null);
       return;
     }
     const selSet = new Set(selIds);
@@ -322,11 +337,49 @@ async function bootstrap(): Promise<void> {
     const selectedBrigs = army.brigades.filter((b) => b.owner === pTag && selSet.has(b.id));
     if (selectedBrigs.length === 0) {
       stage.setOrderNeighborHighlights(null, null);
+      stage.setRoutePreview(null);
       return;
     }
     const ctx = buildOrderAccessContext(pTag, simCombatSig.value, simDiplomacySig.value);
     const hl = computeNeighborOrderHighlights(selectedBrigs, pTag, ctx);
     stage.setOrderNeighborHighlights(hl.moveProvIds, hl.attackProvIds);
+
+    const wps = routeWaypointsSig.value;
+    const pending = routePendingTargetSig.value;
+    const hov = hoveredProvSig.value;
+    const hovId = hov && !hov.isSea ? hov.id : null;
+
+    let targets: number[] = [];
+    let awaitingConfirm = false;
+    if (pending !== null) {
+      targets = [...wps, pending];
+      awaitingConfirm = true;
+    } else if (hovId !== null) {
+      const hKind = classifyOrderTarget(hovId, selectedBrigs, pTag, ctx);
+      if (hKind !== 'invalid' && hKind !== 'same_province') {
+        targets = [...wps, hovId];
+      } else if (wps.length > 0) {
+        targets = [...wps];
+        awaitingConfirm = true;
+      }
+    } else if (wps.length > 0) {
+      targets = [...wps];
+      awaitingConfirm = true;
+    }
+
+    const preview =
+      targets.length > 0
+        ? buildRoutePreview(
+            selectedBrigs,
+            army.armies,
+            pTag,
+            army.playerArmySpeedModPermille,
+            targets,
+            ctx,
+            awaitingConfirm,
+          )
+        : null;
+    stage.setRoutePreview(preview);
   };
 
   const syncDiplomacyStage = () => {
@@ -429,7 +482,7 @@ async function bootstrap(): Promise<void> {
       return ownArmies[0]?.id ?? null;
     };
 
-    const handleDirectOrderClick = (provId: number | null): boolean => {
+    const handleDirectOrderClick = (provId: number | null, shiftKey = false): boolean => {
       if (screenModeSig.value !== 'game') return false;
       const selIds = selectedBrigadeIdsSig.value;
       const army = simArmySig.value;
@@ -445,7 +498,56 @@ async function bootstrap(): Promise<void> {
         provId !== null &&
         (kind === 'adjacent_move' || kind === 'adjacent_attack' || kind === 'remote_move' || kind === 'remote_attack')
       ) {
-        actions.marchBrigades(selIds, provId);
+        const curWps = routeWaypointsSig.value;
+        if (shiftKey) {
+          // Shift+LeftClick appends a waypoint and keeps route in preview mode
+          const nextWps = curWps[curWps.length - 1] === provId ? curWps : [...curWps, provId];
+          const testPrev = buildRoutePreview(
+            selectedBrigs,
+            army.armies,
+            pTag,
+            army.playerArmySpeedModPermille,
+            nextWps,
+            ctx,
+            true,
+          );
+          if (testPrev) {
+            routeWaypointsSig.value = nextWps;
+            routePendingTargetSig.value = null;
+            syncOrderHighlights();
+          }
+          return true;
+        }
+
+        // Confirm multi-leg waypoint chain when releasing Shift and clicking final target or re-clicking last waypoint
+        if (curWps.length > 0) {
+          const finalChain = curWps[curWps.length - 1] === provId ? curWps : [...curWps, provId];
+          actions.marchBrigadesVia(selIds, finalChain);
+          return true;
+        }
+
+        // Direct adjacent click -> immediate order; remote click -> first click previews, second click confirms
+        if (kind === 'adjacent_move' || kind === 'adjacent_attack') {
+          actions.marchBrigades(selIds, provId);
+          return true;
+        }
+        if (routePendingTargetSig.value === provId) {
+          actions.marchBrigades(selIds, provId);
+          return true;
+        }
+        const remotePrev = buildRoutePreview(
+          selectedBrigs,
+          army.armies,
+          pTag,
+          army.playerArmySpeedModPermille,
+          [provId],
+          ctx,
+          true,
+        );
+        if (remotePrev) {
+          routePendingTargetSig.value = provId;
+          syncOrderHighlights();
+        }
         return true;
       }
       if (kind === 'same_province') return true;
@@ -457,6 +559,7 @@ async function bootstrap(): Promise<void> {
     stage = await MapStage.create(mapRoot, bundle, {
       onHoverProvince: (p) => {
         hoveredProvSig.value = p;
+        syncOrderHighlights();
       },
       onSelectProvince: (p) => {
         if (screenModeSig.value === 'country_select') {
@@ -496,9 +599,9 @@ async function bootstrap(): Promise<void> {
         }
         stage?.selectProvince(hit.provinceId);
       },
-      onLeftClickProvince: (prov) => {
+      onLeftClickProvince: (prov, shiftKey) => {
         if (screenModeSig.value !== 'game' || selectedBrigadeIdsSig.value.length === 0) return false;
-        return handleDirectOrderClick(prov && !prov.isSea ? prov.id : null);
+        return handleDirectOrderClick(prov && !prov.isSea ? prov.id : null, shiftKey);
       },
       onClickBattle: (battle) => {
         if (screenModeSig.value !== 'game') return;
@@ -517,7 +620,13 @@ async function bootstrap(): Promise<void> {
         const ctrl = ctx.getController(prov.id);
         const canOrder = ctrl === pTag || ctx.accessTags.has(ctrl) || ctx.hostileTags.has(ctrl);
         if (canOrder && selIds.length > 0) {
-          actions.marchBrigades(selIds, prov.id);
+          const curWps = routeWaypointsSig.value;
+          if (curWps.length > 0) {
+            const chain = curWps[curWps.length - 1] === prov.id ? curWps : [...curWps, prov.id];
+            actions.marchBrigadesVia(selIds, chain);
+          } else {
+            actions.marchBrigades(selIds, prov.id);
+          }
         } else if (ctrl !== pTag) {
           const aid = resolveActiveArmyId();
           if (aid !== null) actions.bindFrontline(aid, ctrl);

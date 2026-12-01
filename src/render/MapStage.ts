@@ -16,9 +16,11 @@ import { CurvedLabelLayer } from './CurvedLabelLayer';
 import { FrontlineArrowLayer } from './FrontlineArrowLayer';
 import { IndustryOverlayLayer } from './IndustryOverlayLayer';
 import { PocketLayer } from './PocketLayer';
+import { RoutePreviewLayer } from './RoutePreviewLayer';
 import { SupplyOverlayLayer } from './SupplyOverlayLayer';
 import { TerrainDetailLayer } from './TerrainDetailLayer';
 import { UnitCounterLayer, type CounterHitItem } from './UnitCounterLayer';
+import type { RoutePreviewSpec } from '../ui/combatOrderHelper';
 import { buildOwnerIndexMap, fillProvinceLuts, type DiplomacyOverlayContext } from './lutPalette';
 import { createProvinceLutShader } from './shaders/provinceLut';
 import type { ArmySnap, BrigadeSnap } from '../sim/systems/armyTypes';
@@ -78,6 +80,7 @@ export class MapStage {
   private readonly supplyOverlay: SupplyOverlayLayer;
   private readonly counters: UnitCounterLayer;
   private readonly combatBubbles: CombatBubbleLayer;
+  private readonly routePreview: RoutePreviewLayer;
   private readonly marqueeG = new Graphics();
   private readonly cbs: MapStageCallbacks;
 
@@ -218,6 +221,7 @@ export class MapStage {
     this.supplyOverlay = new SupplyOverlayLayer(this.borders.getDecodedArcs());
     this.counters = new UnitCounterLayer(this.meta);
     this.combatBubbles = new CombatBubbleLayer(this.meta);
+    this.routePreview = new RoutePreviewLayer(this.meta);
 
     this.world.addChild(
       mapMesh,
@@ -225,12 +229,19 @@ export class MapStage {
       this.borders.root,
       this.supplyOverlay.contourRoot,
       this.frontlines.root,
+      this.routePreview.worldRoot,
       this.pockets.root,
       this.labels.root,
       this.industryOverlay.root,
       this.supplyOverlay.root,
     );
-    this.app.stage.addChild(this.world, this.counters.root, this.combatBubbles.root, this.marqueeG);
+    this.app.stage.addChild(
+      this.world,
+      this.counters.root,
+      this.combatBubbles.root,
+      this.routePreview.screenRoot,
+      this.marqueeG,
+    );
 
     this.app.ticker.add((t) => {
       if (!this.autotest) this.frontlines.advanceFlow(t.deltaMS / 1000);
@@ -307,6 +318,7 @@ export class MapStage {
       this.labels.getPlacedScreenBoxes(),
     );
     this.combatBubbles.updateCamera(this.camX, this.camY, this.zoom, vw, vh);
+    this.routePreview.updateCamera(this.camX, this.camY, this.zoom, vw, vh);
     this.frontlines.updateLod(
       this.zoom,
       { zoom: this.zoom, minX: view.minX, minY: view.minY, vw, vh },
@@ -487,6 +499,11 @@ export class MapStage {
     this.pockets.setVisible(visible);
     this.counters.setVisible(visible);
     this.combatBubbles.setVisible(visible);
+    this.routePreview.setVisible(visible);
+  }
+
+  setRoutePreview(spec: RoutePreviewSpec | null): void {
+    this.routePreview.setPreview(spec);
   }
 
   updateArmyOverlay(

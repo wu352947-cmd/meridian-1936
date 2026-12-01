@@ -17,6 +17,7 @@ import {
 import { getCapitalProvince, getLandNeighborTags, getSimProvince } from '../data/provinces1936';
 import {
   assignBrigadePath,
+  assignBrigadeViaPath,
   mixArmyStateHash,
   stepBrigadesMovementTick,
   toArmySnap,
@@ -233,6 +234,28 @@ export class ArmySystem {
       if (!b || b.owner !== owner || b.retreating) continue;
       const spd = this.getArmySpeedMod(owner, b.armyId, speedModPermille);
       if (assignBrigadePath(b, targetProvId, spd, true, hostileTags, getController, accessTags)) {
+        moved += 1;
+      }
+    }
+    return moved;
+  }
+
+  marchBrigadesVia(
+    owner: string,
+    brigadeIds: readonly number[],
+    waypointProvIds: readonly number[],
+    speedModPermille: number,
+    hostileTags?: ReadonlySet<string>,
+    getController?: ControllerResolver,
+    accessTags?: ReadonlySet<string>,
+  ): number {
+    if (waypointProvIds.length === 0) return 0;
+    let moved = 0;
+    for (const bid of brigadeIds) {
+      const b = this.brigadeById.get(bid);
+      if (!b || b.owner !== owner || b.retreating) continue;
+      const spd = this.getArmySpeedMod(owner, b.armyId, speedModPermille);
+      if (assignBrigadeViaPath(b, waypointProvIds, spd, true, hostileTags, getController, accessTags)) {
         moved += 1;
       }
     }
@@ -664,6 +687,7 @@ export class ArmySystem {
     return {
       playerTag,
       trainingTimeModPermille,
+      playerArmySpeedModPermille: getSpeedMod(playerTag),
       brigades: this.brigades.map((b) => toBrigadeSnap(b, getSpeedMod(b.owner))),
       armies: this.armies.map(toArmySnap),
       trainingQueue: this.training.filter((o) => o.owner === playerTag).map(toTrainingOrderSnap),

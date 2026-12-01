@@ -153,6 +153,8 @@ export interface ArmySnap {
 export interface ArmySystemSnapshot {
   playerTag: string;
   trainingTimeModPermille: number;
+  /** Read-only player army speed modifier (permille) for main-thread path ETA preview consistency. */
+  playerArmySpeedModPermille: number;
   /** All deployed brigades across Europe (rendered on map). */
   brigades: BrigadeSnap[];
   /** All armies (rendered for LOD 0 badges & frontlines/arrows). */

@@ -220,6 +220,10 @@ export class SimClient {
     this.sendCommand('MARCH_BRIGADES', { brigadeIds, targetProvId });
   }
 
+  marchBrigadesVia(brigadeIds: number[], waypointProvIds: number[]): void {
+    this.sendCommand('MARCH_BRIGADES_VIA', { brigadeIds, waypointProvIds });
+  }
+
   unlockManualOverride(brigadeId: number): void {
     this.sendCommand('UNLOCK_MANUAL_OVERRIDE', { brigadeId });
   }

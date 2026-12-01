@@ -2,10 +2,13 @@
  * Pure TypeScript helpers for Combat Batch A click-to-order targeting and neighbor highlighting.
  * Zero DOM/PIXI dependencies so both renderer/UI and vitest tests share identical rules.
  */
+import { BRIGADE_TEMPLATES } from '../sim/data/brigadeTemplates';
+import { getCommanderSpeedBonusPermille } from '../sim/data/commanders1936';
 import { getSimProvince } from '../sim/data/provinces1936';
-import type { BrigadeSnap } from '../sim/systems/armyTypes';
+import type { ArmySnap, BrigadeSnap } from '../sim/systems/armyTypes';
 import type { CombatSystemSnapshot } from '../sim/systems/combatTypes';
 import type { DiplomacySnapshot } from '../sim/systems/diplomacyTypes';
+import { findMultiLegLandPath, type LegPathSegment } from '../sim/systems/pathfinding';
 
 export interface OrderAccessContext {
   hostileTags: Set<string>;
@@ -141,4 +144,86 @@ export function classifyOrderTarget(
     return 'invalid';
   }
   return isAttack ? 'remote_attack' : 'remote_move';
+}
+
+export interface RoutePreviewSpec {
+  startProvId: number;
+  /** Full path nodes INCLUDING startProvId at index 0. */
+  fullPathProvIds: number[];
+  /** Intermediate Shift-waypoint province IDs (excluding final target). */
+  waypointProvIds: number[];
+  targetProvId: number;
+  legs: LegPathSegment[];
+  totalTicks: number;
+  totalDays: number;
+  isAttack: boolean;
+  awaitingConfirm: boolean;
+}
+
+/**
+ * Compute exact multi-leg route preview for the slowest selected brigade (matching sim A* + commander speed).
+ */
+export function buildRoutePreview(
+  selectedBrigades: readonly BrigadeSnap[],
+  armies: readonly ArmySnap[],
+  playerTag: string,
+  baseSpeedModPermille: number,
+  waypointTargets: readonly number[],
+  ctx: OrderAccessContext,
+  awaitingConfirm: boolean,
+): RoutePreviewSpec | null {
+  if (waypointTargets.length === 0) return null;
+  const own = selectedBrigades.filter((b) => b.owner === playerTag && !b.retreating);
+  if (own.length === 0) return null;
+
+  const armyById = new Map<number, ArmySnap>(armies.map((a) => [a.id, a]));
+  let worst: {
+    startProvId: number;
+    path: number[];
+    legs: LegPathSegment[];
+    totalTicks: number;
+    totalDays: number;
+  } | null = null;
+
+  for (const b of own) {
+    const tmpl = BRIGADE_TEMPLATES[b.template];
+    const army = b.armyId !== null ? armyById.get(b.armyId) : undefined;
+    const spdMod = baseSpeedModPermille + getCommanderSpeedBonusPermille(army?.commanderId);
+    const res = findMultiLegLandPath({
+      startProvId: b.provinceId,
+      waypointProvIds: waypointTargets,
+      ownerTag: playerTag,
+      speedTenth: tmpl.speedTenth,
+      speedModPermille: spdMod,
+      hostileTags: ctx.hostileTags,
+      accessTags: ctx.accessTags,
+      getController: ctx.getController,
+    });
+    if (!res || res.path.length === 0) continue;
+    if (!worst || res.totalTicks > worst.totalTicks) {
+      worst = {
+        startProvId: b.provinceId,
+        path: res.path,
+        legs: res.legs,
+        totalTicks: res.totalTicks,
+        totalDays: res.totalDays,
+      };
+    }
+  }
+  if (!worst) return null;
+
+  const finalTarget = worst.path[worst.path.length - 1]!;
+  const isAttack = ctx.hostileTags.has(ctx.getController(finalTarget));
+  const intermediateWaypoints = worst.legs.slice(0, -1).map((l) => l.toProvId);
+  return {
+    startProvId: worst.startProvId,
+    fullPathProvIds: [worst.startProvId, ...worst.path],
+    waypointProvIds: intermediateWaypoints,
+    targetProvId: finalTarget,
+    legs: worst.legs,
+    totalTicks: worst.totalTicks,
+    totalDays: worst.totalDays,
+    isAttack,
+    awaitingConfirm,
+  };
 }

@@ -6,7 +6,7 @@ import { FIXED_SCALE } from '../core/FixedMath';
 import { BRIGADE_TEMPLATES } from '../data/brigadeTemplates';
 import { getSimProvince } from '../data/provinces1936';
 import type { ArmySnap, ArmyState, BrigadeSnap, BrigadeState, TrainingOrderState } from './armyTypes';
-import { calcEdgeMarchTicksFixed, estimateRemainingTicks, findLandPath } from './pathfinding';
+import { calcEdgeMarchTicksFixed, estimateRemainingTicks, findLandPath, findMultiLegLandPath } from './pathfinding';
 
 export function assignBrigadePath(
   b: BrigadeState,
@@ -44,6 +44,47 @@ export function assignBrigadePath(
   b.moveProgressFixed = 0;
   b.moveEdgeCostFixed = calcEdgeMarchTicksFixed(from, first, tmpl.speedTenth, speedModPermille);
   b.moveTargetProvId = goalProvId;
+  b.manualOverride = manualOverride;
+  b.retreating = false;
+  b.entrenchPermille = 0;
+  return true;
+}
+
+export function assignBrigadeViaPath(
+  b: BrigadeState,
+  waypointProvIds: readonly number[],
+  speedModPermille: number,
+  manualOverride: boolean,
+  hostileTags?: ReadonlySet<string>,
+  getController?: (provId: number) => string,
+  accessTags?: ReadonlySet<string>,
+): boolean {
+  const tmpl = BRIGADE_TEMPLATES[b.template];
+  const res = findMultiLegLandPath({
+    startProvId: b.provinceId,
+    waypointProvIds,
+    ownerTag: b.owner,
+    speedTenth: tmpl.speedTenth,
+    speedModPermille,
+    hostileTags,
+    accessTags,
+    getController,
+  });
+  if (!res) return false;
+  if (res.path.length === 0) {
+    b.path = [];
+    b.moveProgressFixed = 0;
+    b.moveEdgeCostFixed = 0;
+    b.moveTargetProvId = null;
+    b.manualOverride = false;
+    return true;
+  }
+  const from = getSimProvince(b.provinceId)!;
+  const first = getSimProvince(res.path[0]!)!;
+  b.path = res.path;
+  b.moveProgressFixed = 0;
+  b.moveEdgeCostFixed = calcEdgeMarchTicksFixed(from, first, tmpl.speedTenth, speedModPermille);
+  b.moveTargetProvId = res.path[res.path.length - 1]!;
   b.manualOverride = manualOverride;
   b.retreating = false;
   b.entrenchPermille = 0;

@@ -40,6 +40,8 @@ export const orderToolModeSig = signal<OrderToolMode>('select');
 export const selectedBrigadeIdsSig = signal<number[]>([]);
 export const selectedArmyIdSig = signal<number | null>(null);
 export const selectedBattleProvIdSig = signal<number | null>(null);
+export const routeWaypointsSig = signal<number[]>([]);
+export const routePendingTargetSig = signal<number | null>(null);
 
 export const simReadySig = signal<boolean>(false);
 export const simTickSig = signal<number>(0);
@@ -148,6 +150,7 @@ export interface AppActions {
   disbandArmy: (armyId: number) => void;
   assignBrigadeArmy: (brigadeId: number, armyId: number | null) => void;
   marchBrigades: (brigadeIds: number[], targetProvId: number) => void;
+  marchBrigadesVia: (brigadeIds: number[], waypointProvIds: number[]) => void;
   unlockManualOverride: (brigadeId: number) => void;
   returnBrigadesToFrontline: (brigadeIds: number[]) => void;
   bindFrontline: (armyId: number, targetTag: string) => void;
