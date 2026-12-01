@@ -283,6 +283,7 @@ export function resolveBattleTick(
     id: battle.id, provinceId: battle.provinceId, provinceNameZh: prov.nameZh, terrain: prov.terrain,
     river: worstRiverCrossing(rivers), fortLevel, attackerTag: battle.attackerTag, defenderTag: battle.defenderTag,
     startTick: battle.startTick, durationTicks: Math.max(1, tick - battle.startTick), attackDirections,
+    attackerOriginProvIds: [...originProvs].sort((a, b) => a - b),
     maxFrontline: slotCap.frontline, maxSupport: slotCap.support,
     advantageScore: computeAdvantageScore(atkPow, atkOrg, defPow, defOrg),
     attackerFront: battle.attackerFront.map((id) => toSlotSnap(id, true)),

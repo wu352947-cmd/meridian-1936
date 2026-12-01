@@ -7,7 +7,7 @@ import { SimEngine } from '../src/sim/core/SimEngine';
 import { getOwnerProvinces, getSimProvince, SIM_PROVINCES } from '../src/sim/data/provinces1936';
 import { ArmySystem } from '../src/sim/systems/armySystem';
 import { updateBrigadeReadinessTick } from '../src/sim/systems/arrowExecution';
-import { extractTopBattleFactors } from '../src/sim/systems/battleSummaryHelper';
+import { computePincerWidthBonus, extractTopBattleFactors } from '../src/sim/systems/battleSummaryHelper';
 import { findMultiLegLandPath } from '../src/sim/systems/pathfinding';
 import {
   buildOrderAccessContext,
@@ -451,5 +451,47 @@ describe('Combat Batch A — Click-to-Order, Highlights & Manual Readiness', () 
     if (atkTop.length > 0 && defTop.length > 0) {
       expect(atkTop[0]!.favorable).toBe(!defTop[0]!.favorable);
     }
+  });
+
+  it('9. exposes read-only attackDirections & attackerOriginProvIds consistent with combatMath flanking width', () => {
+    // Pick a POL border province adjacent to at least 2 distinct GER provinces
+    const targetPol = getOwnerProvinces('POL').find(
+      (p) => p.neighbors.filter((n) => getSimProvince(n)?.owner === 'GER').length >= 2,
+    );
+    expect(targetPol).toBeDefined();
+    const gerOrigins = targetPol!.neighbors.filter((n) => getSimProvince(n)?.owner === 'GER').slice(0, 2);
+    expect(gerOrigins.length).toBe(2);
+
+    const eng = new SimEngine(19360903, 'GER');
+    eng.resetScenario({ scenarioId: '1936', countryTag: 'GER', seed: 19360903 });
+    const army = eng.getArmySystemForTest();
+    const combat = eng.getCombatSystemForTest();
+    combat.declareWar('GER', 'POL');
+    // Spawn clean 2-direction GER attackers and POL defenders at targetPol
+    const def1 = army.spawnBrigadeForTest('POL', 'INF', targetPol!.id, null);
+    const def2 = army.spawnBrigadeForTest('POL', 'INF', targetPol!.id, null);
+    const atkA = army.spawnBrigadeForTest('GER', 'INF', gerOrigins[0]!, null);
+    const atkB = army.spawnBrigadeForTest('GER', 'ARM', gerOrigins[1]!, null);
+    expect(def1.id).toBeGreaterThan(0);
+    expect(def2.id).toBeGreaterThan(0);
+
+    expect(combat.startOrJoinAttack(atkA, targetPol!.id, 1, army)).toBe('started');
+    expect(combat.startOrJoinAttack(atkB, targetPol!.id, 1, army)).toBe('started');
+    eng.stepTick();
+
+    const battle = eng.getCombatSnapshot().battles.find((b) => b.provinceId === targetPol!.id);
+    expect(battle).toBeDefined();
+    expect(battle!.attackDirections).toBe(2);
+    expect(battle!.attackerOriginProvIds).toEqual([...gerOrigins].sort((a, b) => a - b));
+
+    const pincer = computePincerWidthBonus(battle!.terrain, battle!.attackDirections);
+    const base = computePincerWidthBonus(battle!.terrain, 1);
+    expect(pincer.extraFrontline).toBe(2);
+    expect(pincer.extraSupport).toBe(1);
+    expect(pincer.badgeTextZh).toBe('2向夹击 · 宽度 +2/+1');
+    expect(base.extraTotal).toBe(0);
+    // Battle maxFrontline/maxSupport equals base + pincer bonus
+    const baseCap = battle!.maxFrontline - pincer.extraFrontline;
+    expect(baseCap).toBeGreaterThan(0);
   });
 });

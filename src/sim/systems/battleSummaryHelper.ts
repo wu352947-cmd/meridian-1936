@@ -2,7 +2,33 @@
  * Pure deterministic read-only Battle Result Summary & Top-3 Decisive Factor extractor (Combat Batch A §4).
  * Zero DOM/PIXI dependencies; never modifies combat math or resolution order.
  */
+import { getCombatSlotsForBattle, type LandTerrainType } from '../data/brigadeTemplates';
 import type { BattleResultSummary, BattleSummaryFactor, ProvinceBattleSnap } from './combatTypes';
+
+export interface PincerWidthBonus {
+  attackDirections: number;
+  extraFrontline: number;
+  extraSupport: number;
+  extraTotal: number;
+  badgeTextZh: string;
+}
+
+/** Compute exact flanking slot widening consistent with `getCombatSlotsForBattle` / `combatMath`. */
+export function computePincerWidthBonus(terrain: LandTerrainType, attackDirections: number): PincerWidthBonus {
+  const dirs = Math.max(1, Math.trunc(attackDirections));
+  const base = getCombatSlotsForBattle(terrain, 1);
+  const actual = getCombatSlotsForBattle(terrain, dirs);
+  const extraFrontline = actual.frontline - base.frontline;
+  const extraSupport = actual.support - base.support;
+  const extraTotal = extraFrontline + extraSupport;
+  return {
+    attackDirections: dirs,
+    extraFrontline,
+    extraSupport,
+    extraTotal,
+    badgeTextZh: dirs >= 2 ? `${dirs}向夹击 · 宽度 +${extraFrontline}/+${extraSupport}` : '',
+  };
+}
 
 function avg(nums: readonly number[]): number {
   if (nums.length === 0) return 0;

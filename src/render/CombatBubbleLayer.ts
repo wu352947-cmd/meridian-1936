@@ -5,6 +5,7 @@
  */
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { BATTLE_SEAL_SVG_SIZE, CROSSED_BAYONET_RIFLES_SVG } from '../assets/icons/combatIcons';
+import { computePincerWidthBonus } from '../sim/systems/battleSummaryHelper';
 import type { ProvinceBattleSnap } from '../sim/systems/combatTypes';
 import type { EuropeMapMeta, ProvinceRecord } from '../types/map';
 
@@ -16,6 +17,13 @@ const SCORE_STYLE = new TextStyle({
   fontSize: 10.5,
   fontWeight: '700',
   fill: '#FAF3E4',
+});
+
+const PINCER_BADGE_STYLE = new TextStyle({
+  fontFamily: 'MeridianSans, "Noto Sans SC", sans-serif',
+  fontSize: 10,
+  fontWeight: '700',
+  fill: '#FCE8AE',
 });
 
 const SEAL_R = 18;
@@ -40,6 +48,8 @@ interface StampHitBox { battle: ProvinceBattleSnap; sx: number; sy: number; r: n
 
 export class CombatBubbleLayer {
   readonly root = new Container();
+  readonly worldPincerRoot = new Container();
+  private readonly pincerG = new Graphics();
   private readonly tetherG = new Graphics();
   private readonly sealGroup = new Container();
   private readonly provById = new Map<number, ProvinceRecord>();
@@ -55,10 +65,14 @@ export class CombatBubbleLayer {
 
   constructor(meta: EuropeMapMeta) {
     for (const p of meta.provinces) this.provById.set(p.id, p);
+    this.worldPincerRoot.addChild(this.pincerG);
     this.root.addChild(this.tetherG, this.sealGroup);
   }
 
-  setVisible(visible: boolean): void { this.root.visible = visible; }
+  setVisible(visible: boolean): void {
+    this.root.visible = visible;
+    this.worldPincerRoot.visible = visible;
+  }
 
   setColorblind(enabled: boolean): void {
     this.colorblind = enabled;
@@ -105,7 +119,13 @@ export class CombatBubbleLayer {
     return [vw * 0.5 + (wx - x) * zoom, vh * 0.5 + (wy - y) * zoom];
   }
 
-  private pickSidePosition(provId: number, px: number, py: number, placedSeals: readonly ScreenBox[]): [number, number] {
+  private pickSidePosition(
+    provId: number,
+    px: number,
+    py: number,
+    placedSeals: readonly ScreenBox[],
+    hasPincerBadge: boolean,
+  ): [number, number] {
     const { vw, vh } = this.cam;
     const cs = this.countersByProv.get(provId);
     let cMinX = px - 10, cMaxX = px + 10, cMinY = py - 10, cMaxY = py + 10;
@@ -119,22 +139,24 @@ export class CombatBubbleLayer {
       }
     }
     const ax = (cMinX + cMaxX) * 0.5, ay = (cMinY + cMaxY) * 0.5;
+    const halfW = hasPincerBadge ? 56 : 24;
+    const topExt = hasPincerBadge ? 37 : 19;
     const cands: Array<[number, number, boolean]> = [
-      [cMaxX + 25, ay - 3, true], [cMinX - 25, ay - 3, true],
-      [cMaxX + 24, ay - 20, true], [cMinX - 24, ay - 20, true],
-      [cMaxX + 24, ay + 16, true], [cMinX - 24, ay + 16, true],
-      [cMaxX + 35, ay - 3, true], [cMinX - 35, ay - 3, true],
-      [ax, cMinY - 31, false], [ax, cMaxY + 25, false],
+      [cMaxX + 28, ay - 3, true], [cMinX - 28, ay - 3, true],
+      [cMaxX + 26, ay - 22, true], [cMinX - 26, ay - 22, true],
+      [cMaxX + 26, ay + 18, true], [cMinX - 26, ay + 18, true],
+      [cMaxX + 42, ay - 3, true], [cMinX - 42, ay - 3, true],
+      [ax, cMinY - 38, false], [ax, cMaxY + 32, false],
     ];
-    for (const rad of [62, 78]) {
+    for (const rad of [66, 86]) {
       for (let k = 0; k < 12; k++) {
         const a = (k * Math.PI) / 6;
         cands.push([ax + Math.cos(a) * rad, ay + Math.sin(a) * rad, false]);
       }
     }
-    let bestX = cMaxX + 25, bestY = ay - 3, bestCost = Infinity;
+    let bestX = cMaxX + 28, bestY = ay - 3, bestCost = Infinity;
     for (const [x, y, isSide] of cands) {
-      const box: ScreenBox = [x - 24, y - 19, x + 24, y + 36];
+      const box: ScreenBox = [x - halfW, y - topExt, x + halfW, y + 36];
       let cost = Math.hypot(x - px, y - py) * 1.15 + (isSide ? -14 : 0);
       if (box[0] < 20 || box[2] > vw - 20 || box[1] < 76 || box[3] > vh - 86) cost += 24000;
       if (box[0] < 550 && box[1] < 76) cost += 24000;
@@ -156,7 +178,103 @@ export class CombatBubbleLayer {
     return [Math.round(bestX), Math.round(bestY)];
   }
 
+  private drawPincerArrows(battle: ProvinceBattleSnap, target: ProvinceRecord): void {
+    const origins = new Set<number>(battle.attackerOriginProvIds ?? []);
+    if (origins.size === 0) {
+      for (const u of [...battle.attackerFront, ...battle.attackerSupport, ...battle.attackerReserves]) {
+        if (u.fromProvId !== battle.provinceId) origins.add(u.fromProvId);
+      }
+    }
+    if (origins.size < 2) return;
+
+    const origProvs = [...origins]
+      .sort((a, b) => a - b)
+      .map((id) => this.provById.get(id))
+      .filter((p): p is ProvinceRecord => p !== undefined);
+    if (origProvs.length < 2) return;
+
+    // Mean approach direction toward target to bend jaws gracefully outward
+    let meanX = 0, meanY = 0;
+    for (const o of origProvs) {
+      meanX += target.cx - o.cx;
+      meanY += target.cy - o.cy;
+    }
+    const meanLen = Math.max(1, Math.hypot(meanX, meanY));
+    const mux = meanX / meanLen, muy = meanY / meanLen;
+
+    const inv = 1 / Math.max(0.75, Math.min(3.2, this.cam.zoom));
+    const cinCol = this.colorblind ? 0xd55e00 : 0xc23b2b;
+
+    for (let idx = 0; idx < origProvs.length; idx++) {
+      const o = origProvs[idx]!;
+      const dx = target.cx - o.cx;
+      const dy = target.cy - o.cy;
+      const len = Math.hypot(dx, dy);
+      if (len < 10) continue;
+      const ux = dx / len, uy = dy / len;
+      const nx = -uy, ny = ux;
+      // Cross product determines which jaw side to arch outward
+      const cross = (o.cx - target.cx) * muy - (o.cy - target.cy) * mux;
+      const side = Math.abs(cross) < 2 ? (idx % 2 === 0 ? 1 : -1) : Math.sign(cross);
+
+      const sx = o.cx + ux * Math.min(14 * inv, len * 0.16);
+      const sy = o.cy + uy * Math.min(14 * inv, len * 0.16);
+      const ex = target.cx - ux * Math.min(18 * inv, len * 0.22);
+      const ey = target.cy - uy * Math.min(18 * inv, len * 0.22);
+      const mx = (sx + ex) * 0.5 + nx * side * Math.min(30 * inv, len * 0.30);
+      const my = (sy + ey) * 0.5 + ny * side * Math.min(30 * inv, len * 0.30);
+
+      // Sample quadratic Bezier curve into smooth polyline for tapered ink + cinnabar pincer arc
+      const steps = 16;
+      const pts: Array<[number, number]> = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const it = 1 - t;
+        pts.push([it * it * sx + 2 * it * t * mx + t * t * ex, it * it * sy + 2 * it * t * my + t * t * ey]);
+      }
+
+      const traceCurve = () => {
+        this.pincerG.moveTo(pts[0]![0], pts[0]![1]);
+        for (let i = 1; i < pts.length; i++) this.pincerG.lineTo(pts[i]![0], pts[i]![1]);
+      };
+
+      // Original staff-map ink + cinnabar layered stroke (not HOI4 solid block arrow)
+      traceCurve();
+      this.pincerG.stroke({ width: 6.4 * inv, color: 0x1a1410, alpha: 0.78, cap: 'round', join: 'round' });
+      traceCurve();
+      this.pincerG.stroke({ width: 3.4 * inv, color: cinCol, alpha: 0.96, cap: 'round', join: 'round' });
+      traceCurve();
+      this.pincerG.stroke({ width: 0.95 * inv, color: 0xf7e8cc, alpha: 0.75, cap: 'round', join: 'round' });
+
+      // Origin ink brass tail ring
+      this.pincerG.circle(sx, sy, 3.6 * inv).fill(0x1a1410).stroke({ width: 1.2 * inv, color: 0xebd08c });
+
+      // Sharp calligraphic cinnabar-and-ink spearhead along final tangent
+      const pPrev = pts[pts.length - 2]!;
+      const pEnd = pts[pts.length - 1]!;
+      const tx = pEnd[0] - pPrev[0], ty = pEnd[1] - pPrev[1];
+      const tl = Math.max(1, Math.hypot(tx, ty));
+      const tux = tx / tl, tuy = ty / tl;
+      const tnx = -tuy, tny = tux;
+      const hs = 11.5 * inv;
+      const tipX = pEnd[0] + tux * 3.2 * inv;
+      const tipY = pEnd[1] + tuy * 3.2 * inv;
+      const backX = pEnd[0] - tux * hs * 0.55;
+      const backY = pEnd[1] - tuy * hs * 0.55;
+      this.pincerG
+        .poly([
+          tipX, tipY,
+          pEnd[0] - tux * hs + tnx * hs * 0.66, pEnd[1] - tuy * hs + tny * hs * 0.66,
+          backX, backY,
+          pEnd[0] - tux * hs - tnx * hs * 0.66, pEnd[1] - tuy * hs - tny * hs * 0.66,
+        ])
+        .fill({ color: cinCol, alpha: 0.98 })
+        .stroke({ width: 1.45 * inv, color: 0x1a1410, join: 'round' });
+    }
+  }
+
   private rebuild(): void {
+    this.pincerG.clear();
     this.tetherG.clear();
     this.sealGroup.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.hitBoxes = [];
@@ -169,12 +287,17 @@ export class CombatBubbleLayer {
     for (const battle of sorted) {
       const p = this.provById.get(battle.provinceId);
       if (!p) continue;
+      if (battle.attackDirections >= 2) {
+        this.drawPincerArrows(battle, p);
+      }
       const [px, py] = this.toScreen(p.cx, p.cy);
       if (px < -60 || px > vw + 60 || py < -60 || py > vh + 60) continue;
 
-      const [cx, cy] = this.pickSidePosition(battle.provinceId, px, py, placedBoxes);
+      const pincer = computePincerWidthBonus(battle.terrain, battle.attackDirections);
+      const hasPincer = battle.attackDirections >= 2;
+      const [cx, cy] = this.pickSidePosition(battle.provinceId, px, py, placedBoxes, hasPincer);
       this.hitBoxes.push({ battle, sx: cx, sy: cy, r: SEAL_R });
-      placedBoxes.push([cx - 24, cy - 19, cx + 24, cy + 36]);
+      placedBoxes.push([cx - (hasPincer ? 56 : 24), cy - (hasPincer ? 37 : 19), cx + (hasPincer ? 56 : 24), cy + 36]);
 
       if (Math.hypot(cx - px, cy - py) > 18) {
         const dx = px - cx, dy = py - cy;
@@ -242,6 +365,19 @@ export class CombatBubbleLayer {
       g.roundRect(barX - 1, barY - 1, barW + 2, barH + 2, 2.5).stroke({ width: 0.9, color: 0x8a7148 });
 
       cont.addChild(g, rifles, txt);
+
+      if (hasPincer && pincer.badgeTextZh) {
+        const pw = Math.max(96, pincer.badgeTextZh.length * 8.4 + 14);
+        const pyBadge = -SEAL_R - 17.5;
+        g.roundRect(-pw * 0.5, pyBadge, pw, 15.5, 4)
+          .fill({ color: 0x1b1410, alpha: 0.94 })
+          .stroke({ width: 1.15, color: this.colorblind ? 0xe07818 : 0xcf4636 });
+        const pTxt = new Text({ text: pincer.badgeTextZh, style: PINCER_BADGE_STYLE });
+        pTxt.resolution = 2;
+        pTxt.anchor.set(0.5, 0.5);
+        pTxt.position.set(0, pyBadge + 7.8);
+        cont.addChild(pTxt);
+      }
       cont.position.set(cx, cy);
       this.sealGroup.addChild(cont);
     }

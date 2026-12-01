@@ -58,6 +58,8 @@ export interface ProvinceBattleSnap {
   startTick: number;
   durationTicks: number;
   attackDirections: number;
+  /** Read-only sorted list of distinct adjacent origin province IDs attacking this battle. */
+  attackerOriginProvIds?: number[];
   maxFrontline: number;
   maxSupport: number;
   /** -100 (defender dominant) .. +100 (attacker dominant). */

@@ -234,6 +234,7 @@ export class MapStage {
       this.borders.root,
       this.supplyOverlay.contourRoot,
       this.frontlines.root,
+      this.combatBubbles.worldPincerRoot,
       this.routePreview.worldRoot,
       this.pockets.root,
       this.labels.root,
