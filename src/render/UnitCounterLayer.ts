@@ -48,6 +48,7 @@ export interface CounterHitItem {
   armyId: number | null;
   provinceId: number;
   brigadeIds: number[];
+  leadType: BrigadeType;
   sx: number;
   sy: number;
   w: number;
@@ -76,6 +77,7 @@ interface LayoutBox {
   starveFlash: boolean;
   marchProgressRatio: number;
   marchEtaDays: number;
+  groupSlot: number | null;
   alpha: number;
 }
 
@@ -101,6 +103,7 @@ export class UnitCounterLayer {
   private armies: ArmySnap[] = [];
   private selectedBrigadeIds = new Set<number>();
   private selectedArmyId: number | null = null;
+  private groupSlotByBrigade = new Map<number, number>();
   private prevStarvingKeys = new Set<string>();
   private flashKeys = new Set<string>();
   private hitBoxes: CounterHitItem[] = [];
@@ -129,11 +132,22 @@ export class UnitCounterLayer {
     brigades: BrigadeSnap[],
     selectedBrigadeIds: readonly number[],
     selectedArmyId: number | null,
+    controlGroups?: Record<number, number[]>,
   ): void {
     this.armies = armies;
     this.brigades = brigades;
     this.selectedBrigadeIds = new Set(selectedBrigadeIds);
     this.selectedArmyId = selectedArmyId;
+    this.groupSlotByBrigade.clear();
+    if (controlGroups) {
+      for (let slot = 1; slot <= 9; slot++) {
+        const ids = controlGroups[slot];
+        if (!ids) continue;
+        for (const id of ids) {
+          if (!this.groupSlotByBrigade.has(id)) this.groupSlotByBrigade.set(id, slot);
+        }
+      }
+    }
     this.frontlineTargetTags.clear();
     for (const a of armies) {
       if (a.owner === this.playerTag && a.frontline) {
@@ -176,6 +190,17 @@ export class UnitCounterLayer {
       if (Math.abs(sx - b.sx) <= b.w * 0.5 && Math.abs(sy - b.sy) <= b.h * 0.5) return b;
     }
     return null;
+  }
+
+  hasMultipleOwnStacksInProvince(provId: number): boolean {
+    let count = 0;
+    for (const b of this.hitBoxes) {
+      if (b.owner === this.playerTag && b.provinceId === provId) {
+        count += 1;
+        if (count >= 2) return true;
+      }
+    }
+    return false;
   }
 
   getPlacedScreenBoxes(): Array<[number, number, number, number]> {
@@ -274,6 +299,19 @@ export class UnitCounterLayer {
         txt.position.set(16.5, -4.0);
         cont.addChild(g, txt);
 
+        if (box.item.owner === this.playerTag && box.groupSlot !== null) {
+          const gx = -COUNTER_W * 0.5 - 2;
+          const gy = -COUNTER_H * 0.5 - 7;
+          g.roundRect(gx, gy, 14, 12, 3)
+            .fill(0x231b12)
+            .stroke({ width: 1.0, color: 0xf2c86b });
+          const gTxt = new Text({ text: String(box.groupSlot), style: ETA_TAG_STYLE });
+          gTxt.resolution = 2;
+          gTxt.anchor.set(0.5, 0.5);
+          gTxt.position.set(gx + 7, gy + 6);
+          cont.addChild(gTxt);
+        }
+
         if (box.item.owner === this.playerTag && (box.marchEtaDays > 0 || (box.hasManualOverride && box.selected))) {
           const pillLabel =
             box.marchEtaDays > 0
@@ -339,7 +377,7 @@ export class UnitCounterLayer {
       const ids = list.map((b) => b.id);
       boxes.push({
         key, ax: sx, ay: sy, x: sx, y: sy, w: ARMY_BADGE_W, h: ARMY_BADGE_H,
-        item: { owner: first.owner, armyId, provinceId: medoid.id, brigadeIds: ids, sx, sy, w: ARMY_BADGE_W, h: ARMY_BADGE_H },
+        item: { owner: first.owner, armyId, provinceId: medoid.id, brigadeIds: ids, leadType: first.template, sx, sy, w: ARMY_BADGE_W, h: ARMY_BADGE_H },
         leadType: first.template,
         orgRatio: orgSum / (cnt * 1000),
         strRatio: strSum / (cnt * 1000),
@@ -353,6 +391,7 @@ export class UnitCounterLayer {
         starveFlash: false,
         marchProgressRatio: 0,
         marchEtaDays: 0,
+        groupSlot: null,
         alpha: 1,
       });
     }
@@ -366,7 +405,11 @@ export class UnitCounterLayer {
       const rel = this.resolveRelation(b.owner);
       // Mid-zoom declutter: hide unrelated neutral countries when player is at war or watching a frontline
       if (rel === 'neutral' && hasActiveConflict) continue;
-      const k = `${b.provinceId}:${b.owner}`;
+      // Separate player stacks by armyId (including independent split stacks) so split groups render side-by-side
+      const k =
+        b.owner === this.playerTag
+          ? `${b.provinceId}:${b.owner}:${b.armyId ?? 'indep'}`
+          : `${b.provinceId}:${b.owner}`;
       const list = stacks.get(k) ?? [];
       list.push(b);
       stacks.set(k, list);
@@ -399,9 +442,17 @@ export class UnitCounterLayer {
       const ids = list.map((b) => b.id);
       const armyId = first.armyId;
       const rel = this.resolveRelation(first.owner);
+      let groupSlot: number | null = null;
+      for (const id of ids) {
+        const s = this.groupSlotByBrigade.get(id);
+        if (s !== undefined) {
+          groupSlot = s;
+          break;
+        }
+      }
       boxes.push({
         key, ax: sx, ay: sy, x: sx, y: sy, w: COUNTER_W, h: COUNTER_H,
-        item: { owner: first.owner, armyId, provinceId: first.provinceId, brigadeIds: ids, sx, sy, w: COUNTER_W, h: COUNTER_H },
+        item: { owner: first.owner, armyId, provinceId: first.provinceId, brigadeIds: ids, leadType: lead, sx, sy, w: COUNTER_W, h: COUNTER_H },
         leadType: lead,
         orgRatio: orgSum / (list.length * 1000),
         strRatio: strSum / (list.length * 1000),
@@ -415,6 +466,7 @@ export class UnitCounterLayer {
         starveFlash: this.flashKeys.has(key),
         marchProgressRatio: marchCount > 0 ? marchProgSum / marchCount : 0,
         marchEtaDays: maxEtaTicks > 0 ? Math.max(1, Math.ceil(maxEtaTicks / 4)) : 0,
+        groupSlot,
         alpha: rel === 'neutral' ? 0.42 : 1,
       });
     }

@@ -42,6 +42,7 @@ export const selectedArmyIdSig = signal<number | null>(null);
 export const selectedBattleProvIdSig = signal<number | null>(null);
 export const routeWaypointsSig = signal<number[]>([]);
 export const routePendingTargetSig = signal<number | null>(null);
+export const controlGroupsSig = signal<Record<number, number[]>>({});
 
 export const simReadySig = signal<boolean>(false);
 export const simTickSig = signal<number>(0);
@@ -151,6 +152,10 @@ export interface AppActions {
   assignBrigadeArmy: (brigadeId: number, armyId: number | null) => void;
   marchBrigades: (brigadeIds: number[], targetProvId: number) => void;
   marchBrigadesVia: (brigadeIds: number[], waypointProvIds: number[]) => void;
+  splitSelectedBrigades: () => void;
+  mergeSelectedBrigades: (brigadeIds?: number[], preferredArmyId?: number | null) => void;
+  saveControlGroup: (slot: number) => void;
+  recallControlGroup: (slot: number, focusCamera?: boolean) => boolean;
   unlockManualOverride: (brigadeId: number) => void;
   returnBrigadesToFrontline: (brigadeIds: number[]) => void;
   bindFrontline: (armyId: number, targetTag: string) => void;

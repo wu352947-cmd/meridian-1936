@@ -14,6 +14,14 @@ import {
   classifyOrderTarget,
   computeNeighborOrderHighlights,
 } from '../src/ui/combatOrderHelper';
+import {
+  computeGroupCentroid,
+  planMergeBrigades,
+  planSplitBrigades,
+  recallControlGroup,
+  saveControlGroup,
+  selectSameTypeInProvince,
+} from '../src/ui/selectionGroupHelper';
 
 describe('Combat Batch A — Click-to-Order, Highlights & Manual Readiness', () => {
   it('1. classifies adjacent friendly/access as green move, war enemy as red attack, and neutral as blocked', () => {
@@ -260,5 +268,78 @@ describe('Combat Batch A — Click-to-Order, Highlights & Manual Readiness', () 
     expect(r1.visitedWp).toBe(true);
     expect(r1.arrivedGoal).toBe(true);
     expect(r1.hash).toBe(r2.hash);
+  });
+
+  it('5. conserves brigade count and army membership across split and merge operations', () => {
+    const army = new ArmySystem();
+    army.reset();
+    const ger1 = army.getArmiesFor('GER')[0]!;
+    const totalBefore = army.getBrigadeCount('GER');
+    // Gather 6 brigades from ger1 into one province to represent a stack
+    const stackIds = ger1.brigadeIds.slice(0, 6);
+    const stackProvId = army.getBrigade(stackIds[0]!)!.provinceId;
+    for (const id of stackIds) army.getBrigade(id)!.provinceId = stackProvId;
+
+    const snap0 = army.getSnapshotFor('GER', () => 0, 0);
+    const split = planSplitBrigades(stackIds, snap0.brigades, snap0.armies, 'GER');
+    expect(split).not.toBeNull();
+    expect(split!.groupA.length).toBe(3);
+    expect(split!.groupB.length).toBe(3);
+    expect(new Set([...split!.groupA, ...split!.groupB]).size).toBe(6);
+
+    for (const op of split!.assignments) {
+      expect(army.assignBrigadeToArmy('GER', op.brigadeId, op.armyId)).toBe(true);
+    }
+    expect(army.getBrigadeCount('GER')).toBe(totalBefore);
+    for (const id of split!.groupA) expect(army.getBrigade(id)!.armyId).toBe(ger1.id);
+    for (const id of split!.groupB) expect(army.getBrigade(id)!.armyId).toBeNull();
+
+    // Both split halves can receive independent movement orders
+    const gerNbs = getSimProvince(stackProvId)!.neighbors.filter((n) => getSimProvince(n)?.owner === 'GER');
+    expect(gerNbs.length).toBeGreaterThanOrEqual(1);
+    expect(army.marchBrigades('GER', split!.groupB, gerNbs[0]!, 0)).toBe(3);
+    for (const id of split!.groupA) expect(army.getBrigade(id)!.moveTargetProvId).toBeNull();
+    for (const id of split!.groupB) expect(army.getBrigade(id)!.moveTargetProvId).toBe(gerNbs[0]!);
+
+    // Merge both halves back into ger1 via AssignBrigadeArmy
+    const snap1 = army.getSnapshotFor('GER', () => 0, 0);
+    const merge = planMergeBrigades(stackIds, ger1.id, snap1.brigades, snap1.armies, 'GER');
+    expect(merge).not.toBeNull();
+    expect(merge!.targetArmyId).toBe(ger1.id);
+    for (const op of merge!.assignments) {
+      expect(army.assignBrigadeToArmy('GER', op.brigadeId, op.armyId)).toBe(true);
+    }
+    expect(army.getBrigadeCount('GER')).toBe(totalBefore);
+    for (const id of stackIds) expect(army.getBrigade(id)!.armyId).toBe(ger1.id);
+    expect(ger1.brigadeIds.filter((id) => stackIds.includes(id)).length).toBe(6);
+  });
+
+  it('6. selects same-type brigades in province and saves/recalls Ctrl+1..9 control groups', () => {
+    const army = new ArmySystem();
+    army.reset();
+    const provId = getOwnerProvinces('GER')[0]!.id;
+    const bInf1 = army.spawnBrigadeForTest('GER', 'INF', provId, null);
+    const bInf2 = army.spawnBrigadeForTest('GER', 'INF', provId, null);
+    const bArm1 = army.spawnBrigadeForTest('GER', 'ARM', provId, null);
+
+    const snap = army.getSnapshotFor('GER', () => 0, 0);
+    const armOnly = selectSameTypeInProvince(snap.brigades, 'GER', provId, 'ARM');
+    expect(armOnly).toContain(bArm1.id);
+    expect(armOnly).not.toContain(bInf1.id);
+
+    let groups = saveControlGroup({}, 1, [bInf1.id, bInf2.id]);
+    groups = saveControlGroup(groups, 2, [bArm1.id]);
+    expect(recallControlGroup(groups, 1, snap.brigades, 'GER')).toEqual([bInf1.id, bInf2.id]);
+    expect(recallControlGroup(groups, 2, snap.brigades, 'GER')).toEqual([bArm1.id]);
+    expect(recallControlGroup(groups, 9, snap.brigades, 'GER')).toEqual([]);
+
+    const centroid = computeGroupCentroid([bInf1.id, bInf2.id], snap.brigades);
+    const prov = getSimProvince(provId)!;
+    expect(centroid).toEqual({ x: prov.cx, y: prov.cy });
+
+    // Removing a brigade filters it out cleanly on recall without crashing
+    army.removeBrigade(bInf1.id);
+    const snapAfter = army.getSnapshotFor('GER', () => 0, 0);
+    expect(recallControlGroup(groups, 1, snapAfter.brigades, 'GER')).toEqual([bInf2.id]);
   });
 });

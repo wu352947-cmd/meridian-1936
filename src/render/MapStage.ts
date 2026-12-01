@@ -35,6 +35,8 @@ export interface MapStageCallbacks {
   onSelectProvince: (prov: ProvinceRecord | null) => void;
   onCameraChange: (cam: { x: number; y: number; zoom: number }) => void;
   onClickCounter?: (hit: CounterHitItem) => void;
+  onDoubleClickCounter?: (hit: CounterHitItem) => void;
+  onMergeCounters?: (source: CounterHitItem, target: CounterHitItem) => void;
   onClickBattle?: (battle: ProvinceBattleSnap) => void;
   onMarqueeSelect?: (brigadeIds: number[]) => void;
   onRightClickProvince?: (prov: ProvinceRecord) => void;
@@ -121,6 +123,9 @@ export class MapStage {
   private downPtrY = 0;
   private lastPtrX = 0;
   private lastPtrY = 0;
+  private mergeDragSource: CounterHitItem | null = null;
+  private lastCounterClickKey = '';
+  private lastCounterClickMs = 0;
 
   private constructor(app: Application, bundle: LoadedMapBundle, cbs: MapStageCallbacks) {
     this.app = app;
@@ -513,6 +518,7 @@ export class MapStage {
     selectedArmyId: number | null,
     combat?: CombatSystemSnapshot | null,
     selectedBattleProvId: number | null = null,
+    controlGroups?: Record<number, number[]>,
   ): void {
     const pocketProvs = new Set<number>();
     if (combat) {
@@ -525,7 +531,7 @@ export class MapStage {
     } else {
       this.counters.setDiplomacyContext(this.playerTag, []);
     }
-    this.counters.setData(armies, brigades, selectedBrigadeIds, selectedArmyId);
+    this.counters.setData(armies, brigades, selectedBrigadeIds, selectedArmyId, controlGroups);
     if (combat) {
       this.combatBubbles.setAvoidContext(
         this.counters.getPlacedScreenBoxes(),
@@ -674,6 +680,18 @@ export class MapStage {
         return;
       }
 
+      if (this.orderToolMode === 'select') {
+        const hit = this.counters.hitTestPoint(sx, sy);
+        if (hit && hit.owner === this.playerTag && this.counters.hasMultipleOwnStacksInProvince(hit.provinceId)) {
+          this.mergeDragSource = hit;
+          this.downPtrX = e.clientX;
+          this.downPtrY = e.clientY;
+          this.dragMoved = false;
+          canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+
       this.dragging = true;
       this.dragMoved = false;
       this.downPtrX = e.clientX;
@@ -709,6 +727,19 @@ export class MapStage {
         const h = Math.abs(sy - this.marqueeStartY);
         if (w > 4 || h > 4) {
           this.marqueeG.rect(x, y, w, h).fill({ color: 0xe2be74, alpha: 0.16 }).stroke({ width: 1.4, color: 0xf2c86b });
+        }
+        return;
+      }
+
+      if (this.mergeDragSource) {
+        this.marqueeG.clear();
+        if (Math.hypot(e.clientX - this.downPtrX, e.clientY - this.downPtrY) > 4) {
+          this.dragMoved = true;
+          this.marqueeG
+            .moveTo(this.mergeDragSource.sx, this.mergeDragSource.sy)
+            .lineTo(sx, sy)
+            .stroke({ width: 2.2, color: 0xf2c86b, alpha: 0.9, cap: 'round' });
+          this.marqueeG.circle(sx, sy, 5).fill({ color: 0xf2c86b, alpha: 0.85 });
         }
         return;
       }
@@ -758,6 +789,36 @@ export class MapStage {
         return;
       }
 
+      if (this.mergeDragSource) {
+        const src = this.mergeDragSource;
+        const moved = this.dragMoved;
+        this.mergeDragSource = null;
+        this.marqueeG.clear();
+        if (moved) {
+          const dropHit = this.counters.hitTestPoint(sx, sy);
+          if (
+            dropHit &&
+            dropHit.owner === this.playerTag &&
+            dropHit.provinceId === src.provinceId &&
+            dropHit.armyId !== src.armyId
+          ) {
+            this.cbs.onMergeCounters?.(src, dropHit);
+          }
+          return;
+        }
+        const now = performance.now();
+        const cKey = `${src.provinceId}:${src.armyId ?? 'i'}`;
+        if (cKey === this.lastCounterClickKey && now - this.lastCounterClickMs < 360 && this.cbs.onDoubleClickCounter) {
+          this.lastCounterClickKey = '';
+          this.cbs.onDoubleClickCounter(src);
+        } else {
+          this.lastCounterClickKey = cKey;
+          this.lastCounterClickMs = now;
+          this.cbs.onClickCounter?.(src);
+        }
+        return;
+      }
+
       if (!this.dragging) return;
       this.dragging = false;
       canvas.style.cursor = this.orderToolMode === 'select' ? 'grab' : 'crosshair';
@@ -775,7 +836,21 @@ export class MapStage {
         }
         const hit = this.counters.hitTestPoint(sx, sy);
         if (hit && this.cbs.onClickCounter) {
-          this.cbs.onClickCounter(hit);
+          const now = performance.now();
+          const cKey = `${hit.provinceId}:${hit.owner}:${hit.armyId ?? 'i'}`;
+          if (
+            hit.owner === this.playerTag &&
+            cKey === this.lastCounterClickKey &&
+            now - this.lastCounterClickMs < 360 &&
+            this.cbs.onDoubleClickCounter
+          ) {
+            this.lastCounterClickKey = '';
+            this.cbs.onDoubleClickCounter(hit);
+          } else {
+            this.lastCounterClickKey = cKey;
+            this.lastCounterClickMs = now;
+            this.cbs.onClickCounter(hit);
+          }
           return;
         }
         const pid = this.pickAtScreen(e.clientX, e.clientY);

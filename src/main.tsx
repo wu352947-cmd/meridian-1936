@@ -35,6 +35,14 @@ import {
   computeNeighborOrderHighlights,
 } from './ui/combatOrderHelper';
 import {
+  computeGroupCentroid,
+  planMergeBrigades,
+  planSplitBrigades,
+  recallControlGroup,
+  saveControlGroup,
+  selectSameTypeInProvince,
+} from './ui/selectionGroupHelper';
+import {
   cameraSig,
   hoveredProvSig,
   loadErrorSig,
@@ -50,6 +58,7 @@ import {
   applyWorldSnapshot,
   autotestModeSig,
   colorblindModeSig,
+  controlGroupsSig,
   directiveModalOpenSig,
   hoverDiploActionSig,
   hoverOptionIdxSig,
@@ -135,6 +144,7 @@ async function bootstrap(): Promise<void> {
       activeDrawerSig.value = null;
       selectedBrigadeIdsSig.value = [];
       selectedArmyIdSig.value = null;
+      controlGroupsSig.value = {};
       orderToolModeSig.value = 'select';
       stage?.setArmyVisible(true);
       stage?.setPlayerTag(validTag);
@@ -226,6 +236,48 @@ async function bootstrap(): Promise<void> {
       routePendingTargetSig.value = null;
       sim?.marchBrigadesVia(brigadeIds, waypointProvIds);
       syncOrderHighlights();
+    },
+    splitSelectedBrigades: () => {
+      const army = simArmySig.value;
+      const selIds = selectedBrigadeIdsSig.value;
+      if (!army || selIds.length < 2) return;
+      const plan = planSplitBrigades(selIds, army.brigades, army.armies, simPlayerTagSig.value);
+      if (!plan) return;
+      for (const op of plan.assignments) {
+        sim?.assignBrigadeArmy(op.brigadeId, op.armyId);
+      }
+      actions.selectBrigades(plan.groupB, plan.targetArmyIdForB);
+    },
+    mergeSelectedBrigades: (brigadeIds, preferredArmyId = null) => {
+      const army = simArmySig.value;
+      const ids = brigadeIds ?? selectedBrigadeIdsSig.value;
+      if (!army || ids.length < 2) return;
+      const plan = planMergeBrigades(ids, preferredArmyId, army.brigades, army.armies, simPlayerTagSig.value);
+      if (!plan) return;
+      for (const op of plan.assignments) {
+        sim?.assignBrigadeArmy(op.brigadeId, op.armyId);
+      }
+      actions.selectBrigades(plan.mergedBrigadeIds, plan.targetArmyId);
+    },
+    saveControlGroup: (slot) => {
+      const selIds = selectedBrigadeIdsSig.value;
+      if (selIds.length === 0) return;
+      controlGroupsSig.value = saveControlGroup(controlGroupsSig.value, slot, selIds);
+      syncArmyStage();
+    },
+    recallControlGroup: (slot, focusCamera = false) => {
+      const army = simArmySig.value;
+      if (!army) return false;
+      const pTag = simPlayerTagSig.value;
+      const liveIds = recallControlGroup(controlGroupsSig.value, slot, army.brigades, pTag);
+      if (liveIds.length === 0) return false;
+      const first = army.brigades.find((b) => liveIds.includes(b.id));
+      actions.selectBrigades(liveIds, first?.armyId ?? null);
+      if (focusCamera && stage) {
+        const pt = computeGroupCentroid(liveIds, army.brigades);
+        if (pt) stage.setCamera(pt.x, pt.y, Math.max(stage.getCamera().zoom, 1.55));
+      }
+      return true;
     },
     unlockManualOverride: (brigadeId) => {
       sim?.unlockManualOverride(brigadeId);
@@ -400,6 +452,7 @@ async function bootstrap(): Promise<void> {
       selectedArmyIdSig.value,
       simCombatSig.value,
       selectedBattleProvIdSig.value,
+      controlGroupsSig.value,
     );
     syncOrderHighlights();
   };
@@ -598,6 +651,26 @@ async function bootstrap(): Promise<void> {
           return;
         }
         stage?.selectProvince(hit.provinceId);
+      },
+      onDoubleClickCounter: (hit) => {
+        if (screenModeSig.value !== 'game' || hit.owner !== simPlayerTagSig.value) return;
+        const army = simArmySig.value;
+        if (!army) return;
+        const sameTypeIds = selectSameTypeInProvince(
+          army.brigades,
+          simPlayerTagSig.value,
+          hit.provinceId,
+          hit.leadType,
+        );
+        if (sameTypeIds.length > 0) {
+          actions.selectBrigades(sameTypeIds, hit.armyId);
+          stage?.selectProvince(hit.provinceId);
+        }
+      },
+      onMergeCounters: (src, tgt) => {
+        if (screenModeSig.value !== 'game') return;
+        const combined = Array.from(new Set([...src.brigadeIds, ...tgt.brigadeIds]));
+        actions.mergeSelectedBrigades(combined, tgt.armyId ?? src.armyId);
       },
       onLeftClickProvince: (prov, shiftKey) => {
         if (screenModeSig.value !== 'game' || selectedBrigadeIdsSig.value.length === 0) return false;

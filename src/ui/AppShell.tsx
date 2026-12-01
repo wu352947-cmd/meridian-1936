@@ -16,6 +16,7 @@ import { BottomCommandDock } from './hud/BottomCommandDock';
 import { DispatchTicker } from './hud/DispatchTicker';
 import { OrderModeCapsule } from './hud/OrderModeCapsule';
 import { SeasonalMapOverlay } from './hud/SeasonalMapOverlay';
+import { StackSelectionBar } from './hud/StackSelectionBar';
 import { TopLeftNationBrief } from './hud/TopLeftNationBrief';
 import { TopRightClockBar } from './hud/TopRightClockBar';
 import { WipeoutBanner } from './hud/WipeoutBanner';
@@ -30,9 +31,12 @@ import {
 import {
   activeDrawerSig,
   colorblindModeSig,
+  controlGroupsSig,
   directiveModalOpenSig,
   screenModeSig,
+  selectedBrigadeIdsSig,
   simPlayerTagSig,
+  simSpeedSig,
   simWarPreviewSig,
   type AppActions,
 } from './store/simStore';
@@ -135,6 +139,9 @@ export function AppShell({ actions }: Props) {
   const colorblind = colorblindModeSig.value;
 
   useEffect(() => {
+    let lastGroupSlot = -1;
+    let lastGroupMs = 0;
+
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') {
@@ -172,11 +179,51 @@ export function AppShell({ actions }: Props) {
 
       const k = e.key.toLowerCase();
       if (screenModeSig.value === 'game') {
-        if (k === '1') actions.setSpeed(1);
-        else if (k === '2') actions.setSpeed(2);
-        else if (k === '3') actions.setSpeed(3);
-        else if (k === '4') actions.setSpeed(4);
-        else if (k === 'q') actions.setMode('political');
+        const digitMatch = /^([1-9])$/.exec(e.key);
+        if (digitMatch) {
+          const slot = Number(digitMatch[1]);
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            actions.saveControlGroup(slot);
+            return;
+          }
+          if (e.altKey && slot >= 1 && slot <= 4) {
+            e.preventDefault();
+            actions.setSpeed(slot as 1 | 2 | 3 | 4);
+            return;
+          }
+          if (!e.shiftKey) {
+            const bound = (controlGroupsSig.value[slot]?.length ?? 0) > 0;
+            if (bound) {
+              const now = performance.now();
+              const isDbl = slot === lastGroupSlot && now - lastGroupMs < 400;
+              lastGroupSlot = slot;
+              lastGroupMs = now;
+              if (actions.recallControlGroup(slot, isDbl)) return;
+            }
+            if (slot >= 1 && slot <= 4) {
+              actions.setSpeed(slot as 1 | 2 | 3 | 4);
+              return;
+            }
+          }
+        }
+
+        if (e.key === '[') {
+          const cur = simSpeedSig.value;
+          if (cur > 1) actions.setSpeed((cur - 1) as 1 | 2 | 3 | 4);
+          return;
+        }
+        if (e.key === ']') {
+          const cur = simSpeedSig.value;
+          if (cur < 4) actions.setSpeed((cur + 1) as 1 | 2 | 3 | 4);
+          return;
+        }
+        if (k === 's' && !e.ctrlKey && !e.metaKey && !e.altKey && selectedBrigadeIdsSig.value.length >= 2) {
+          e.preventDefault();
+          actions.splitSelectedBrigades();
+          return;
+        }
+        if (k === 'q') actions.setMode('political');
         else if (k === 'w') actions.setMode('terrain');
         else if (k === 'e') actions.setMode('supply');
         else if (k === 'r') actions.setMode('diplomacy');
@@ -263,6 +310,7 @@ export function AppShell({ actions }: Props) {
           />
 
           <WipeoutBanner />
+          <StackSelectionBar actions={actions} />
           <ArmyCardsBar actions={actions} />
           <OrderModeCapsule actions={actions} />
 

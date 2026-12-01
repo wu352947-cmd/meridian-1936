@@ -120,7 +120,7 @@ export function TopRightClockBar({ actions }: Props) {
                 type="button"
                 class={`speed-btn mono-num${!paused && speed === s ? ' active' : ''}`}
                 onClick={() => actions.setSpeed(s)}
-                title={`${s}× 速度 (快捷键 ${s})`}
+                title={`${s}× 速度 (Alt+${s} / [ ] 调速；未编组时数字 ${s} 亦可调速)`}
               >
                 {s}×
               </button>
