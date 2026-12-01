@@ -14,6 +14,7 @@ import {
   classifyOrderTarget,
   computeNeighborOrderHighlights,
 } from '../src/ui/combatOrderHelper';
+import { evaluateAttackOdds, mapScoreToOddsBand, ODDS_BANDS } from '../src/ui/attackOddsHelper';
 import {
   computeGroupCentroid,
   planMergeBrigades,
@@ -341,5 +342,73 @@ describe('Combat Batch A — Click-to-Order, Highlights & Manual Readiness', () 
     army.removeBrigade(bInf1.id);
     const snapAfter = army.getSnapshotFor('GER', () => 0, 0);
     expect(recallControlGroup(groups, 1, snapAfter.brigades, 'GER')).toEqual([bInf2.id]);
+  });
+
+  it('7. maps attack odds bands stably via ODDS_BANDS without mutating simulation state', () => {
+    expect(ODDS_BANDS.length).toBe(5);
+    expect(mapScoreToOddsBand(60).labelZh).toBe('大优');
+    expect(mapScoreToOddsBand(20).labelZh).toBe('优势');
+    expect(mapScoreToOddsBand(0).labelZh).toBe('均势');
+    expect(mapScoreToOddsBand(-20).labelZh).toBe('劣势');
+    expect(mapScoreToOddsBand(-60).labelZh).toBe('大劣');
+
+    const eng = new SimEngine(19360901, 'GER');
+    eng.resetScenario({
+      scenarioId: '1936',
+      countryTag: 'GER',
+      seed: 19360901,
+      mockWar: 'GER_POL',
+    });
+    const hashBefore = eng.computeStateHash();
+    const armySnap = eng.getArmySnapshot('GER');
+    const combatSnap = eng.getCombatSnapshot();
+    const diploSnap = eng.getDiplomacySnapshot('GER');
+    const ctx = buildOrderAccessContext('GER', combatSnap, diploSnap);
+
+    // Find a POL province adjacent to GER attackers with POL defenders
+    const gerBrigs = armySnap.brigades.filter((b) => b.owner === 'GER');
+    const polDefProvs = new Set(armySnap.brigades.filter((b) => b.owner === 'POL').map((b) => b.provinceId));
+    let targetId = -1;
+    let selectedAtk = gerBrigs.slice(0, 4);
+    for (const pid of polDefProvs) {
+      const p = getSimProvince(pid);
+      if (!p) continue;
+      const adjAtks = gerBrigs.filter((b) => p.neighbors.includes(b.provinceId));
+      if (adjAtks.length > 0) {
+        targetId = pid;
+        selectedAtk = adjAtks;
+        break;
+      }
+    }
+    expect(targetId).toBeGreaterThan(0);
+
+    const est1 = evaluateAttackOdds({
+      selectedBrigades: selectedAtk,
+      allBrigades: armySnap.brigades,
+      armies: armySnap.armies,
+      targetProvId: targetId,
+      playerTag: 'GER',
+      ctx,
+      simTick: 10,
+      etaDays: 2,
+    });
+    const est2 = evaluateAttackOdds({
+      selectedBrigades: selectedAtk,
+      allBrigades: armySnap.brigades,
+      armies: armySnap.armies,
+      targetProvId: targetId,
+      playerTag: 'GER',
+      ctx,
+      simTick: 10,
+      etaDays: 2,
+    });
+    expect(est1).not.toBeNull();
+    expect(est1).toEqual(est2);
+    expect(['大优', '优势', '均势', '劣势', '大劣']).toContain(est1!.band.labelZh);
+    expect(est1!.factors.length).toBeGreaterThanOrEqual(1);
+    expect(est1!.factors.length).toBeLessThanOrEqual(3);
+    expect(est1!.etaDays).toBe(2);
+    // Read-only guarantee: SimEngine state hash is bit-identical
+    expect(eng.computeStateHash()).toBe(hashBefore);
   });
 });

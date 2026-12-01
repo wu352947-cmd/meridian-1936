@@ -42,6 +42,7 @@ export const selectedArmyIdSig = signal<number | null>(null);
 export const selectedBattleProvIdSig = signal<number | null>(null);
 export const routeWaypointsSig = signal<number[]>([]);
 export const routePendingTargetSig = signal<number | null>(null);
+export const hoverAttackProvIdSig = signal<number | null>(null);
 export const controlGroupsSig = signal<Record<number, number[]>>({});
 
 export const simReadySig = signal<boolean>(false);

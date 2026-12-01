@@ -12,6 +12,7 @@ import { PeaceConferenceModal } from './modals/PeaceConferenceModal';
 import { TechBlueprintModal } from './modals/TechBlueprintModal';
 import { VictoryLedgerModal } from './modals/VictoryLedgerModal';
 import { ArmyCardsBar } from './hud/ArmyCardsBar';
+import { AttackOddsHoverCard } from './hud/AttackOddsHoverCard';
 import { BottomCommandDock } from './hud/BottomCommandDock';
 import { DispatchTicker } from './hud/DispatchTicker';
 import { OrderModeCapsule } from './hud/OrderModeCapsule';
@@ -310,6 +311,7 @@ export function AppShell({ actions }: Props) {
           />
 
           <WipeoutBanner />
+          <AttackOddsHoverCard />
           <StackSelectionBar actions={actions} />
           <ArmyCardsBar actions={actions} />
           <OrderModeCapsule actions={actions} />
