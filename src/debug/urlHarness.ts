@@ -59,6 +59,16 @@ export interface UrlHarnessParams {
   mockVictoryLedger: boolean;
   diploTarget: string | null;
   hoverDiploAction: DiplomacyActionKind | null;
+  // Combat Batch A harness parameters
+  selectBrigades: number[];
+  selectStackProv: number | null;
+  previewMoveTo: number | null;
+  waypoints: number[];
+  hoverAttack: number | null;
+  demoBattleReport: boolean;
+  demoPincer: boolean;
+  demoSplitGroups: boolean;
+  hideTicker: boolean;
 }
 
 const VALID_MODES = new Set<MapMode>([
@@ -158,6 +168,9 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     sp.has('previewDeclareWar') ||
     sp.has('mockPeaceConference') ||
     sp.has('mockVictoryLedger') ||
+    sp.has('demoBattleReport') ||
+    sp.has('demoPincer') ||
+    sp.has('demoSplitGroups') ||
     panel !== null
   ) {
     screen = 'game';
@@ -252,6 +265,25 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
   const rawHoverDiplo = (sp.get('hoverDiploAction') ?? '').trim() as DiplomacyActionKind;
   const hoverDiploAction = rawHoverDiplo ? rawHoverDiplo : null;
 
+  const parseIdList = (raw: string | null): number[] => {
+    if (!raw) return [];
+    const out: number[] = [];
+    for (const part of raw.split(',')) {
+      const n = Number.parseInt(part.trim(), 10);
+      if (Number.isFinite(n) && n > 0) out.push(n);
+    }
+    return out;
+  };
+  const selectBrigades = parseIdList(sp.get('selectBrigades'));
+  const selectStackProv = parseIntOrNull(sp.get('selectStackProv'));
+  const previewMoveTo = parseIntOrNull(sp.get('previewMoveTo'));
+  const waypoints = parseIdList(sp.get('waypoints'));
+  const hoverAttack = parseIntOrNull(sp.get('hoverAttack'));
+  const demoBattleReport = isFlag('demoBattleReport');
+  const demoPincer = isFlag('demoPincer');
+  const demoSplitGroups = isFlag('demoSplitGroups');
+  const hideTicker = isFlag('hideTicker');
+
   return {
     autotest,
     screen,
@@ -296,6 +328,15 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     mockVictoryLedger,
     diploTarget,
     hoverDiploAction,
+    selectBrigades,
+    selectStackProv,
+    previewMoveTo,
+    waypoints,
+    hoverAttack,
+    demoBattleReport,
+    demoPincer,
+    demoSplitGroups,
+    hideTicker,
   };
 }
 

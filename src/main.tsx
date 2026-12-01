@@ -60,6 +60,7 @@ import {
   colorblindModeSig,
   controlGroupsSig,
   directiveModalOpenSig,
+  hoverAttackProvIdSig,
   hoverDiploActionSig,
   hoverOptionIdxSig,
   industrySubTabSig,
@@ -83,6 +84,7 @@ import {
   simTerritorySig,
   simTickSig,
   simWarPreviewSig,
+  tickerExpandedSig,
   type AppActions,
 } from './ui/store/simStore';
 
@@ -108,6 +110,8 @@ async function bootstrap(): Promise<void> {
   hoverDiploActionSig.value = harness.hoverDiploAction;
   if (harness.diploTarget) selectedDiploTargetSig.value = harness.diploTarget;
   if (harness.subtab) industrySubTabSig.value = harness.subtab;
+  if (harness.hideTicker) tickerExpandedSig.value = false;
+  if (harness.hoverAttack !== null) hoverAttackProvIdSig.value = harness.hoverAttack;
 
   const actions: AppActions = {
     setMode: (mode: MapMode) => {
@@ -399,7 +403,7 @@ async function bootstrap(): Promise<void> {
     const wps = routeWaypointsSig.value;
     const pending = routePendingTargetSig.value;
     const hov = hoveredProvSig.value;
-    const hovId = hov && !hov.isSea ? hov.id : null;
+    const hovId = hoverAttackProvIdSig.value ?? (hov && !hov.isSea ? hov.id : null);
 
     let targets: number[] = [];
     let awaitingConfirm = false;
@@ -431,7 +435,10 @@ async function bootstrap(): Promise<void> {
             awaitingConfirm,
           )
         : null;
-    stage.setRoutePreview(preview);
+    const hideTargetPill = Boolean(
+      preview && preview.isAttack && !preview.awaitingConfirm && wps.length === 0,
+    );
+    stage.setRoutePreview(preview, hideTargetPill);
   };
 
   const syncDiplomacyStage = () => {
@@ -518,6 +525,9 @@ async function bootstrap(): Promise<void> {
         mockPeaceConference: harness.mockPeaceConference ?? undefined,
         mockVictoryLedger: harness.mockVictoryLedger || undefined,
         suppressFastForwardModals: (harness.autotest && Boolean(harness.date) && !harness.triggerEvent) || undefined,
+        demoBattleReport: harness.demoBattleReport || undefined,
+        demoPincer: harness.demoPincer || undefined,
+        demoSplitGroups: harness.demoSplitGroups || undefined,
       }),
     ]);
 
@@ -763,6 +773,45 @@ async function bootstrap(): Promise<void> {
         selectedArmyIdSig.value = picked.id;
         selectedBrigadeIdsSig.value = picked.brigadeIds;
       }
+    }
+    if (harness.selectBrigades.length > 0 && simArmySig.value) {
+      const validIds = harness.selectBrigades.filter((id) =>
+        simArmySig.value!.brigades.some((b) => b.id === id && b.owner === initialTag),
+      );
+      if (validIds.length > 0) {
+        const first = simArmySig.value.brigades.find((b) => b.id === validIds[0]);
+        selectedBrigadeIdsSig.value = validIds;
+        selectedArmyIdSig.value = first?.armyId ?? null;
+      }
+    } else if (harness.selectStackProv !== null && simArmySig.value) {
+      const inProv = simArmySig.value.brigades.filter(
+        (b) => b.owner === initialTag && b.provinceId === harness.selectStackProv,
+      );
+      if (inProv.length > 0) {
+        selectedBrigadeIdsSig.value = inProv.map((b) => b.id);
+        selectedArmyIdSig.value = inProv[0]!.armyId;
+      }
+    }
+    if (harness.demoSplitGroups && simArmySig.value) {
+      const at245 = simArmySig.value.brigades
+        .filter((b) => b.owner === initialTag && b.provinceId === 245)
+        .sort((a, b) => a.id - b.id);
+      const grp1 = at245.filter((b) => b.armyId !== null).map((b) => b.id);
+      const grp2 = at245.filter((b) => b.armyId === null).map((b) => b.id);
+      let cgs: Record<number, number[]> = {};
+      if (grp1.length > 0) cgs = saveControlGroup(cgs, 1, grp1);
+      if (grp2.length > 0) cgs = saveControlGroup(cgs, 2, grp2);
+      controlGroupsSig.value = cgs;
+      if (grp2.length > 0) {
+        selectedBrigadeIdsSig.value = grp2;
+        selectedArmyIdSig.value = null;
+      }
+    }
+    if (harness.waypoints.length > 0) {
+      routeWaypointsSig.value = harness.waypoints;
+    }
+    if (harness.previewMoveTo !== null) {
+      routePendingTargetSig.value = harness.previewMoveTo;
     }
     if (harness.panel === 'battle' && simCombatSig.value && simCombatSig.value.battles.length > 0) {
       const requested = harness.selectBattle !== null

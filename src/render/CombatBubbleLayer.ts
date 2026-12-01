@@ -139,8 +139,8 @@ export class CombatBubbleLayer {
       }
     }
     const ax = (cMinX + cMaxX) * 0.5, ay = (cMinY + cMaxY) * 0.5;
-    const halfW = hasPincerBadge ? 56 : 24;
-    const topExt = hasPincerBadge ? 37 : 19;
+    const halfW = hasPincerBadge ? 70 : 24;
+    const topExt = hasPincerBadge ? 39 : 19;
     const cands: Array<[number, number, boolean]> = [
       [cMaxX + 28, ay - 3, true], [cMinX - 28, ay - 3, true],
       [cMaxX + 26, ay - 22, true], [cMinX - 26, ay - 22, true],
@@ -297,7 +297,7 @@ export class CombatBubbleLayer {
       const hasPincer = battle.attackDirections >= 2;
       const [cx, cy] = this.pickSidePosition(battle.provinceId, px, py, placedBoxes, hasPincer);
       this.hitBoxes.push({ battle, sx: cx, sy: cy, r: SEAL_R });
-      placedBoxes.push([cx - (hasPincer ? 56 : 24), cy - (hasPincer ? 37 : 19), cx + (hasPincer ? 56 : 24), cy + 36]);
+      placedBoxes.push([cx - (hasPincer ? 70 : 24), cy - (hasPincer ? 39 : 19), cx + (hasPincer ? 70 : 24), cy + 36]);
 
       if (Math.hypot(cx - px, cy - py) > 18) {
         const dx = px - cx, dy = py - cy;

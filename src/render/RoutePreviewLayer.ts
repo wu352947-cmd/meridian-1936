@@ -34,6 +34,7 @@ export class RoutePreviewLayer {
   private readonly badgeGroup = new Container();
   private readonly provById = new Map<number, ProvinceRecord>();
   private spec: RoutePreviewSpec | null = null;
+  private hideTargetPill = false;
   private cam = { x: 1880, y: 1580, zoom: 1.0, vw: 1440, vh: 900 };
 
   constructor(meta: EuropeMapMeta) {
@@ -47,8 +48,9 @@ export class RoutePreviewLayer {
     this.screenRoot.visible = visible;
   }
 
-  setPreview(spec: RoutePreviewSpec | null): void {
+  setPreview(spec: RoutePreviewSpec | null, hideTargetPill = false): void {
     this.spec = spec;
+    this.hideTargetPill = hideTargetPill;
     this.redrawWorld();
     this.redrawBadges();
   }
@@ -164,7 +166,8 @@ export class RoutePreviewLayer {
       }
     }
 
-    // Final destination ETA badge ("约 N 天" / "共约 N 天 · 再点确认")
+    // Final destination ETA badge ("约 N 天" / "共约 N 天 · 再点确认"), lifted clear above province counters
+    if (this.hideTargetPill) return;
     const tgt = this.provById.get(this.spec.targetProvId);
     if (!tgt) return;
     const [tx, ty] = this.toScreen(tgt.cx, tgt.cy);
@@ -175,13 +178,15 @@ export class RoutePreviewLayer {
     const cont = new Container();
     const g = new Graphics();
     const borderCol = this.spec.isAttack ? 0xd95745 : 0xe5c068;
-    g.roundRect(-pillW * 0.5, -36, pillW, 22, 5)
+    const pillTop = -54;
+    g.moveTo(0, pillTop + 22).lineTo(0, -28).stroke({ width: 1.25, color: borderCol, alpha: 0.85 });
+    g.roundRect(-pillW * 0.5, pillTop, pillW, 22, 5)
       .fill({ color: 0x1b1510, alpha: 0.95 })
       .stroke({ width: 1.35, color: borderCol });
     const lbl = new Text({ text, style: TOTAL_LABEL_STYLE });
     lbl.resolution = 2;
     lbl.anchor.set(0.5, 0.5);
-    lbl.position.set(0, -25);
+    lbl.position.set(0, pillTop + 11);
     cont.addChild(g, lbl);
     cont.position.set(Math.round(tx), Math.round(ty));
     this.badgeGroup.addChild(cont);

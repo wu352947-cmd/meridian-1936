@@ -509,8 +509,8 @@ export class MapStage {
     this.routePreview.setVisible(visible);
   }
 
-  setRoutePreview(spec: RoutePreviewSpec | null): void {
-    this.routePreview.setPreview(spec);
+  setRoutePreview(spec: RoutePreviewSpec | null, hideTargetPill = false): void {
+    this.routePreview.setPreview(spec, hideTargetPill);
   }
 
   updateArmyOverlay(

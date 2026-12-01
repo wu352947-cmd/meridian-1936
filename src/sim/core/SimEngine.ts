@@ -385,6 +385,84 @@ export class SimEngine {
       this.directiveRevision += 1;
       this.diplomacyRevision += 1;
     }
+
+    // Combat Batch A showcase presets (always genuinely advance ticks so clock is never stuck at tick 0)
+    if (opts.demoBattleReport) {
+      applyMockWarPreset('GER_POL_HOLD', this.army, this.combat, (tag) => {
+        this.governance.setWarFlags(tag, { atWar: true });
+      });
+      // Advance 16 real ticks (4 days -> 1936-01-05) before launching offensive so clock date genuinely advances
+      this.stepMany(16);
+      for (const a of this.army.getArmiesFor('GER')) {
+        if (a.arrow) a.arrow.active = true;
+      }
+      for (let i = 0; i < 240; i++) {
+        this.stepTick();
+        const res = this.combat.getSnapshot().recentResults;
+        if (res && res.length > 0) break;
+      }
+      this.events.clearPendingModals();
+      this.paused = true;
+      this.syncNationsFromSystems();
+      this.armyRevision += 1;
+    }
+
+    if (opts.demoPincer) {
+      applyMockWarPreset('GER_POL_HOLD', this.army, this.combat, (tag) => {
+        this.governance.setWarFlags(tag, { atWar: true });
+      });
+      // Advance 16 real ticks (4 days -> 1936-01-05) before launching clean 2-direction pincer on 390 (西大波兰)
+      this.stepMany(16);
+      const gerBrigs = this.army.getAllBrigades().filter((b) => b.owner === 'GER');
+      const polBrigs = this.army.getAllBrigades().filter((b) => b.owner === 'POL');
+      const northArm = gerBrigs.filter((b) => b.provinceId === 245);
+      const southArm = gerBrigs.filter((b) => b.provinceId === 247);
+      const defs = polBrigs.filter((b) => b.provinceId === 390);
+      // Reinforce entrenched Polish garrison at 390 so the 2-direction pincer stays live mid-battle
+      if (defs.length < 5) {
+        for (let k = defs.length; k < 5; k++) {
+          const d = this.army.spawnBrigadeForTest('POL', 'INF', 390, null, 1000, 1000);
+          d.entrenchPermille = 160;
+        }
+      }
+      for (const b of northArm.slice(0, 3)) {
+        b.manualOverride = true;
+        this.combat.startOrJoinAttack(b, 390, this.tick, this.army);
+      }
+      for (const b of southArm.slice(0, 3)) {
+        b.manualOverride = true;
+        this.combat.startOrJoinAttack(b, 390, this.tick, this.army);
+      }
+      // Step 2 real 6-hour combat ticks so dual-color org battle bar shows live progress while battle is active
+      this.stepMany(2);
+      this.events.clearPendingModals();
+      this.paused = true;
+      this.syncNationsFromSystems();
+      this.armyRevision += 1;
+    }
+
+    if (opts.demoSplitGroups) {
+      this.stepMany(16);
+      const ger1 = this.army.getArmiesFor('GER')[0];
+      if (ger1 && ger1.brigadeIds.length >= 6) {
+        const six = ger1.brigadeIds.slice(0, 6);
+        for (const id of six) {
+          const b = this.army.getBrigade(id);
+          if (b) {
+            b.provinceId = 245;
+            b.path = [];
+            b.moveTargetProvId = null;
+          }
+        }
+        for (const id of six.slice(3)) {
+          this.army.assignBrigadeToArmy('GER', id, null);
+        }
+      }
+      this.events.clearPendingModals();
+      this.paused = true;
+      this.syncNationsFromSystems();
+      this.armyRevision += 1;
+    }
   }
 
   enqueueCommand(cmd: GameCommand): void {

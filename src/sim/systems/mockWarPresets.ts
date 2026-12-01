@@ -34,7 +34,7 @@ export function applyMockWarPreset(
   onWarFlags?: (tag: string) => void,
 ): void {
   const key = code.trim().toUpperCase();
-  if (key !== 'GER_POL' && key !== 'GER_POL_POCKET') return;
+  if (key !== 'GER_POL' && key !== 'GER_POL_POCKET' && key !== 'GER_POL_HOLD') return;
 
   combat.declareWar('GER', 'POL');
   onWarFlags?.('GER');
@@ -112,6 +112,10 @@ export function applyMockWarPreset(
   if (warsaw) {
     army.setOffensiveArrow('GER', northArmy.id, 250, warsaw.id, 28, -8, combat.getController);
     army.setOffensiveArrow('GER', southArmy.id, 235, warsaw.id, -16, 22, combat.getController);
+  }
+  if (key === 'GER_POL_HOLD') {
+    if (northArmy.arrow) northArmy.arrow.active = false;
+    if (southArmy.arrow) southArmy.arrow.active = false;
   }
 
   // Optional encirclement showcase preset: GER pincer closes around Greater Poland (389, 390)
