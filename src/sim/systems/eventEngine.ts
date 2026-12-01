@@ -21,6 +21,8 @@ export interface EventStepAdapter {
   getPowerScore: (tag: string) => number;
   onPauseForPlayer: () => void;
   onNewsDispatch: (kind: 'info' | 'alert', textZh: string, focusTag?: string) => void;
+  /** True only while fast-forwarding `?date=` / `SET_DATE`: resolves & archives at original date without modals/ticker flood. */
+  autoResolvePlayerEventsSilently?: boolean;
 }
 
 const SCW_VOLUNTEER_POWERS = new Set(['GER', 'ITA', 'SOV', 'FRA']);
@@ -137,6 +139,12 @@ export class EventEngine {
     const snap = this.buildModalSnap(def, actorTag, adapter.tick);
 
     if (actorTag === adapter.playerTag) {
+      if (adapter.autoResolvePlayerEventsSilently) {
+        // Archive pre-skip player events at their original historical tick without popping DISPATCH or mutating player setup
+        this.resolved.unshift({ eventId: def.id, tick: adapter.tick, actorTag, optionId: 'archived' });
+        if (this.resolved.length > 32) this.resolved.length = 32;
+        return;
+      }
       this.pendingQueue.push(snap);
       if (def.isMajorDecision) {
         adapter.onPauseForPlayer();
@@ -214,7 +222,34 @@ export class EventEngine {
     executeEffects(opt.effects, actorTag, adapter.effectCtx);
     this.resolved.unshift({ eventId, tick: adapter.tick, actorTag, optionId: opt.id });
     if (this.resolved.length > 32) this.resolved.length = 32;
-    adapter.onNewsDispatch('alert', `加急电报《${title}》：${opt.label}`, actorTag);
+    if (!adapter.autoResolvePlayerEventsSilently) {
+      adapter.onNewsDispatch('alert', `加急电报《${title}》：${opt.label}`, actorTag);
+    }
+  }
+
+  /**
+   * Mark any remaining fireOnce historical events whose minDate strictly precedes `targetTick`
+   * as archived at their original minDate tick so they never stack or pop DISPATCH after a `?date=` jump.
+   */
+  archivePreDateEvents(targetTick: number): void {
+    this.pendingQueue = [];
+    for (const def of DISPATCH_EVENTS_1936) {
+      if (!def.trigger.fireOnce || def.trigger.manualOnly) continue;
+      if (this.fired.has(def.id)) continue;
+      if (!def.trigger.minDate) continue;
+      const minTick = dateStringToTick(def.trigger.minDate);
+      if (minTick !== null && minTick < targetTick) {
+        this.fired.add(def.id);
+        this.resolved.push({
+          eventId: def.id,
+          tick: minTick,
+          actorTag: def.targetTag,
+          optionId: 'archived',
+        });
+      }
+    }
+    this.resolved.sort((a, b) => b.tick - a.tick || a.eventId.localeCompare(b.eventId));
+    if (this.resolved.length > 32) this.resolved.length = 32;
   }
 
   clearPendingModals(): void {

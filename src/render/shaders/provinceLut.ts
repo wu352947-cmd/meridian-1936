@@ -177,8 +177,14 @@ void main() {
     baseAlpha = mix(0.78, 0.83, borderBand);
     hillStrength = 0.20;
     multiplyMix = 0.34;
-  } else if (uMode >= 2.5) {
-    // Diplomacy & industry modes: crisp thematic choropleth clarity while preserving relief depth
+  } else if (uMode > 2.5 && uMode < 3.5) {
+    // M4 Diplomacy lens: heightened saturation & interior opacity so faction blue/green/teal read crisply over relief
+    reliefBase = clamp((relief - 0.50) * 1.12 + 0.58, 0.0, 1.0);
+    baseAlpha = mix(0.66, 0.88, borderBand);
+    hillStrength = 0.24;
+    multiplyMix = 0.38;
+  } else if (uMode >= 3.5) {
+    // Industry & air/sea modes: crisp thematic choropleth clarity while preserving relief depth
     reliefBase = clamp((relief - 0.52) * 1.24 + 0.54, 0.0, 1.0);
     baseAlpha = mix(0.46, 0.78, borderBand);
     hillStrength = 0.30;

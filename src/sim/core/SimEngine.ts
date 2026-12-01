@@ -135,6 +135,7 @@ export class SimEngine {
   private fundedMotorizedTags = new Set<string>();
   private dispatches: TickerDispatch[] = [];
   private nextDispatchId = 1;
+  private isDateSkipping = false;
   private industryRevision = 1;
   private armyRevision = 1;
   private directiveRevision = 1;
@@ -329,13 +330,19 @@ export class SimEngine {
     if (opts.startDate) {
       const targetTick = dateStringToTick(opts.startDate);
       if (targetTick !== null && targetTick > 0) {
-        this.stepMany(targetTick);
-        if (opts.suppressFastForwardModals && !opts.triggerEvent) {
-          this.events.clearPendingModals();
+        this.isDateSkipping = true;
+        try {
+          this.stepMany(targetTick);
+          this.events.archivePreDateEvents(this.tick);
+        } finally {
+          this.isDateSkipping = false;
         }
         if (typeof opts.crisisPermille === 'number') {
           this.crisisPermille = clampInt(opts.crisisPermille, 0, FIXED_SCALE);
         }
+        // Keep ticker clean on date-skip: pre-skip crisis dispatches stay archived at original dates
+        this.dispatches = [];
+        this.pushDispatch('info', `参谋部总图已推进至 ${formatDateIso(this.tick)}，往期危机电报已归档。`, this.playerTag);
         this.paused = opts.paused ?? true;
         this.syncNationsFromSystems();
         this.directiveRevision += 1;
@@ -346,15 +353,21 @@ export class SimEngine {
       this.stepMany(opts.fastForwardTicks);
     }
     if (opts.demoEvent) {
-      for (const rawId of opts.demoEvent.split(',')) {
-        const eid = rawId.trim();
-        if (!eid) continue;
-        if (this.events.triggerImmediateForModal(eid, this.tick)) {
-          const pend = this.events.getSnapshot().pending;
-          if (pend && pend.options[0]) {
-            this.events.resolvePlayerOption(pend.eventId, pend.options[0].id, this.buildEventAdapter());
+      const silentDemo = Boolean(opts.startDate);
+      if (silentDemo) this.isDateSkipping = true;
+      try {
+        for (const rawId of opts.demoEvent.split(',')) {
+          const eid = rawId.trim();
+          if (!eid) continue;
+          if (this.events.triggerImmediateForModal(eid, this.tick)) {
+            const pend = this.events.getSnapshot().pending;
+            if (pend && pend.options[0]) {
+              this.events.resolvePlayerOption(pend.eventId, pend.options[0].id, this.buildEventAdapter());
+            }
           }
         }
+      } finally {
+        if (silentDemo) this.isDateSkipping = false;
       }
       this.syncNationsFromSystems();
       this.directiveRevision += 1;
@@ -583,6 +596,7 @@ export class SimEngine {
       onNewsDispatch: (kind, textZh, focusTag) => {
         this.pushDispatch(kind, textZh, focusTag);
       },
+      autoResolvePlayerEventsSilently: this.isDateSkipping,
     };
   }
 
@@ -739,7 +753,20 @@ export class SimEngine {
         const target = dateStringToTick(iso);
         if (target !== null) {
           if (target >= this.tick) {
-            this.stepMany(target - this.tick);
+            const delta = target - this.tick;
+            if (delta > TICKS_PER_DAY) {
+              this.isDateSkipping = true;
+              try {
+                this.stepMany(delta);
+                this.events.archivePreDateEvents(this.tick);
+              } finally {
+                this.isDateSkipping = false;
+              }
+              this.dispatches = [];
+              this.pushDispatch('info', `参谋部总图已推进至 ${formatDateIso(this.tick)}，往期危机电报已归档。`, this.playerTag);
+            } else {
+              this.stepMany(delta);
+            }
           } else {
             this.resetScenario({
               scenarioId: '1936',
@@ -1084,6 +1111,7 @@ export class SimEngine {
   }
 
   private pushDispatch(kind: TickerDispatch['kind'], textZh: string, focusTag?: string): void {
+    if (this.isDateSkipping) return;
     this.dispatches.unshift({
       id: this.nextDispatchId++,
       tick: this.tick,

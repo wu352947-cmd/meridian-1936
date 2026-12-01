@@ -44,16 +44,16 @@ import {
 } from './store/simStore';
 
 const DIPLO_LEGEND_STD: Array<{ label: string; color: string; hatch?: boolean }> = [
-  { label: '本国', color: '#3E945B' },
-  { label: '同阵营', color: '#4889C4' },
-  { label: '军事通行', color: '#37A6A3' },
+  { label: '本国', color: '#349658' },
+  { label: '同阵营', color: '#2472DA' },
+  { label: '军事通行', color: '#1AB2A8' },
   { label: '宣战/目标', color: '#C83B32' },
   { label: '担保/连锁', color: '#D98C2B' },
 ];
 
 const DIPLO_LEGEND_CB: Array<{ label: string; color: string; hatch?: boolean }> = [
-  { label: '本国', color: '#2268B2' },
-  { label: '同阵营', color: '#56B4E9' },
+  { label: '本国', color: '#1A5CA8' },
+  { label: '同阵营', color: '#38B0F2' },
   { label: '军事通行', color: '#009E73' },
   { label: '宣战/目标', color: '#D55E00' },
   { label: '担保/连锁', color: '#E69F00' },

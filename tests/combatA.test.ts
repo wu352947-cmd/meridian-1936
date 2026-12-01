@@ -494,4 +494,38 @@ describe('Combat Batch A — Click-to-Order, Highlights & Manual Readiness', () 
     const baseCap = battle!.maxFrontline - pincer.extraFrontline;
     expect(baseCap).toBeGreaterThan(0);
   });
+
+  it('10. archives pre-date historical crisis events on ?date= skip without piling ticker or popping DISPATCH', () => {
+    const eng = new SimEngine(19360101, 'FRA');
+    eng.resetScenario({
+      scenarioId: '1936',
+      countryTag: 'FRA',
+      seed: 19360101,
+      startDate: '1938-10-15',
+      paused: true,
+    });
+
+    const evSnap = eng.getEventSnapshot();
+    expect(evSnap.pending).toBeNull();
+    expect(evSnap.pendingCount).toBe(0);
+    expect(evSnap.firedIds).toContain('rhineland_remilitarization');
+    expect(evSnap.firedIds).toContain('spanish_civil_war');
+    expect(evSnap.firedIds).toContain('munich_crisis');
+
+    // Archived events retain historical ticks strictly earlier than the jumped date
+    for (const rec of evSnap.recentResolved) {
+      expect(rec.tick).toBeLessThan(eng.tick);
+    }
+
+    // Ticker MUST NOT pile up old crisis dispatches stamped with 1939-09-05
+    const dispatches = eng.getDispatches();
+    expect(dispatches.length).toBe(1);
+    expect(dispatches[0]!.textZh).not.toContain('加急电报');
+    expect(dispatches[0]!.textZh).not.toContain('莱茵兰');
+    expect(dispatches[0]!.textZh).not.toContain('慕尼黑');
+
+    // Advancing 1 day after jump still must not pop stale 1936/1938 DISPATCH modals
+    eng.stepMany(4);
+    expect(eng.getEventSnapshot().pending).toBeNull();
+  }, 15000);
 });

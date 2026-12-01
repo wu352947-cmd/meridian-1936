@@ -108,31 +108,31 @@ function diplomacyColor(
   if (!info) return [184, 178, 168];
 
   if (diploCtx) {
-    if (p.owner === diploCtx.focusTag) return colorblind ? [34, 104, 178] : [62, 148, 91];
+    if (p.owner === diploCtx.focusTag) return colorblind ? [26, 92, 168] : [52, 150, 88];
     if (diploCtx.previewTargetTags.has(p.owner) || diploCtx.warOrTargetTags.has(p.owner)) {
       return colorblind ? [213, 94, 0] : [200, 59, 50];
     }
     if (diploCtx.previewCascadeTags.has(p.owner) || diploCtx.guarantorOrCascadeTags.has(p.owner)) {
       return colorblind ? [230, 159, 0] : [217, 140, 43];
     }
-    if (diploCtx.factionMembers.has(p.owner)) return colorblind ? [86, 180, 233] : [72, 137, 196];
-    if (diploCtx.milAccessTags.has(p.owner)) return colorblind ? [0, 158, 115] : [55, 166, 163];
+    if (diploCtx.factionMembers.has(p.owner)) return colorblind ? [56, 176, 242] : [36, 114, 218];
+    if (diploCtx.milAccessTags.has(p.owner)) return colorblind ? [0, 158, 115] : [26, 178, 168];
     if (info.isEdge) return [188, 182, 168];
     return colorblind ? [170, 166, 158] : [175, 168, 155];
   }
 
   if (!focusOwner || focusOwner === 'SEA') {
-    if (info.faction === 'allies') return [75, 112, 152];
+    if (info.faction === 'allies') return [56, 116, 198];
     if (info.faction === 'axis') return [156, 72, 66];
     if (info.faction === 'comintern') return [150, 62, 58];
     if (info.isEdge) return [192, 184, 168];
     return [168, 160, 145];
   }
 
-  if (p.owner === focusOwner) return colorblind ? [34, 104, 178] : [62, 148, 91];
+  if (p.owner === focusOwner) return colorblind ? [26, 92, 168] : [52, 150, 88];
   const focusInfo = COUNTRIES_1936[focusOwner];
   if (focusInfo && info.faction !== 'neutral' && info.faction === focusInfo.faction) {
-    return colorblind ? [86, 180, 233] : [72, 137, 196];
+    return colorblind ? [56, 176, 242] : [36, 114, 218];
   }
   if (info.isEdge) return [188, 182, 168];
   return [175, 168, 155];
