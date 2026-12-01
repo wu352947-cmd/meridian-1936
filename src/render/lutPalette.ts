@@ -149,6 +149,8 @@ export interface LutUpdateOptions {
   controllerByProv?: ReadonlyMap<number, string>;
   supplyByProv?: Uint8Array | null;
   diploOverlay?: DiplomacyOverlayContext | null;
+  orderMoveProvIds?: ReadonlySet<number> | null;
+  orderAttackProvIds?: ReadonlySet<number> | null;
   colorblind?: boolean;
   simTick?: number;
   primaryBuf: Uint8Array;
@@ -161,13 +163,15 @@ export interface LutUpdateOptions {
  * primary:   RGB = fill color, A = fill strength hint (255 = land, 0 = sea)
  * secondary: R = effectiveControllerIndex (0..255),
  *            G = bit7=selectedCountry | bit6=constructing | bit5=supplyZero | bit4=warPreviewTarget | bit3=warPreviewCascade | bits0..1=weather(0/1=winter/2=mud),
- *            B = selectedProv, A = hoveredProv
+ *            B = bit7=selectedProv | bit6=orderMoveNeighbor | bit5=orderAttackNeighbor,
+ *            A = hoveredProv
  * occupier:  RGB = occupier color when militarily occupied (controller !== coreOwner), A = 255 occupied / 0 normal
  */
 export function fillProvinceLuts(opts: LutUpdateOptions): void {
   const {
     provinces, ownerIdx, mode, selectedProvId, selectedOwner, hoveredProvId,
-    regionsById, controllerByProv, supplyByProv, diploOverlay, colorblind = false, simTick = 0,
+    regionsById, controllerByProv, supplyByProv, diploOverlay, orderMoveProvIds, orderAttackProvIds,
+    colorblind = false, simTick = 0,
     primaryBuf, secondaryBuf, occupierBuf,
   } = opts;
   primaryBuf.fill(0);
@@ -229,7 +233,10 @@ export function fillProvinceLuts(opts: LutUpdateOptions): void {
     const wxBits = wx === 'winter' ? 1 : wx === 'mud' ? 2 : 0;
     secondaryBuf[off] = ownerIdx.get(ctrl) ?? 254;
     secondaryBuf[off + 1] = selFlag | buildFlag | zeroSupFlag | warPrevTgtFlag | warPrevCasFlag | wxBits;
-    secondaryBuf[off + 2] = p.id === selectedProvId ? 255 : 0;
+    const selProvBit = p.id === selectedProvId ? 128 : 0;
+    const moveNbBit = orderMoveProvIds?.has(p.id) ? 64 : 0;
+    const atkNbBit = orderAttackProvIds?.has(p.id) ? 32 : 0;
+    secondaryBuf[off + 2] = selProvBit | moveNbBit | atkNbBit;
     secondaryBuf[off + 3] = p.id === hoveredProvId ? 255 : 0;
 
     if (occupierBuf && ctrl !== p.owner) {

@@ -37,6 +37,7 @@ export interface MapStageCallbacks {
   onMarqueeSelect?: (brigadeIds: number[]) => void;
   onRightClickProvince?: (prov: ProvinceRecord) => void;
   onOrderClickProvince?: (prov: ProvinceRecord) => void;
+  onLeftClickProvince?: (prov: ProvinceRecord | null, shiftKey: boolean) => boolean;
   onArrowDragComplete?: (startProv: ProvinceRecord, endProv: ProvinceRecord) => void;
 }
 
@@ -96,6 +97,8 @@ export class MapStage {
   private warPreview: DeclareWarPreview | null = null;
   private diploDrawerTarget: string | null = null;
   private diploOverlayCtx: DiplomacyOverlayContext | null = null;
+  private orderMoveProvIds: ReadonlySet<number> | null = null;
+  private orderAttackProvIds: ReadonlySet<number> | null = null;
 
   // Camera state: world point centered in viewport + zoom scale
   private camX = 1880;
@@ -111,6 +114,8 @@ export class MapStage {
   private marqueeStartX = 0;
   private marqueeStartY = 0;
   private arrowStartProvId: number | null = null;
+  private downPtrX = 0;
+  private downPtrY = 0;
   private lastPtrX = 0;
   private lastPtrY = 0;
 
@@ -468,6 +473,15 @@ export class MapStage {
     this.app.canvas.style.cursor = mode === 'select' ? 'grab' : 'crosshair';
   }
 
+  setOrderNeighborHighlights(
+    moveProvIds: ReadonlySet<number> | null,
+    attackProvIds: ReadonlySet<number> | null,
+  ): void {
+    this.orderMoveProvIds = moveProvIds && moveProvIds.size > 0 ? moveProvIds : null;
+    this.orderAttackProvIds = attackProvIds && attackProvIds.size > 0 ? attackProvIds : null;
+    this.refreshLuts();
+  }
+
   setArmyVisible(visible: boolean): void {
     this.frontlines.setVisible(visible);
     this.pockets.setVisible(visible);
@@ -581,6 +595,8 @@ export class MapStage {
       controllerByProv: this.controllerByProv,
       supplyByProv: this.supplyByProv,
       diploOverlay: this.diploOverlayCtx,
+      orderMoveProvIds: this.orderMoveProvIds,
+      orderAttackProvIds: this.orderAttackProvIds,
       colorblind: this.colorblind,
       simTick: this.simTick,
       primaryBuf: this.primaryBuf,
@@ -643,6 +659,8 @@ export class MapStage {
 
       this.dragging = true;
       this.dragMoved = false;
+      this.downPtrX = e.clientX;
+      this.downPtrY = e.clientY;
       this.lastPtrX = e.clientX;
       this.lastPtrY = e.clientY;
       canvas.setPointerCapture(e.pointerId);
@@ -672,14 +690,16 @@ export class MapStage {
         const y = Math.min(this.marqueeStartY, sy);
         const w = Math.abs(sx - this.marqueeStartX);
         const h = Math.abs(sy - this.marqueeStartY);
-        this.marqueeG.rect(x, y, w, h).fill({ color: 0xe2be74, alpha: 0.16 }).stroke({ width: 1.4, color: 0xf2c86b });
+        if (w > 4 || h > 4) {
+          this.marqueeG.rect(x, y, w, h).fill({ color: 0xe2be74, alpha: 0.16 }).stroke({ width: 1.4, color: 0xf2c86b });
+        }
         return;
       }
 
       if (this.dragging) {
         const dx = e.clientX - this.lastPtrX;
         const dy = e.clientY - this.lastPtrY;
-        if (Math.hypot(dx, dy) > 3) this.dragMoved = true;
+        if (Math.hypot(e.clientX - this.downPtrX, e.clientY - this.downPtrY) > 4) this.dragMoved = true;
         this.lastPtrX = e.clientX;
         this.lastPtrY = e.clientY;
         this.setCamera(this.camX - dx / this.zoom, this.camY - dy / this.zoom, this.zoom);
@@ -711,6 +731,11 @@ export class MapStage {
       if (this.marqueeActive) {
         this.marqueeActive = false;
         this.marqueeG.clear();
+        if (Math.hypot(sx - this.marqueeStartX, sy - this.marqueeStartY) <= 4) {
+          const pid = this.pickAtScreen(e.clientX, e.clientY);
+          const prov = pid ? (this.provById.get(pid) ?? null) : null;
+          if (this.cbs.onLeftClickProvince?.(prov, true)) return;
+        }
         const ids = this.counters.hitTestMarquee(this.marqueeStartX, this.marqueeStartY, sx, sy, this.playerTag);
         this.cbs.onMarqueeSelect?.(ids);
         return;
@@ -737,6 +762,8 @@ export class MapStage {
           return;
         }
         const pid = this.pickAtScreen(e.clientX, e.clientY);
+        const prov = pid ? (this.provById.get(pid) ?? null) : null;
+        if (this.cbs.onLeftClickProvince?.(prov, e.shiftKey)) return;
         this.selectProvince(pid === this.selectedProvId ? null : pid);
       }
     };

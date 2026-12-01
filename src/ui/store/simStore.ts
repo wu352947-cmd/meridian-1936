@@ -149,6 +149,7 @@ export interface AppActions {
   assignBrigadeArmy: (brigadeId: number, armyId: number | null) => void;
   marchBrigades: (brigadeIds: number[], targetProvId: number) => void;
   unlockManualOverride: (brigadeId: number) => void;
+  returnBrigadesToFrontline: (brigadeIds: number[]) => void;
   bindFrontline: (armyId: number, targetTag: string) => void;
   clearFrontline: (armyId: number) => void;
   setOffensiveArrow: (armyId: number, startProvId: number | null, targetProvId: number, bendX?: number, bendY?: number) => void;

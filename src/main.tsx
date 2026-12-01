@@ -29,6 +29,11 @@ import { getRegionDef } from './sim/data/regions1936';
 import type { MapMode } from './types/map';
 import { AppShell } from './ui/AppShell';
 import {
+  buildOrderAccessContext,
+  classifyOrderTarget,
+  computeNeighborOrderHighlights,
+} from './ui/combatOrderHelper';
+import {
   cameraSig,
   hoveredProvSig,
   loadErrorSig,
@@ -100,7 +105,12 @@ async function bootstrap(): Promise<void> {
     zoomIn: () => stage?.zoomBy(1.32),
     zoomOut: () => stage?.zoomBy(1 / 1.32),
     resetView: () => stage?.fitOverviewCamera(),
-    clearSelection: () => stage?.selectProvince(null),
+    clearSelection: () => {
+      if (selectedBrigadeIdsSig.value.length > 0) {
+        actions.selectBrigades([], null);
+      }
+      stage?.selectProvince(null);
+    },
     focusCountry: (tag: string, pan = false) => {
       stage?.highlightCountry(tag, pan, 1.35);
     },
@@ -183,17 +193,7 @@ async function bootstrap(): Promise<void> {
     selectBrigades: (ids, armyId) => {
       selectedBrigadeIdsSig.value = ids;
       if (armyId !== undefined) selectedArmyIdSig.value = armyId;
-      const army = simArmySig.value;
-      if (army && stage) {
-        stage.updateArmyOverlay(
-          army.armies,
-          army.brigades,
-          selectedBrigadeIdsSig.value,
-          selectedArmyIdSig.value,
-          simCombatSig.value,
-          selectedBattleProvIdSig.value,
-        );
-      }
+      syncArmyStage();
     },
     queueTraining: (template, deployProvId, armyId) => {
       sim?.queueTraining(template, deployProvId, armyId);
@@ -215,6 +215,9 @@ async function bootstrap(): Promise<void> {
     },
     unlockManualOverride: (brigadeId) => {
       sim?.unlockManualOverride(brigadeId);
+    },
+    returnBrigadesToFrontline: (brigadeIds) => {
+      for (const bid of brigadeIds) sim?.unlockManualOverride(bid);
     },
     bindFrontline: (armyId, targetTag) => {
       sim?.bindFrontline(armyId, targetTag);
@@ -306,10 +309,31 @@ async function bootstrap(): Promise<void> {
     render(<AppShell actions={actions} />, uiRoot);
   }
 
+  const syncOrderHighlights = () => {
+    if (!stage) return;
+    const army = simArmySig.value;
+    const selIds = selectedBrigadeIdsSig.value;
+    if (screenModeSig.value !== 'game' || !army || selIds.length === 0) {
+      stage.setOrderNeighborHighlights(null, null);
+      return;
+    }
+    const selSet = new Set(selIds);
+    const pTag = simPlayerTagSig.value;
+    const selectedBrigs = army.brigades.filter((b) => b.owner === pTag && selSet.has(b.id));
+    if (selectedBrigs.length === 0) {
+      stage.setOrderNeighborHighlights(null, null);
+      return;
+    }
+    const ctx = buildOrderAccessContext(pTag, simCombatSig.value, simDiplomacySig.value);
+    const hl = computeNeighborOrderHighlights(selectedBrigs, pTag, ctx);
+    stage.setOrderNeighborHighlights(hl.moveProvIds, hl.attackProvIds);
+  };
+
   const syncDiplomacyStage = () => {
     if (!stage) return;
     const glowTarget = activeDrawerSig.value === 'diplomacy' ? selectedDiploTargetSig.value : null;
     stage.updateDiplomacyOverlay(simDiplomacySig.value, simWarPreviewSig.value, glowTarget);
+    syncOrderHighlights();
   };
 
   const syncArmyStage = () => {
@@ -324,6 +348,7 @@ async function bootstrap(): Promise<void> {
       simCombatSig.value,
       selectedBattleProvIdSig.value,
     );
+    syncOrderHighlights();
   };
 
   try {
@@ -404,6 +429,31 @@ async function bootstrap(): Promise<void> {
       return ownArmies[0]?.id ?? null;
     };
 
+    const handleDirectOrderClick = (provId: number | null): boolean => {
+      if (screenModeSig.value !== 'game') return false;
+      const selIds = selectedBrigadeIdsSig.value;
+      const army = simArmySig.value;
+      if (selIds.length === 0 || !army) return false;
+      const pTag = simPlayerTagSig.value;
+      const selSet = new Set(selIds);
+      const selectedBrigs = army.brigades.filter((b) => b.owner === pTag && selSet.has(b.id));
+      if (selectedBrigs.length === 0) return false;
+
+      const ctx = buildOrderAccessContext(pTag, simCombatSig.value, simDiplomacySig.value);
+      const kind = classifyOrderTarget(provId, selectedBrigs, pTag, ctx);
+      if (
+        provId !== null &&
+        (kind === 'adjacent_move' || kind === 'adjacent_attack' || kind === 'remote_move' || kind === 'remote_attack')
+      ) {
+        actions.marchBrigades(selIds, provId);
+        return true;
+      }
+      if (kind === 'same_province') return true;
+      actions.selectBrigades([], null);
+      stage?.selectProvince(null);
+      return true;
+    };
+
     stage = await MapStage.create(mapRoot, bundle, {
       onHoverProvince: (p) => {
         hoveredProvSig.value = p;
@@ -438,8 +488,17 @@ async function bootstrap(): Promise<void> {
         if (screenModeSig.value !== 'game') return;
         if (hit.owner === simPlayerTagSig.value) {
           actions.selectBrigades(hit.brigadeIds, hit.armyId);
+          stage?.selectProvince(hit.provinceId);
+          return;
+        }
+        if (selectedBrigadeIdsSig.value.length > 0 && handleDirectOrderClick(hit.provinceId)) {
+          return;
         }
         stage?.selectProvince(hit.provinceId);
+      },
+      onLeftClickProvince: (prov) => {
+        if (screenModeSig.value !== 'game' || selectedBrigadeIdsSig.value.length === 0) return false;
+        return handleDirectOrderClick(prov && !prov.isSea ? prov.id : null);
       },
       onClickBattle: (battle) => {
         if (screenModeSig.value !== 'game') return;
@@ -454,11 +513,10 @@ async function bootstrap(): Promise<void> {
         if (screenModeSig.value !== 'game') return;
         const pTag = simPlayerTagSig.value;
         const selIds = selectedBrigadeIdsSig.value;
-        const combat = simCombatSig.value;
-        const occ = combat?.occupiedProvinces.find((o) => o.provId === prov.id);
-        const ctrl = occ ? occ.controller : prov.owner;
-        const isEnemy = combat?.wars.some(([a, b]) => (a === pTag && b === ctrl) || (b === pTag && a === ctrl)) ?? false;
-        if ((ctrl === pTag || isEnemy) && selIds.length > 0) {
+        const ctx = buildOrderAccessContext(pTag, simCombatSig.value, simDiplomacySig.value);
+        const ctrl = ctx.getController(prov.id);
+        const canOrder = ctrl === pTag || ctx.accessTags.has(ctrl) || ctx.hostileTags.has(ctrl);
+        if (canOrder && selIds.length > 0) {
           actions.marchBrigades(selIds, prov.id);
         } else if (ctrl !== pTag) {
           const aid = resolveActiveArmyId();

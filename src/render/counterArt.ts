@@ -198,6 +198,8 @@ export interface CounterDrawSpec {
   inCombat?: boolean;
   supplyStatus?: SupplyStatus;
   starveFlash?: boolean;
+  marchProgressRatio?: number;
+  marchEtaDays?: number;
 }
 
 /** Draw original miniature red jerrycan / oil barrel + exclamation mark badge at (cx, cy). */
@@ -301,9 +303,25 @@ export function drawCardstockCounter(g: Graphics, spec: CounterDrawSpec): void {
     g.poly([x + COUNTER_W - 6.5, y + 1, x + COUNTER_W - 1, y + 1, x + COUNTER_W - 1, y + 6.5]).fill(0xb83a2d);
   }
 
-  // Manual override golden lock pip (top-right corner)
+  // Manual override golden lock pip (top-right corner: brass dot + shackle)
   if (spec.hasManualOverride) {
-    g.circle(x + COUNTER_W - 3.8, y + 3.8, 2.7).fill(0xeab84b).stroke({ width: 0.8, color: 0x1a1612 });
+    const lx = x + COUNTER_W - 4.0;
+    const ly = y + 3.6;
+    g.circle(lx, ly, 3.6).fill(0x231b11).stroke({ width: 0.9, color: 0xf4cf6b });
+    g.circle(lx, ly - 0.9, 1.35).stroke({ width: 0.85, color: 0xf4cf6b });
+    g.roundRect(lx - 1.7, ly - 0.3, 3.4, 2.5, 0.6).fill(0xf2c552);
+  }
+
+  // March progress ring (top-left outer corner when moving)
+  if ((spec.marchEtaDays ?? 0) > 0) {
+    const rx = x + 3.5;
+    const ry = y - 2.0;
+    const r = 4.6;
+    const prog = Math.max(0.06, Math.min(1, spec.marchProgressRatio ?? 0));
+    g.circle(rx, ry, r + 0.8).fill(0x1b1611).stroke({ width: 0.9, color: 0x8a7148 });
+    g.arc(rx, ry, r - 0.6, -Math.PI * 0.5, -Math.PI * 0.5 + prog * Math.PI * 2)
+      .stroke({ width: 1.9, color: spec.hasManualOverride ? 0xf2c86b : 0x76c283, cap: 'round' });
+    g.circle(rx, ry, 1.4).fill(spec.hasManualOverride ? 0xf2c86b : 0x76c283);
   }
 
   // Original red oil-barrel exclamation badge at top-right when low supply or starving

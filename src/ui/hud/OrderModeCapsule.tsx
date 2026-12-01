@@ -4,6 +4,8 @@
 import {
   orderToolModeSig,
   selectedBrigadeIdsSig,
+  simArmySig,
+  simPlayerTagSig,
   type AppActions,
   type OrderToolMode,
 } from '../store/simStore';
@@ -21,7 +23,16 @@ const MODES: ReadonlyArray<{ id: OrderToolMode; label: string; tip: string }> = 
 
 export function OrderModeCapsule({ actions }: Props) {
   const mode = orderToolModeSig.value;
-  const selCount = selectedBrigadeIdsSig.value.length;
+  const selIds = selectedBrigadeIdsSig.value;
+  const selCount = selIds.length;
+  const armySnap = simArmySig.value;
+  const playerTag = simPlayerTagSig.value;
+  const selSet = new Set(selIds);
+  const lockedIds = armySnap
+    ? armySnap.brigades
+        .filter((b) => b.owner === playerTag && selSet.has(b.id) && b.manualOverride)
+        .map((b) => b.id)
+    : [];
 
   return (
     <div class="order-capsule" role="group" aria-label="陆军指令模式切换">
@@ -45,6 +56,21 @@ export function OrderModeCapsule({ actions }: Props) {
         >
           已选{selCount}旅 ×
         </button>
+      )}
+      {lockedIds.length > 0 && (
+        <>
+          <span class="order-manual-pill" title="已亲率直令，集团军 AI 暂不接管">
+            亲率中
+          </span>
+          <button
+            type="button"
+            class="order-return-btn"
+            onClick={() => actions.returnBrigadesToFrontline(lockedIds)}
+            title="清除手操锁，回到所属集团军战线托管"
+          >
+            归队
+          </button>
+        </>
       )}
     </div>
   );

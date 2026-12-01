@@ -36,6 +36,13 @@ const ARMY_COUNT_STYLE = new TextStyle({
   fill: '#F5EDE0',
 });
 
+const ETA_TAG_STYLE = new TextStyle({
+  fontFamily: 'MeridianSans, "Noto Sans SC", sans-serif',
+  fontSize: 9.5,
+  fontWeight: '700',
+  fill: '#FCE8B2',
+});
+
 export interface CounterHitItem {
   owner: string;
   armyId: number | null;
@@ -67,6 +74,8 @@ interface LayoutBox {
   inCombat: boolean;
   supplyStatus: SupplyStatus;
   starveFlash: boolean;
+  marchProgressRatio: number;
+  marchEtaDays: number;
   alpha: number;
 }
 
@@ -256,12 +265,31 @@ export class UnitCounterLayer {
           inCombat: box.inCombat,
           supplyStatus: box.supplyStatus,
           starveFlash: box.starveFlash,
+          marchProgressRatio: box.marchProgressRatio,
+          marchEtaDays: box.marchEtaDays,
         });
         const txt = new Text({ text: String(box.item.brigadeIds.length), style: COUNT_STYLE });
         txt.resolution = 2;
         txt.anchor.set(0.5, 0.5);
         txt.position.set(16.5, -4.0);
         cont.addChild(g, txt);
+
+        if (box.item.owner === this.playerTag && (box.marchEtaDays > 0 || (box.hasManualOverride && box.selected))) {
+          const pillLabel =
+            box.marchEtaDays > 0
+              ? (box.hasManualOverride ? `亲率 ${box.marchEtaDays}天` : `${box.marchEtaDays}天`)
+              : '亲率中';
+          const pillW = Math.max(28, pillLabel.length * 7.4 + 8);
+          const py = COUNTER_H * 0.5 + 1.5;
+          g.roundRect(-pillW * 0.5, py, pillW, 13, 3)
+            .fill({ color: 0x1d1711, alpha: 0.92 })
+            .stroke({ width: 0.9, color: box.hasManualOverride ? 0xeab84b : 0x76b874 });
+          const etaTxt = new Text({ text: pillLabel, style: ETA_TAG_STYLE });
+          etaTxt.resolution = 2;
+          etaTxt.anchor.set(0.5, 0.5);
+          etaTxt.position.set(0, py + 6.5);
+          cont.addChild(etaTxt);
+        }
       }
       cont.alpha = box.alpha;
       cont.position.set(cx, cy);
@@ -323,6 +351,8 @@ export class UnitCounterLayer {
         inCombat: list.some((b) => b.inCombatBattleId !== null),
         supplyStatus: worstSupplyStatus(list),
         starveFlash: false,
+        marchProgressRatio: 0,
+        marchEtaDays: 0,
         alpha: 1,
       });
     }
@@ -353,10 +383,18 @@ export class UnitCounterLayer {
 
       let lead = first.template;
       let orgSum = 0, strSum = 0;
+      let maxEtaTicks = 0;
+      let marchProgSum = 0;
+      let marchCount = 0;
       for (const b of list) {
         if (LEAD_PRIORITY[b.template] > LEAD_PRIORITY[lead]) lead = b.template;
         orgSum += b.orgPermille;
         strSum += b.strengthPermille;
+        if (b.movingToProvId !== null && b.etaTicks > 0) {
+          if (b.etaTicks > maxEtaTicks) maxEtaTicks = b.etaTicks;
+          marchProgSum += b.moveProgressPermille / 1000;
+          marchCount += 1;
+        }
       }
       const ids = list.map((b) => b.id);
       const armyId = first.armyId;
@@ -375,6 +413,8 @@ export class UnitCounterLayer {
         inCombat: list.some((b) => b.inCombatBattleId !== null),
         supplyStatus: worstSupplyStatus(list),
         starveFlash: this.flashKeys.has(key),
+        marchProgressRatio: marchCount > 0 ? marchProgSum / marchCount : 0,
+        marchEtaDays: maxEtaTicks > 0 ? Math.max(1, Math.ceil(maxEtaTicks / 4)) : 0,
         alpha: rel === 'neutral' ? 0.42 : 1,
       });
     }

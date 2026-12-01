@@ -291,6 +291,31 @@
   cursor: pointer;
 }
 
+.order-manual-pill {
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: rgba(226, 179, 86, 0.18);
+  border: 1px solid rgba(235, 185, 82, 0.72);
+  color: #F7DB95;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.order-return-btn {
+  padding: 3px 9px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #5A4728, #3C2E1A);
+  border: 1px solid #E5BF6A;
+  color: #FFF4D6;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.order-return-btn:hover {
+  background: linear-gradient(180deg, #705832, #4C3A21);
+}
+
 /* Lift province card cleanly above the bottom-left order capsule */
 .prov-card {
   bottom: 62px;

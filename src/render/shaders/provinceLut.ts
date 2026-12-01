@@ -89,7 +89,10 @@ void main() {
   bool isWarPreviewTarget = mod(gByte, 32.0) >= 15.5;
   bool isWarPreviewCascade = mod(gByte, 16.0) >= 7.5;
   float weatherCode = mod(gByte, 4.0); // 0=normal, 1=winter, 2=mud
-  bool isSelProv = sec.b > 0.5;
+  float bByte = floor(sec.b * 255.0 + 0.5);
+  bool isSelProv = bByte >= 127.5;
+  bool isOrderMove = mod(bByte, 128.0) >= 63.5;
+  bool isOrderAttack = mod(bByte, 64.0) >= 31.5;
   bool isHoverProv = sec.a > 0.5;
 
   if (isSea) {
@@ -279,6 +282,32 @@ void main() {
     // Cascading guarantor / faction ally: subtle warm amber caution wash (paired with dashed amber outer border)
     vec3 amberCol = uColorblind > 0.5 ? vec3(0.92, 0.65, 0.06) : vec3(0.88, 0.56, 0.16);
     col = mix(col, amberCol, 0.24);
+  }
+
+  // Combat A: Neighbor order highlights (green = movable friendly/access, red = attackable enemy)
+  if (isOrderMove || isOrderAttack) {
+    float rOrd = clamp(4.8 / sqrt(max(uZoom, 0.5)), 2.2, 6.2);
+    float diffOrd = 0.0;
+    diffOrd += step(0.5, abs(sampleProvId(vUV + d0 * rOrd * px) - provId));
+    diffOrd += step(0.5, abs(sampleProvId(vUV + d1 * rOrd * px) - provId));
+    diffOrd += step(0.5, abs(sampleProvId(vUV + d2 * rOrd * px) - provId));
+    diffOrd += step(0.5, abs(sampleProvId(vUV + d3 * rOrd * px) - provId));
+    diffOrd += step(0.5, abs(sampleProvId(vUV + d4 * rOrd * px) - provId));
+    diffOrd += step(0.5, abs(sampleProvId(vUV + d5 * rOrd * px) - provId));
+    diffOrd += step(0.5, abs(sampleProvId(vUV + d6 * rOrd * px) - provId));
+    diffOrd += step(0.5, abs(sampleProvId(vUV + d7 * rOrd * px) - provId));
+    float ordEdge = clamp(diffOrd / 2.8, 0.0, 1.0);
+    if (isOrderAttack) {
+      vec3 atkFill = uColorblind > 0.5 ? vec3(0.86, 0.36, 0.05) : vec3(0.82, 0.22, 0.18);
+      vec3 atkRim = uColorblind > 0.5 ? vec3(0.95, 0.44, 0.06) : vec3(0.92, 0.26, 0.20);
+      col = mix(col, atkFill, 0.26);
+      col = mix(col, atkRim, ordEdge * 0.58);
+    } else {
+      vec3 movFill = uColorblind > 0.5 ? vec3(0.22, 0.62, 0.86) : vec3(0.26, 0.66, 0.38);
+      vec3 movRim = uColorblind > 0.5 ? vec3(0.30, 0.72, 0.96) : vec3(0.32, 0.78, 0.45);
+      col = mix(col, movFill, 0.22);
+      col = mix(col, movRim, ordEdge * 0.52);
+    }
   }
 
   // Selected province: soft vermilion inner edge glow (#B83A2D) + relief-preserving warm lift
