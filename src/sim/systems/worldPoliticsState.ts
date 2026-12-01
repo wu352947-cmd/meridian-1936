@@ -207,14 +207,43 @@ export class WorldPoliticsState {
     return this.nonAggression.has(pairKey(tagA, tagB));
   }
 
+  getNonAggressionUntil(tagA: string, tagB: string): number | null {
+    return this.nonAggression.get(pairKey(tagA, tagB))?.untilTick ?? null;
+  }
+
+  removeNonAggression(tagA: string, tagB: string): boolean {
+    const ok = this.nonAggression.delete(pairKey(tagA, tagB));
+    if (ok) this.revision += 1;
+    return ok;
+  }
+
   setGuarantee(guarantorTag: string, targetTag: string): void {
     if (!guarantorTag || !targetTag || guarantorTag === targetTag) return;
     this.guarantees.add(`${guarantorTag}:${targetTag}`);
     this.revision += 1;
   }
 
+  removeGuarantee(guarantorTag: string, targetTag: string): boolean {
+    const ok = this.guarantees.delete(`${guarantorTag}:${targetTag}`);
+    if (ok) this.revision += 1;
+    return ok;
+  }
+
   hasGuarantee(guarantorTag: string, targetTag: string): boolean {
     return this.guarantees.has(`${guarantorTag}:${targetTag}`);
+  }
+
+  getGuarantorsOf(targetTag: string): string[] {
+    const out: string[] = [];
+    const suffix = `:${targetTag}`;
+    for (const g of this.guarantees) {
+      if (g.endsWith(suffix)) out.push(g.slice(0, g.length - suffix.length));
+    }
+    return out.sort();
+  }
+
+  getAllGuarantees(): Array<[string, string]> {
+    return [...this.guarantees].sort().map((s) => s.split(':') as [string, string]);
   }
 
   setPuppet(puppetTag: string, overlordTag: string): void {
@@ -223,8 +252,18 @@ export class WorldPoliticsState {
     this.revision += 1;
   }
 
+  removePuppet(puppetTag: string): boolean {
+    const ok = this.puppets.delete(puppetTag);
+    if (ok) this.revision += 1;
+    return ok;
+  }
+
   getOverlord(puppetTag: string): string | null {
     return this.puppets.get(puppetTag) ?? null;
+  }
+
+  getAnnexedTags(): string[] {
+    return [...this.annexedTags].sort();
   }
 
   getSnapshot(): TerritoryOwnershipSnapshot {
