@@ -10,10 +10,13 @@ import type { BrigadeType } from '../../sim/data/brigadeTemplates';
 import { PLAYABLE_TAG_LIST } from '../../sim/data/nations1936';
 import type { ArmySystemSnapshot } from '../../sim/systems/armyTypes';
 import type { CombatSystemSnapshot } from '../../sim/systems/combatTypes';
+import type { DirectiveSystemSnapshot } from '../../sim/systems/directiveTypes';
+import type { EventEngineSnapshot } from '../../sim/systems/eventTypes';
 import type { GovernanceLawId, GovernanceSlot, GovernanceSnapshot } from '../../sim/systems/governanceTypes';
 import type { BuildingType, EquipmentType, IndustrySnapshot } from '../../sim/systems/industryTypes';
 import type { LogisticsSnapshot } from '../../sim/systems/supplyTypes';
 import type { TechSnapshot } from '../../sim/systems/techTypes';
+import type { TerritoryOwnershipSnapshot } from '../../sim/systems/worldPoliticsState';
 import type { MainToWorkerMessage, WorkerToMainMessage } from '../../sim/workerProtocol';
 
 export interface SimClientHandlers {
@@ -26,6 +29,9 @@ export interface SimClientHandlers {
     army?: ArmySystemSnapshot,
     combat?: CombatSystemSnapshot,
     logistics?: LogisticsSnapshot,
+    directives?: DirectiveSystemSnapshot,
+    events?: EventEngineSnapshot,
+    territory?: TerritoryOwnershipSnapshot,
   ) => void;
 }
 
@@ -56,6 +62,7 @@ export class SimClient {
         return;
       }
       if (msg.type === 'SNAPSHOT') {
+        if (msg.tagOrder) this.tagOrder = msg.tagOrder;
         const snap = decodeSnapshot(msg.buffer, this.tagOrder);
         this.currentTick = snap.tick;
         this.currentTag = snap.playerTag;
@@ -72,6 +79,9 @@ export class SimClient {
           msg.army,
           msg.combat,
           msg.logistics,
+          msg.directives,
+          msg.events,
+          msg.territory,
         );
 
         if (this.snapshotWaiters.length > 0) {
@@ -219,6 +229,30 @@ export class SimClient {
 
   toggleArmyMotorizedSupply(armyId: number, enabled?: boolean): void {
     this.sendCommand('TOGGLE_ARMY_MOTORIZED_SUPPLY', { armyId, enabled });
+  }
+
+  startDirective(directiveId: string): void {
+    this.sendCommand('START_DIRECTIVE', { directiveId });
+  }
+
+  cancelDirective(): void {
+    this.sendCommand('CANCEL_DIRECTIVE', {});
+  }
+
+  setStandingDirective(standingId: string | null): void {
+    this.sendCommand('SET_STANDING_DIRECTIVE', { standingId });
+  }
+
+  setHistoricalAi(enabled: boolean): void {
+    this.sendCommand('SET_HISTORICAL_AI', { enabled });
+  }
+
+  resolveEventOption(eventId: string, optionId: string): void {
+    this.sendCommand('RESOLVE_EVENT_OPTION', { eventId, optionId });
+  }
+
+  triggerEventDebug(eventId: string, targetTag?: string): void {
+    this.sendCommand('TRIGGER_EVENT_DEBUG', { eventId, targetTag });
   }
 
   stepOnce(): void {

@@ -89,12 +89,14 @@ export class DirectiveSystem {
     return this.getCompletedCount(tag) >= STANDING_UNLOCK_THRESHOLD;
   }
 
-  getStandingModifiers(tag: string): NationModifiers {
-    const out = createEmptyModifiers();
+  private static readonly ZERO_MODS: Readonly<NationModifiers> = createEmptyModifiers();
+
+  getStandingModifiers(tag: string): Readonly<NationModifiers> {
     const stId = this.nations.get(tag)?.activeStandingId;
-    if (!stId) return out;
+    if (!stId) return DirectiveSystem.ZERO_MODS;
     const def = getStandingDirective(stId);
-    if (!def) return out;
+    if (!def) return DirectiveSystem.ZERO_MODS;
+    const out = createEmptyModifiers();
     for (const eff of def.effects) {
       if (eff.type === 'ADD_MODIFIER') {
         out[eff.key] = (out[eff.key] + eff.value) | 0;

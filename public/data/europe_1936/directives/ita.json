@@ -31,7 +31,7 @@
       "effects": [{ "type": "ADD_MODIFIER", "key": "supply_consumption", "value": -100, "labelZh": "补给消耗 -10%" }, { "type": "ADD_EQUIPMENT", "eqType": "MOT_EQ", "amount": 200 }],
       "aiWeight": { "historical": 155, "alt": 135 } },
     { "id": "ita_regia_aeronautica", "title": "皇家空军地中海制空网", "branch": "military", "icon": "wing", "days": 28, "col": 3, "row": 1, "prerequisites": ["ita_regia_marina"], "mutuallyExclusive": [],
-      "effects": [{ "type": "ADD_MODIFIER", "key": "air_superiority", "value": 90, "labelZh": "制空效率 +9%" }, { "type": "ADD_EQUIPMENT", "eqType": "AIR_FTR", "amount": 60 }],
+      "effects": [{ "type": "ADD_MODIFIER", "key": "air_superiority", "value": 90, "labelZh": "制空效率 +9%" }, { "type": "ADD_EQUIPMENT", "eqType": "AIR_TAC", "amount": 60 }],
       "aiWeight": { "historical": 140, "alt": 140 } },
     { "id": "ita_medium_armor", "title": "中型装甲旅换装计划", "branch": "military", "icon": "tank", "days": 42, "col": 2, "row": 2, "prerequisites": ["ita_desert_logistics"], "mutuallyExclusive": [],
       "effects": [{ "type": "ADD_TECH_BONUS", "category": "armor_doctrine", "bonusPermille": 500, "uses": 1 }, { "type": "ADD_EQUIPMENT", "eqType": "ARM_EQ", "amount": 120 }],

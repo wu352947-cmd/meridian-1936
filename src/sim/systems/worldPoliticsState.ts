@@ -32,9 +32,11 @@ function pairKey(a: string, b: string): string {
 
 export class WorldPoliticsState {
   private ownerOverrides = new Map<number, string>();
+  private ownedCountByTag = new Map<string, number>();
   private extraCores = new Map<number, Set<string>>();
   private removedCores = new Map<number, Set<string>>();
   private modifiersByTag = new Map<string, ActiveModifierRecord[]>();
+  private cachedModsByTag = new Map<string, NationModifiers>();
   private nonAggression = new Map<string, NonAggressionPact>();
   private guarantees = new Set<string>(); // `${guarantor}:${target}`
   private puppets = new Map<string, string>(); // puppetTag -> overlordTag
@@ -44,9 +46,14 @@ export class WorldPoliticsState {
 
   reset(): void {
     this.ownerOverrides.clear();
+    this.ownedCountByTag.clear();
+    for (const p of SIM_PROVINCES) {
+      this.ownedCountByTag.set(p.owner, (this.ownedCountByTag.get(p.owner) ?? 0) + 1);
+    }
     this.extraCores.clear();
     this.removedCores.clear();
     this.modifiersByTag.clear();
+    this.cachedModsByTag.clear();
     this.nonAggression.clear();
     this.guarantees.clear();
     this.puppets.clear();
@@ -63,6 +70,10 @@ export class WorldPoliticsState {
     const base = getSimProvince(provId);
     if (!base) return false;
     const prev = this.getOwner(provId);
+    if (prev !== toTag) {
+      if (prev) this.ownedCountByTag.set(prev, Math.max(0, (this.ownedCountByTag.get(prev) ?? 0) - 1));
+      this.ownedCountByTag.set(toTag, (this.ownedCountByTag.get(toTag) ?? 0) + 1);
+    }
     if (toTag === base.owner) this.ownerOverrides.delete(provId);
     else this.ownerOverrides.set(provId, toTag);
     if (addCore) {
@@ -111,10 +122,7 @@ export class WorldPoliticsState {
 
   countryExists(tag: string): boolean {
     if (this.annexedTags.has(tag)) return false;
-    for (const p of SIM_PROVINCES) {
-      if (this.getOwner(p.id) === tag) return true;
-    }
-    return false;
+    return (this.ownedCountByTag.get(tag) ?? 0) > 0;
   }
 
   addModifier(tag: string, key: ModifierKey, value: number, labelZh: string, durationDays?: number): void {
@@ -126,11 +134,13 @@ export class WorldPoliticsState {
       remainingDays: typeof durationDays === 'number' && durationDays > 0 ? Math.trunc(durationDays) : null,
     });
     this.modifiersByTag.set(tag, list);
+    this.cachedModsByTag.delete(tag);
   }
 
   stepDaily(tick: number): void {
     for (const [tag, list] of this.modifiersByTag.entries()) {
       let write = 0;
+      let expired = false;
       for (let i = 0; i < list.length; i++) {
         const rec = list[i]!;
         if (rec.remainingDays === null) {
@@ -138,9 +148,12 @@ export class WorldPoliticsState {
         } else if (rec.remainingDays > 1) {
           rec.remainingDays -= 1;
           list[write++] = rec;
+        } else {
+          expired = true;
         }
       }
       list.length = write;
+      if (expired) this.cachedModsByTag.delete(tag);
       if (write === 0) this.modifiersByTag.delete(tag);
     }
     for (const [k, pact] of this.nonAggression.entries()) {
@@ -150,14 +163,18 @@ export class WorldPoliticsState {
     }
   }
 
-  getModifiers(tag: string): NationModifiers {
-    const out = createEmptyModifiers();
+  private static readonly ZERO_MODS: Readonly<NationModifiers> = createEmptyModifiers();
+
+  getModifiers(tag: string): Readonly<NationModifiers> {
     const list = this.modifiersByTag.get(tag);
-    if (!list) return out;
-    for (const rec of list) {
-      out[rec.key] = (out[rec.key] + rec.value) | 0;
+    if (!list || list.length === 0) return WorldPoliticsState.ZERO_MODS;
+    let cached = this.cachedModsByTag.get(tag);
+    if (!cached) {
+      cached = createEmptyModifiers();
+      for (const rec of list) cached[rec.key] = (cached[rec.key] + rec.value) | 0;
+      this.cachedModsByTag.set(tag, cached);
     }
-    return out;
+    return cached;
   }
 
   getActiveModifierList(tag: string): readonly ActiveModifierRecord[] {

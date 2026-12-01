@@ -25,7 +25,7 @@
       "effects": [{ "type": "ADD_MODIFIER", "key": "naval_firepower", "value": 100, "labelZh": "海军火力 +10%" }, { "type": "ADD_MODIFIER", "key": "air_superiority", "value": 80, "labelZh": "制空效率 +8%" }],
       "aiWeight": { "historical": 170, "alt": 155 } },
     { "id": "gbr_fighter_command", "title": "本土歼击机联队扩编", "branch": "military", "icon": "wing", "days": 42, "col": 3, "row": 0, "prerequisites": [], "mutuallyExclusive": [],
-      "effects": [{ "type": "ADD_EQUIPMENT", "eqType": "AIR_FTR", "amount": 80 }, { "type": "ADD_MODIFIER", "key": "air_intercept", "value": 80, "labelZh": "防空拦截 +8%" }],
+      "effects": [{ "type": "ADD_EQUIPMENT", "eqType": "AIR_TAC", "amount": 80 }, { "type": "ADD_MODIFIER", "key": "air_intercept", "value": 80, "labelZh": "防空拦截 +8%" }],
       "aiWeight": { "historical": 155, "alt": 145 } },
     { "id": "gbr_bef_motorized", "title": "远征军全面摩托化", "branch": "military", "icon": "tank", "days": 42, "col": 2, "row": 1, "prerequisites": ["gbr_royal_navy_air"], "mutuallyExclusive": [],
       "effects": [{ "type": "ADD_EQUIPMENT", "eqType": "MOT_EQ", "amount": 260 }, { "type": "ADD_MODIFIER", "key": "army_speed", "value": 60, "labelZh": "陆军机动力 +6%" }],

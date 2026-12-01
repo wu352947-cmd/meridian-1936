@@ -55,6 +55,7 @@ export class MapStage {
   private readonly provById = new Map<number, ProvinceRecord>();
   private readonly initialOwnerByProv = new Map<number, string>();
   private readonly ownerIdx: Map<string, number>;
+  private lastOwnershipRev = 0;
   private readonly pickGrid: Uint16Array;
   private readonly pickW: number;
   private readonly pickH: number;
@@ -352,6 +353,33 @@ export class MapStage {
   updateIndustryRegions(regions: readonly RegionDynamicSnap[]): void {
     this.regionsById = new Map(regions.map((r) => [r.id, r]));
     this.industryOverlay.rebuildFromRegions(regions);
+    this.refreshLuts();
+  }
+
+  /** Apply dynamic province ownership changes (SPA split, Anschluss, Sudetenland, Vichy) and rebuild borders & curved labels. */
+  applyOwnershipOverrides(revision: number, overrides: ReadonlyArray<[number, string]>): void {
+    if (revision === this.lastOwnershipRev) return;
+    this.lastOwnershipRev = revision;
+
+    const overrideMap = new Map<number, string>(overrides);
+    const affectedTags = new Set<string>();
+    let changed = false;
+    for (const p of this.meta.provinces) {
+      if (p.isSea) continue;
+      const nextOwner = overrideMap.get(p.id) ?? this.initialOwnerByProv.get(p.id) ?? p.owner;
+      if (p.owner !== nextOwner) {
+        affectedTags.add(p.owner);
+        affectedTags.add(nextOwner);
+        p.owner = nextOwner;
+        changed = true;
+      }
+      if (!this.ownerIdx.has(p.owner)) {
+        this.ownerIdx.set(p.owner, (this.ownerIdx.size % 250) + 1);
+      }
+    }
+    if (!changed) return;
+    this.borders.rebuildDynamicBorders();
+    this.labels.rebuildAffected(affectedTags, this.meta.provinces);
     this.refreshLuts();
   }
 

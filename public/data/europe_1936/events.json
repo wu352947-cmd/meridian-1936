@@ -1,0 +1,631 @@
+{
+  "version": 1,
+  "events": [
+    {
+      "id": "rhineland_remilitarization",
+      "code": "DISPATCH // 1936-03-07-RHL",
+      "title": "莱茵兰非军事区德军重进驻",
+      "dateHint": "1936年3月7日",
+      "locationZh": "巴黎 · 总参谋部情势室",
+      "targetTag": "FRA",
+      "isMajorDecision": true,
+      "stampZh": "紧急照会",
+      "bodyZh": "今日拂晓，柏林方面宣布废止《洛迦诺公约》莱茵条款，三个步兵营已越过莱茵河大桥进驻科隆与美因茨。英伦内阁倾向外交交涉，而东翼盟友捷克与波兰正焦急静候巴黎表态。总参谋部估算，此时武装驱逐虽可令德军措手不及，却将引发国内议会剧烈动荡。",
+      "trigger": { "minDate": "1936-03-07", "completedDirective": { "tag": "GER", "id": "ger_rhineland" }, "fireOnce": true },
+      "options": [
+        { "id": "protest", "label": "提出外交抗议与国联备忘录（史实）", "historical": true, "aiChance": 92, "aiAltChance": 55,
+          "effects": [{ "type": "ADD_AP", "amount": 25 }, { "type": "ADD_READINESS", "amountPermille": 40 }] },
+        { "id": "intervene", "label": "下令法军跨河武装驱逐", "historical": false, "aiChance": 8, "aiAltChance": 45,
+          "effects": [{ "type": "ADD_COHESION", "amountPermille": -120 }, { "type": "ADD_CRISIS", "amountPermille": 120 }, { "type": "DECLARE_WAR", "attackerTag": "FRA", "targetTag": "GER" }] }
+      ]
+    },
+    {
+      "id": "spanish_civil_war",
+      "code": "DISPATCH // 1936-07-18-MAD",
+      "title": "伊比利亚半岛爆发全面内战",
+      "dateHint": "1936年7月18日",
+      "locationZh": "马德里 · 西欧战区电台",
+      "targetTag": "SPR",
+      "isMajorDecision": true,
+      "stampZh": "紧急战报",
+      "bodyZh": "驻守西属摩洛哥与半岛北部的军团于昨日发起武装叛乱，迅速夺取塞维利亚、萨拉曼卡与纳瓦拉等要隘，宣布组建国民军政府。共和国仍紧握马德里、巴塞罗那、瓦伦西亚与毕尔巴鄂工业带。半岛骤然一分为二，欧陆各大国参谋部正密切评估是否派兵驰援。",
+      "trigger": { "minDate": "1936-07-18", "condition": { "all": [{ "countryExists": "SPR" }, { "countryNotExists": "SPA" }] }, "fireOnce": true },
+      "options": [
+        { "id": "split_spain", "label": "宣布全国戒严，动员民兵保卫共和国", "historical": true, "aiChance": 100,
+          "effects": [
+            { "type": "CREATE_COUNTRY", "tag": "SPA", "fromTag": "SPR", "capitalProvId": 584, "provinceIds": [599, 580, 597, 581, 583, 595, 593, 574, 590, 584, 591, 592, 572, 575, 570, 600], "addCore": true, "atWarWith": "SPR", "brigadeCount": 8 },
+            { "type": "ADD_CRISIS", "amountPermille": 60 },
+            { "type": "ADD_READINESS", "amountPermille": 150, "targetTag": "SPR" },
+            { "type": "TRIGGER_EVENT", "eventId": "scw_volunteers" }
+          ] }
+      ]
+    },
+    {
+      "id": "scw_volunteers",
+      "code": "DISPATCH // 1936-07-28-IBR",
+      "title": "伊比利亚远征志愿军派遣请示",
+      "dateHint": "1936年7月28日",
+      "locationZh": "总参谋部 · 海外作战科",
+      "targetTag": "GER",
+      "isMajorDecision": true,
+      "stampZh": "作战密电",
+      "bodyZh": "西班牙内战迅速演变为新型步坦协同与航空战术的实战试验场。参谋部拟定远征志愿军物资包：从国内军械库划拨 1500 支步枪并抽调 1 个作战旅骨干赴伊比利亚助战。此举虽将消耗部分现役装备，却能令陆军参谋团获得宝贵的实战学说经验。",
+      "trigger": { "minDate": "1936-07-25", "condition": { "all": [{ "countryExists": "SPA" }, { "countryExists": "SPR" }] }, "fireOnce": true },
+      "options": [
+        { "id": "send_volunteers", "label": "批准派遣志愿军与 1500 步枪物资包（史实）", "historical": true, "aiChance": 90, "aiAltChance": 70,
+          "effects": [
+            { "type": "SPAWN_VOLUNTEER_BRIGADE", "recipientTag": "SPA", "template": "ARM", "provinceId": 584, "rifleCost": 1500, "doctrineBonusPermille": 100 },
+            { "type": "ADD_TECH_BONUS", "category": "armor_doctrine", "bonusPermille": 350, "uses": 1 },
+            { "type": "ADD_CRISIS", "amountPermille": 30 }
+          ] },
+        { "id": "non_intervention", "label": "恪守不干涉协定，保留国内军备", "historical": false, "aiChance": 10, "aiAltChance": 30,
+          "effects": [{ "type": "ADD_AP", "amount": 35 }, { "type": "ADD_COHESION", "amountPermille": 20 }] }
+      ]
+    },
+    {
+      "id": "anti_comintern_pact",
+      "code": "DISPATCH // 1936-11-25-BER",
+      "title": "柏林—罗马战略协定磋商",
+      "dateHint": "1936年11月25日",
+      "locationZh": "柏林 · 外交部礼宾司",
+      "targetTag": "GER",
+      "isMajorDecision": false,
+      "stampZh": "外交密电",
+      "bodyZh": "随着地中海与中欧局势日益紧绷，柏林与罗马外交使节就共同防务协调与工业技术交换达成初步意向。若正式签署战略协定，双方将建立互不侵犯保障并交流军工标准，但势必引起伦敦、巴黎与莫斯科的高度警觉，进一步推高欧陆危机读数。",
+      "trigger": { "minDate": "1936-11-25", "condition": { "all": [{ "countryExists": "GER" }, { "countryExists": "ITA" }] }, "fireOnce": true },
+      "options": [
+        { "id": "sign_pact", "label": "正式签署双边防务协调议定书（史实）", "historical": true, "aiChance": 90, "aiAltChance": 60,
+          "effects": [{ "type": "SIGN_NON_AGGRESSION", "tagA": "GER", "tagB": "ITA", "days": 1095 }, { "type": "ADD_CRISIS", "amountPermille": 30 }, { "type": "ADD_AP", "amount": 30 }] },
+        { "id": "stay_flexible", "label": "维持外交回旋余地，暂缓签字", "historical": false, "aiChance": 10, "aiAltChance": 40,
+          "effects": [{ "type": "ADD_AP", "amount": 20 }] }
+      ]
+    },
+    {
+      "id": "anschluss",
+      "code": "DISPATCH // 1938-03-12-VIE",
+      "title": "德奥合并：维也纳政局剧变",
+      "dateHint": "1938年3月12日",
+      "locationZh": "维也纳 · 中欧急电",
+      "targetTag": "GER",
+      "isMajorDecision": true,
+      "stampZh": "特级密电",
+      "bodyZh": "奥地利内阁在边境重兵威慑下宣告辞职，维也纳临时当局已发出合并照会。国防军机械化纵队正沿多瑙河谷开赴林茨与维也纳，奥军各旅奉命就地整编。此举将使德意志版图直抵阿尔卑斯与捷克斯洛伐克南翼，且全程未发一枪，欧洲均势由此彻底倾斜。",
+      "trigger": { "minDate": "1938-02-01", "completedDirective": { "tag": "GER", "id": "ger_anschluss" }, "condition": { "countryExists": "AUS" }, "fireOnce": true },
+      "options": [
+        { "id": "annex_austria", "label": "和平进驻维也纳，完成德奥全面合并（史实）", "historical": true, "aiChance": 96, "aiAltChance": 75,
+          "effects": [
+            { "type": "ANNEX_COUNTRY", "targetTag": "AUS", "byTag": "GER", "addCore": true, "absorbArmy": true },
+            { "type": "ADD_CRISIS", "amountPermille": 80 },
+            { "type": "ADD_AP", "amount": 60 }
+          ] },
+        { "id": "customs_union", "label": "仅缔结关税同盟与防务担保，保留奥地利自治", "historical": false, "aiChance": 4, "aiAltChance": 25,
+          "effects": [{ "type": "CREATE_PUPPET", "targetTag": "AUS", "overlordTag": "GER" }, { "type": "ADD_CRISIS", "amountPermille": 30 }] }
+      ]
+    },
+    {
+      "id": "munich_crisis",
+      "code": "DISPATCH // 1938-09-29-MUC",
+      "title": "慕尼黑紧急会议：苏台德最后抉择",
+      "dateHint": "1938年9月29日",
+      "locationZh": "慕尼黑 · 四国峰会电报室",
+      "targetTag": "FRA",
+      "isMajorDecision": true,
+      "stampZh": "绝密加急",
+      "bodyZh": "柏林发出最后通牒，限期要求捷克斯洛伐克移交比尔森、乌斯季与帕尔杜比采三处苏台德山地要塞省。伦敦代表主张以领土让步换取“一代人的和平”，而布拉格方面则手握《法捷互助条约》恳请巴黎信守盟约。若此刻拒绝签字，德法边境将于数小时内全面开火。",
+      "trigger": { "minDate": "1938-08-01", "completedDirective": { "tag": "GER", "id": "ger_sudeten_crisis" }, "condition": { "countryExists": "CZE" }, "fireOnce": true },
+      "options": [
+        { "id": "sign_munich", "label": "签署《慕尼黑协定》，割让苏台德三要塞省（史实）", "historical": true, "aiChance": 88, "aiAltChance": 45,
+          "effects": [
+            { "type": "TRANSFER_PROVINCES", "provinceIds": [37, 44, 45], "toTag": "GER", "addCore": true },
+            { "type": "ADD_CRISIS", "amountPermille": 70 },
+            { "type": "ADD_COHESION", "amountPermille": -50, "targetTag": "FRA" },
+            { "type": "ADD_AP", "amount": 40, "targetTag": "GER" }
+          ] },
+        { "id": "refuse_munich", "label": "拒绝慕尼黑方案，立即履约武装保卫捷克", "historical": false, "aiChance": 12, "aiAltChance": 55,
+          "effects": [
+            { "type": "DECLARE_WAR", "attackerTag": "FRA", "targetTag": "GER" },
+            { "type": "DECLARE_WAR", "attackerTag": "CZE", "targetTag": "GER" },
+            { "type": "ADD_CRISIS", "amountPermille": 220 },
+            { "type": "ADD_READINESS", "amountPermille": 150, "targetTag": "FRA" },
+            { "type": "ADD_COHESION", "amountPermille": 80, "targetTag": "CZE" }
+          ] }
+      ]
+    },
+    {
+      "id": "first_vienna_award",
+      "code": "DISPATCH // 1938-11-02-VIE",
+      "title": "第一次维也纳仲裁：喀尔巴阡改界",
+      "dateHint": "1938年11月2日",
+      "locationZh": "维也纳 · 贝尔维第宫",
+      "targetTag": "HUN",
+      "isMajorDecision": false,
+      "stampZh": "外交裁决",
+      "bodyZh": "苏台德割让后，布达佩斯趁势向德意仲裁团提出领土复议要求，主张收回斯洛伐克南部科希策与喀尔巴阡卢森尼亚乌日霍罗德两省。仲裁委员会今日公布裁决书，要求布拉格政府于十日内撤出驻军并完成行政交接。",
+      "trigger": { "minDate": "1938-11-01", "condition": { "all": [{ "ownsProvince": { "tag": "GER", "provId": 44 } }, { "ownsProvince": { "tag": "CZE", "provId": 40 } }] }, "fireOnce": true },
+      "options": [
+        { "id": "accept_award", "label": "接受维也纳仲裁，进驻科希策与乌日霍罗德（史实）", "historical": true, "aiChance": 95,
+          "effects": [
+            { "type": "TRANSFER_PROVINCES", "provinceIds": [32, 40], "toTag": "HUN", "addCore": true },
+            { "type": "ADD_CRISIS", "amountPermille": 30 },
+            { "type": "ADD_AP", "amount": 35, "targetTag": "HUN" }
+          ] }
+      ]
+    },
+    {
+      "id": "bohemia_dismemberment",
+      "code": "DISPATCH // 1939-03-15-PRG",
+      "title": "波希米亚肢解与布拉格进驻",
+      "dateHint": "1939年3月15日",
+      "locationZh": "布拉格 · 中欧急报",
+      "targetTag": "GER",
+      "isMajorDecision": true,
+      "stampZh": "绝密加急",
+      "bodyZh": "失去边境山脉要塞屏障后，捷克斯洛伐克联邦在内外压力下瓦解。德军先头部队今日越过边界直抵布拉格与布尔诺，接管斯柯达重工等大批军械工厂，斯洛伐克余部则被迫改组为亲德附庸。此举彻底粉碎《慕尼黑协定》幻象，令全欧危机度骤然飙升。",
+      "trigger": { "minDate": "1939-03-01", "completedDirective": { "tag": "GER", "id": "ger_bohemia_fate" }, "condition": { "ownsProvince": { "tag": "CZE", "provId": 33 } }, "fireOnce": true },
+      "options": [
+        { "id": "dismember_bohemia", "label": "接管波希米亚—摩拉维亚并设立附庸（史实）", "historical": true, "aiChance": 96,
+          "effects": [
+            { "type": "TRANSFER_PROVINCES", "provinceIds": [33, 34, 38, 39, 43], "toTag": "GER", "addCore": false },
+            { "type": "CREATE_PUPPET", "targetTag": "CZE", "overlordTag": "GER" },
+            { "type": "ADD_EQUIPMENT", "eqType": "ARM_EQ", "amount": 120, "targetTag": "GER" },
+            { "type": "ADD_CRISIS", "amountPermille": 160 }
+          ] },
+        { "id": "spare_prague", "label": "克制兵锋，仅维持苏台德既有边界", "historical": false, "aiChance": 4,
+          "effects": [{ "type": "ADD_AP", "amount": -30 }] }
+      ]
+    },
+    {
+      "id": "memel_ultimatum",
+      "code": "DISPATCH // 1939-03-22-MEM",
+      "title": "梅梅尔港限期移交通牒",
+      "dateHint": "1939年3月22日",
+      "locationZh": "考纳斯 · 波罗的海急电",
+      "targetTag": "LIT",
+      "isMajorDecision": true,
+      "stampZh": "最后通牒",
+      "bodyZh": "柏林外交部向考纳斯递交口头照会，要求立陶宛于二十四小时内将波罗的海口岸梅梅尔及其周边港区归还东普鲁士管辖，否则德军舰队与东普鲁士兵团将采取强制行动。英法外交官已明确暗示无法在波罗的海提供即时军事驰援。",
+      "trigger": { "minDate": "1939-03-15", "completedDirective": { "tag": "GER", "id": "ger_bohemia_fate" }, "condition": { "ownsProvince": { "tag": "LIT", "provId": 364 } }, "fireOnce": true },
+      "options": [
+        { "id": "cede_memel", "label": "被迫接受通牒，移交梅梅尔港区（史实）", "historical": true, "aiChance": 94,
+          "effects": [
+            { "type": "TRANSFER_PROVINCES", "provinceIds": [364], "toTag": "GER", "addCore": true },
+            { "type": "ADD_CRISIS", "amountPermille": 50 }
+          ] },
+        { "id": "defy_memel", "label": "严辞拒绝对东普鲁士让步，誓守港口", "historical": false, "aiChance": 6,
+          "effects": [{ "type": "DECLARE_WAR", "attackerTag": "GER", "targetTag": "LIT" }, { "type": "ADD_CRISIS", "amountPermille": 80 }] }
+      ]
+    },
+    {
+      "id": "british_guarantee_poland",
+      "code": "DISPATCH // 1939-03-31-LON",
+      "title": "大不列颠发布对波兰独立联合担保",
+      "dateHint": "1939年3月31日",
+      "locationZh": "伦敦 · 威斯敏斯特议会厅",
+      "targetTag": "GBR",
+      "isMajorDecision": true,
+      "stampZh": "国会声明",
+      "bodyZh": "波希米亚剧变与梅梅尔通牒彻底终结了绥靖幻觉，欧洲危机度现已突破 50% 警戒红线。伦敦内阁连夜与巴黎协调，准备在下议院正式宣布：倘若任何势力以武力威胁波兰独立，英法两国将倾尽全力向华沙提供全面军事支援。",
+      "trigger": { "minDate": "1939-01-01", "condition": { "all": [{ "crisisAtLeast": 500 }, { "countryExists": "POL" }] }, "fireOnce": true },
+      "options": [
+        { "id": "issue_guarantee", "label": "正式发布英法对波兰独立担保宣言（史实）", "historical": true, "aiChance": 95, "aiAltChance": 65,
+          "effects": [
+            { "type": "SET_GUARANTEE", "guarantorTag": "GBR", "targetTag": "POL" },
+            { "type": "SET_GUARANTEE", "guarantorTag": "FRA", "targetTag": "POL" },
+            { "type": "ADD_READINESS", "amountPermille": 120, "targetTag": "GBR" },
+            { "type": "ADD_COHESION", "amountPermille": 60, "targetTag": "POL" }
+          ] },
+        { "id": "delay_guarantee", "label": "仅发表外交关切声明，暂不捆绑宣战义务", "historical": false, "aiChance": 5, "aiAltChance": 35,
+          "effects": [{ "type": "ADD_COHESION", "amountPermille": -40, "targetTag": "GBR" }] }
+      ]
+    },
+    {
+      "id": "pact_of_steel",
+      "code": "DISPATCH // 1939-05-22-ROM",
+      "title": "柏林—罗马签署《钢铁盟约》",
+      "dateHint": "1939年5月22日",
+      "locationZh": "罗马 · 基吉宫电报局",
+      "targetTag": "ITA",
+      "isMajorDecision": false,
+      "stampZh": "军事同盟",
+      "bodyZh": "意德两国外长在柏林总理府完成《钢铁盟约》签字仪式，明确双方在欧洲战区爆发全面冲突时互负攻守同盟义务，并展开联合军备标准化协作。罗马参谋部同时发出密电提醒：意大利陆海军全面换装仍需数年筹备，切忌仓促卷入多线作战。",
+      "trigger": { "minDate": "1939-05-22", "completedDirective": { "tag": "ITA", "id": "ita_pact_of_steel" }, "fireOnce": true },
+      "options": [
+        { "id": "ratify_steel", "label": "批准《钢铁盟约》，加紧地中海军备协调（史实）", "historical": true, "aiChance": 95,
+          "effects": [
+            { "type": "SIGN_NON_AGGRESSION", "tagA": "ITA", "tagB": "GER", "days": 1460 },
+            { "type": "ADD_READINESS", "amountPermille": 80, "targetTag": "ITA" },
+            { "type": "ADD_CRISIS", "amountPermille": 50 }
+          ] }
+      ]
+    },
+    {
+      "id": "molotov_ribbentrop",
+      "code": "DISPATCH // 1939-08-23-MOW",
+      "title": "莫洛托夫—里宾特洛甫东欧密约",
+      "dateHint": "1939年8月23日",
+      "locationZh": "莫斯科 · 克里姆林宫密电室",
+      "targetTag": "SOV",
+      "isMajorDecision": true,
+      "stampZh": "绝密议定",
+      "bodyZh": "柏林特使乘专机夜抵莫斯科，提议签署十年期《苏德互不侵犯条约》，并以秘密议定书划定纳雷夫河、维斯瓦河与桑河以东的波兰及波罗的海缓冲带。莫斯科参谋部判断，此举可为红军整编与重工东迁赢得宝贵的战略纵深与备战窗口。",
+      "trigger": { "minDate": "1939-08-01", "completedDirective": { "tag": "GER", "id": "ger_molotov_pact" }, "condition": { "all": [{ "countryExists": "GER" }, { "countryExists": "SOV" }] }, "fireOnce": true },
+      "options": [
+        { "id": "sign_mr_pact", "label": "签署互不侵犯条约并划定东欧缓冲线（史实）", "historical": true, "aiChance": 94, "aiAltChance": 55,
+          "effects": [
+            { "type": "SIGN_NON_AGGRESSION", "tagA": "SOV", "tagB": "GER", "days": 730 },
+            { "type": "ADD_CRISIS", "amountPermille": 80 },
+            { "type": "ADD_AP", "amount": 50, "targetTag": "SOV" },
+            { "type": "ADD_AP", "amount": 40, "targetTag": "GER" }
+          ] },
+        { "id": "reject_mr_pact", "label": "断然拒绝密约，坚持集体安全阵线", "historical": false, "aiChance": 6, "aiAltChance": 45,
+          "effects": [{ "type": "SET_GUARANTEE", "guarantorTag": "SOV", "targetTag": "POL" }, { "type": "ADD_READINESS", "amountPermille": 100, "targetTag": "SOV" }] }
+      ]
+    },
+    {
+      "id": "danzig_ultimatum",
+      "code": "DISPATCH // 1939-09-01-WAR",
+      "title": "但泽走廊最后通牒与白色方案",
+      "dateHint": "1939年9月1日",
+      "locationZh": "华沙 · 总参谋部战情室",
+      "targetTag": "POL",
+      "isMajorDecision": true,
+      "stampZh": "战争警报",
+      "bodyZh": "柏林限期要求波兰同意但泽自由市回归并让出横贯波美拉尼亚走廊的治外交通线。东普鲁士与西里西亚方向的德军装甲集群已完成无线电静默展开。华沙方面若拒绝让步，全面大战将于拂晓打响，波军必须依托维斯瓦防线坚守以待西方盟友出击。",
+      "trigger": { "minDate": "1939-08-15", "completedDirective": { "tag": "GER", "id": "ger_danzig_ultimatum" }, "condition": { "countryExists": "POL" }, "fireOnce": true },
+      "options": [
+        { "id": "refuse_danzig", "label": "断然拒绝最后通牒，动员全军保卫国土（史实）", "historical": true, "aiChance": 95, "aiAltChance": 85,
+          "effects": [
+            { "type": "TRANSFER_PROVINCES", "provinceIds": [55], "toTag": "GER", "addCore": true },
+            { "type": "DECLARE_WAR", "attackerTag": "GER", "targetTag": "POL" },
+            { "type": "ADD_CRISIS", "amountPermille": 200 },
+            { "type": "TRIGGER_EVENT", "eventId": "western_war_entry", "targetTag": "GBR" }
+          ] },
+        { "id": "yield_danzig", "label": "忍痛让出但泽走廊以换取暂缓战火", "historical": false, "aiChance": 5, "aiAltChance": 15,
+          "effects": [
+            { "type": "TRANSFER_PROVINCES", "provinceIds": [55, 417], "toTag": "GER", "addCore": true },
+            { "type": "ADD_COHESION", "amountPermille": -150, "targetTag": "POL" }
+          ] }
+      ]
+    },
+    {
+      "id": "poland_partition",
+      "code": "DISPATCH // 1939-09-17-BRE",
+      "title": "波兰东翼缓冲带依约移交",
+      "dateHint": "1939年9月17日",
+      "locationZh": "布列斯特 · 东欧联络部",
+      "targetTag": "SOV",
+      "isMajorDecision": true,
+      "stampZh": "战区密令",
+      "bodyZh": "随着华沙战局急转直下，柏林与莫斯科联络官依据八月密约分界线展开交接。红军白俄罗斯与乌克兰方面军正沿维尔诺、布列斯特至利沃夫一线推进，接管波兰东部诸省以构筑纵深防线，欧陆东方版图由此迎来剧烈重绘。",
+      "trigger": { "minDate": "1939-09-15", "provinceControlledBy": { "provId": 384, "tag": "GER" }, "condition": { "all": [{ "completedDirective": { "tag": "GER", "id": "ger_molotov_pact" } }, { "countryExists": "SOV" }] }, "fireOnce": true },
+      "options": [
+        { "id": "honor_partition", "label": "依约接收布格河以东波兰诸省（史实）", "historical": true, "aiChance": 98,
+          "effects": [
+            { "type": "TRANSFER_PROVINCES", "provinceIds": [385, 386, 387, 391, 392, 395, 396, 397, 398, 399, 400, 401, 402, 411, 412, 413, 414, 418, 419], "toTag": "SOV", "addCore": true },
+            { "type": "ADD_CRISIS", "amountPermille": 80 },
+            { "type": "ADD_AP", "amount": 40, "targetTag": "SOV" }
+          ] },
+        { "id": "hold_prewar_line", "label": "维持原苏波边界，拒绝领土分划", "historical": false, "aiChance": 2,
+          "effects": [{ "type": "ADD_COHESION", "amountPermille": 30, "targetTag": "SOV" }] }
+      ]
+    },
+    {
+      "id": "western_war_entry",
+      "code": "DISPATCH // 1939-09-03-LON",
+      "title": "英法履行担保向德意志宣战",
+      "dateHint": "1939年9月3日",
+      "locationZh": "伦敦 · 唐宁街十号电台",
+      "targetTag": "GBR",
+      "isMajorDecision": true,
+      "stampZh": "宣战布告",
+      "bodyZh": "英国驻柏林大使递交的最后通牒已于今晨十一时届满，柏林方面未作撤军承诺。大不列颠与法兰西共和国同步宣布进入战争状态，大西洋舰队启动北海封锁，欧洲大陆再度陷入全面大战。参谋部即刻激活战时经济与远征军部署预案。",
+      "trigger": { "minDate": "1939-09-01", "condition": { "atWar": { "tag": "GER", "withTag": "POL" } }, "fireOnce": true },
+      "options": [
+        { "id": "enter_war", "label": "履行独立担保，英法正式对德宣战（史实）", "historical": true, "aiChance": 98,
+          "effects": [
+            { "type": "DECLARE_WAR", "attackerTag": "GBR", "targetTag": "GER" },
+            { "type": "DECLARE_WAR", "attackerTag": "FRA", "targetTag": "GER" },
+            { "type": "ADD_READINESS", "amountPermille": 180, "targetTag": "GBR" },
+            { "type": "ADD_READINESS", "amountPermille": 160, "targetTag": "FRA" }
+          ] },
+        { "id": "abandon_poland", "label": "暂缓西线开火，背弃波兰担保承诺", "historical": false, "aiChance": 2,
+          "effects": [{ "type": "ADD_COHESION", "amountPermille": -160, "targetTag": "GBR" }] }
+      ]
+    },
+    {
+      "id": "winter_war",
+      "code": "DISPATCH // 1939-11-30-HEL",
+      "title": "苏芬冬季战争：卡累利阿交涉破裂",
+      "dateHint": "1939年11月30日",
+      "locationZh": "赫尔辛基 · 北欧战区总部",
+      "targetTag": "FIN",
+      "isMajorDecision": true,
+      "stampZh": "严冬急电",
+      "bodyZh": "莫斯科以列宁格勒防务安全为由，要求芬兰割让卡累利阿地峡与维堡要塞并租借芬兰湾外围岛屿。赫尔辛基政府认为此举将令国防门户洞开，拒绝交出曼纳海姆防线。严寒极夜之下，苏芬边境已响起第一轮炮火，若能坚守首都九十日仍有体面议和之机。",
+      "trigger": { "minDate": "1939-11-20", "completedDirective": { "tag": "SOV", "id": "sov_karelia_claim" }, "condition": { "all": [{ "countryExists": "FIN" }, { "countryExists": "SOV" }] }, "fireOnce": true },
+      "options": [
+        { "id": "resist_winter_war", "label": "拒绝割地，依托冰雪与曼纳海姆线抵抗（史实）", "historical": true, "aiChance": 92,
+          "effects": [
+            { "type": "DECLARE_WAR", "attackerTag": "SOV", "targetTag": "FIN" },
+            { "type": "ADD_COHESION", "amountPermille": 120, "targetTag": "FIN" },
+            { "type": "ADD_MODIFIER", "key": "fort_defense", "value": 150, "labelZh": "曼纳海姆线防御 +15%", "targetTag": "FIN", "durationDays": 180 },
+            { "type": "ADD_CRISIS", "amountPermille": 60 }
+          ] },
+        { "id": "cede_karelia", "label": "接受莫斯科条件，割让维堡与卡累利阿换取和平", "historical": false, "aiChance": 8,
+          "effects": [
+            { "type": "TRANSFER_PROVINCES", "provinceIds": [71, 74], "toTag": "SOV", "addCore": true },
+            { "type": "SIGN_NON_AGGRESSION", "tagA": "SOV", "tagB": "FIN", "days": 730 }
+          ] }
+      ]
+    },
+    {
+      "id": "moscow_armistice",
+      "code": "DISPATCH // 1940-03-13-MOW",
+      "title": "《莫斯科和平协定》：苏芬体面停战",
+      "dateHint": "1940年3月13日",
+      "locationZh": "莫斯科 · 北欧外交使团",
+      "targetTag": "FIN",
+      "isMajorDecision": true,
+      "stampZh": "停战协定",
+      "bodyZh": "芬兰守军在严冬森林中顽强坚守满九十日，赫尔辛基与主力建制依然屹立。鉴于战事消耗远超预期且英法有介入动向，莫斯科提出体面停战方案：芬兰仅割让维堡与卡累利阿边境两省，保全国家主权与首都完整，双方即刻全面停火。",
+      "trigger": {
+        "minDate": "1940-01-01",
+        "provinceControlledBy": { "provId": 76, "tag": "FIN" },
+        "condition": { "all": [{ "atWar": { "tag": "SOV", "withTag": "FIN" } }, { "warDaysAtLeast": { "tagA": "SOV", "tagB": "FIN", "days": 90 } }] },
+        "fireOnce": true
+      },
+      "options": [
+        { "id": "sign_moscow_peace", "label": "签署《莫斯科停战协定》，割两边境省保卫独立（史实）", "historical": true, "aiChance": 96,
+          "effects": [
+            { "type": "WHITE_PEACE", "tagA": "SOV", "tagB": "FIN" },
+            { "type": "TRANSFER_PROVINCES", "provinceIds": [71, 74], "toTag": "SOV", "addCore": true },
+            { "type": "ADD_COHESION", "amountPermille": 80, "targetTag": "FIN" }
+          ] },
+        { "id": "fight_on_fin", "label": "拒绝割让寸土，在北境血战到底", "historical": false, "aiChance": 4,
+          "effects": [{ "type": "ADD_MANPOWER", "amount": 35000, "targetTag": "FIN" }] }
+      ]
+    },
+    {
+      "id": "scandinavian_campaign",
+      "code": "DISPATCH // 1940-04-09-OSL",
+      "title": "北欧海峡争夺：威悉演习展开",
+      "dateHint": "1940年4月9日",
+      "locationZh": "哥本哈根 · 北海警报站",
+      "targetTag": "GER",
+      "isMajorDecision": false,
+      "stampZh": "战区密电",
+      "bodyZh": "为确保瑞典铁矿经纳尔维克港冬季南运畅通，柏林统帅部拟定北欧海空突袭计划，抢先控制丹麦海峡与挪威沿岸深水良港。若即刻发起行动，德军将在北海与大西洋侧翼赢得宝贵航空与潜艇前进基地，但也将与皇家海军正面交锋。",
+      "trigger": { "minDate": "1940-04-09", "condition": { "all": [{ "atWar": { "tag": "GER", "withTag": "GBR" } }, { "countryExists": "NOR" }] }, "fireOnce": true },
+      "options": [
+        { "id": "launch_weser", "label": "发起威悉演习，抢占北海海峡要点（史实）", "historical": true, "aiChance": 85,
+          "effects": [
+            { "type": "DECLARE_WAR", "attackerTag": "GER", "targetTag": "DEN" },
+            { "type": "DECLARE_WAR", "attackerTag": "GER", "targetTag": "NOR" },
+            { "type": "ADD_MODIFIER", "key": "amphibious_bonus", "value": 100, "labelZh": "两栖突击加成 +10%", "targetTag": "GER", "durationDays": 180 }
+          ] },
+        { "id": "skip_scandinavia", "label": "集中全部兵力于西线，暂不动北欧", "historical": false, "aiChance": 15,
+          "effects": [{ "type": "ADD_AP", "amount": 30, "targetTag": "GER" }] }
+      ]
+    },
+    {
+      "id": "vichy_armistice",
+      "code": "DISPATCH // 1940-06-22-CMP",
+      "title": "法兰西停战协定与维希行政区分治",
+      "dateHint": "1940年6月22日",
+      "locationZh": "贡比涅 · 铁路车厢电报站",
+      "targetTag": "FRA",
+      "isMajorDecision": true,
+      "stampZh": "停战电令",
+      "bodyZh": "巴黎已落入德军控制，法兰西本土防线多处溃散，内阁紧急西迁波尔多商讨去留。若签署康边停战协定，北法与大西洋沿岸将划归德军占领区，南部腹地与北非领土则组建中立附庸政权“维希行政区”，而伦敦方面已发出自由法国继续抵抗的无线电呼号。",
+      "trigger": {
+        "minDate": "1940-01-01",
+        "provinceControlledBy": { "provId": 134, "tag": "GER" },
+        "condition": { "all": [{ "atWar": { "tag": "GER", "withTag": "FRA" } }, { "surrenderedAtLeast": { "tag": "FRA", "permille": 450 } }, { "countryNotExists": "VIC" }] },
+        "fireOnce": true
+      },
+      "options": [
+        { "id": "sign_vichy", "label": "签署停战协定，建立中立傀儡维希行政区（史实）", "historical": true, "aiChance": 90,
+          "effects": [
+            { "type": "TRANSFER_PROVINCES", "provinceIds": [119, 120, 122, 124, 127, 128, 129, 130, 131, 133, 134, 136, 138], "toTag": "GER", "addCore": false },
+            { "type": "CREATE_COUNTRY", "tag": "VIC", "fromTag": "FRA", "capitalProvId": 125, "provinceIds": [83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 121, 123, 125, 126, 132, 135, 137, 139, 140, 141, 142, 143, 144, 145, 146], "addCore": true, "puppetOf": "GER", "brigadeCount": 6 },
+            { "type": "WHITE_PEACE", "tagA": "GER", "tagB": "FRA" },
+            { "type": "TRIGGER_EVENT", "eventId": "free_france", "targetTag": "GBR" }
+          ] },
+        { "id": "fight_from_algiers", "label": "拒绝停战，迁都阿尔及尔率海外军团继续作战", "historical": false, "aiChance": 10,
+          "effects": [
+            { "type": "ADD_COHESION", "amountPermille": -100, "targetTag": "FRA" },
+            { "type": "ADD_MANPOWER", "amount": 150000, "targetTag": "FRA" },
+            { "type": "TRIGGER_EVENT", "eventId": "free_france", "targetTag": "GBR" }
+          ] }
+      ]
+    },
+    {
+      "id": "free_france",
+      "code": "DISPATCH // 1940-06-23-LON",
+      "title": "伦敦无线电呼号：自由法国继续抵抗",
+      "dateHint": "1940年6月23日",
+      "locationZh": "伦敦 · 战时广播总台",
+      "targetTag": "GBR",
+      "isMajorDecision": true,
+      "stampZh": "同盟急电",
+      "bodyZh": "康边停战消息传抵海峡对岸数小时后，流亡伦敦的法军装甲将领通过电波向所有不愿屈服的法国官兵发出六一八续战呼吁。大不列颠内阁须决定是否正式承认自由法国临时防务委员会，并拨付步枪与舰船护航协助其整编海外反攻力量。",
+      "trigger": { "minDate": "1940-06-01", "condition": { "countryExists": "VIC" }, "fireOnce": true },
+      "options": [
+        { "id": "back_free_france", "label": "全力承认并武装自由法国远征旅（史实）", "historical": true, "aiChance": 96,
+          "effects": [
+            { "type": "ADD_MANPOWER", "amount": 60000, "targetTag": "GBR" },
+            { "type": "ADD_COHESION", "amountPermille": 60, "targetTag": "GBR" },
+            { "type": "ADD_EQUIPMENT", "eqType": "INF_EQ", "amount": 1500, "targetTag": "GBR" },
+            { "type": "TRIGGER_EVENT", "eventId": "britain_alone", "targetTag": "GBR" }
+          ] },
+        { "id": "cautious_recognition", "label": "仅予外交庇护，保留英国本土装备优先权", "historical": false, "aiChance": 4,
+          "effects": [{ "type": "ADD_AP", "amount": 30, "targetTag": "GBR" }] }
+      ]
+    },
+    {
+      "id": "britain_alone",
+      "code": "DISPATCH // 1940-07-10-LON",
+      "title": "孤岛砥柱：大不列颠本土空防总动员",
+      "dateHint": "1940年7月10日",
+      "locationZh": "伦敦 · 地下作战指挥室",
+      "targetTag": "GBR",
+      "isMajorDecision": false,
+      "stampZh": "本土警报",
+      "bodyZh": "西欧大陆沦陷后，英吉利海峡南岸机场集结了大批敌方轰炸机群，不列颠诸岛成为西线最后堡垒。皇家空军歼击机司令部依托本土链雷达站全面进入一级战备，下议院高票通过战时紧急生产令，誓以海峡与云端为盾绝不妥协。",
+      "trigger": { "minDate": "1940-07-01", "condition": { "all": [{ "atWar": { "tag": "GBR", "withTag": "GER" } }, { "countryExists": "VIC" }] }, "fireOnce": true },
+      "options": [
+        { "id": "finest_hour", "label": "动员全岛雷达防空网与影子工厂（史实）", "historical": true, "aiChance": 100,
+          "effects": [
+            { "type": "ADD_MODIFIER", "key": "air_intercept", "value": 150, "labelZh": "不列颠本土截击 +15%", "targetTag": "GBR", "durationDays": 365 },
+            { "type": "ADD_COHESION", "amountPermille": 100, "targetTag": "GBR" },
+            { "type": "ADD_EQUIPMENT", "eqType": "AIR_TAC", "amount": 100, "targetTag": "GBR" }
+          ] }
+      ]
+    },
+    {
+      "id": "barbarossa",
+      "code": "DISPATCH // 1941-06-22-OST",
+      "title": "东线破晓：苏德边境全面交火",
+      "dateHint": "1941年6月22日",
+      "locationZh": "布列斯特—明斯克 · 东线急报",
+      "targetTag": "GER",
+      "isMajorDecision": true,
+      "stampZh": "最高战令",
+      "bodyZh": "波罗的海至喀尔巴阡山两千公里边境线上，三个德军集团军群已完成最后无线电校时。柏林统帅部面临决定欧洲大战终局的历史抉择：是否即刻撕毁东欧互不侵犯条约、发动夏季装甲大穿插直指明斯克与基辅，抑或先行肃清西线与地中海战区。",
+      "trigger": { "minDate": "1941-06-22", "completedDirective": { "tag": "GER", "id": "ger_east_campaign" }, "condition": { "all": [{ "countryExists": "SOV" }, { "not": { "atWar": { "tag": "GER", "withTag": "SOV" } } }] }, "fireOnce": true },
+      "options": [
+        { "id": "launch_barbarossa", "label": "发动东线全面突击，三个集团军群同步越境（史实）", "historical": true, "aiChance": 92, "aiAltChance": 65,
+          "effects": [
+            { "type": "DECLARE_WAR", "attackerTag": "GER", "targetTag": "SOV" },
+            { "type": "ADD_MODIFIER", "key": "armor_breakthrough", "value": 150, "labelZh": "夏季装甲突击 +15%", "targetTag": "GER", "durationDays": 120 },
+            { "type": "ADD_READINESS", "amountPermille": 200, "targetTag": "SOV" },
+            { "type": "ADD_CRISIS", "amountPermille": 150 }
+          ] },
+        { "id": "postpone_east", "label": "暂缓东进，维持苏德边境现状与贸易", "historical": false, "aiChance": 8, "aiAltChance": 35,
+          "effects": [{ "type": "ADD_AP", "amount": 40, "targetTag": "GER" }] }
+      ]
+    },
+    {
+      "id": "lend_lease_europe",
+      "code": "DISPATCH // 1941-10-01-ARC",
+      "title": "北极与波斯走廊：盟军租借物资抵港",
+      "dateHint": "1941年10月1日",
+      "locationZh": "摩尔曼斯克 · 护航船队港口",
+      "targetTag": "SOV",
+      "isMajorDecision": false,
+      "stampZh": "后勤专电",
+      "bodyZh": "首支跨越巴伦支海的大西洋护航船队冲破极夜风浪驶入摩尔曼斯克港，随船卸载大批卡车、航空燃油、野战电台与高辛烷值化工原料。反法西斯同盟跨洋补给动脉由此贯通，将显著缓解东线纵深机动作战与军工原料瓶颈。",
+      "trigger": { "minDate": "1941-09-01", "condition": { "all": [{ "atWar": { "tag": "SOV", "withTag": "GER" } }, { "atWar": { "tag": "GBR", "withTag": "GER" } }] }, "fireOnce": true },
+      "options": [
+        { "id": "receive_lend_lease", "label": "统筹接运摩尔曼斯克军援卡车与步枪（史实）", "historical": true, "aiChance": 100,
+          "effects": [
+            { "type": "ADD_EQUIPMENT", "eqType": "MOT_EQ", "amount": 450, "targetTag": "SOV" },
+            { "type": "ADD_EQUIPMENT", "eqType": "INF_EQ", "amount": 3500, "targetTag": "SOV" },
+            { "type": "ADD_EQUIPMENT", "eqType": "CONVOY", "amount": 100, "targetTag": "GBR" }
+          ] }
+      ]
+    },
+    {
+      "id": "italian_armistice",
+      "code": "DISPATCH // 1943-09-08-ROM",
+      "title": "亚平宁停战危机与地中海转折",
+      "dateHint": "1943年9月8日",
+      "locationZh": "罗马 · 国王内阁密电室",
+      "targetTag": "ITA",
+      "isMajorDecision": true,
+      "stampZh": "紧急政令",
+      "bodyZh": "随着北非战线失守与西西里海峡告急，意大利本土工业与运输网已不堪重负。罗马枢密院秘密派员接触盟军地中海司令部，商讨退出轴心战线并签署停战协定；但波河流域的强硬派仍主张依托亚平宁山地防线继续死守。",
+      "trigger": { "minDate": "1943-01-01", "condition": { "all": [{ "atWar": { "tag": "ITA", "withTag": "GBR" } }, { "surrenderedAtLeast": { "tag": "ITA", "permille": 350 } }] }, "fireOnce": true },
+      "options": [
+        { "id": "sign_italian_armistice", "label": "签署地中海停战协定，脱离全面战争（史实）", "historical": true, "aiChance": 85,
+          "effects": [
+            { "type": "WHITE_PEACE", "tagA": "ITA", "tagB": "GBR" },
+            { "type": "ADD_COHESION", "amountPermille": -80, "targetTag": "ITA" }
+          ] },
+        { "id": "defend_apennines", "label": "拒绝投降，动员全国守卫亚平宁防线", "historical": false, "aiChance": 15,
+          "effects": [{ "type": "ADD_MANPOWER", "amount": 120000, "targetTag": "ITA" }, { "type": "ADD_MODIFIER", "key": "fort_defense", "value": 120, "labelZh": "亚平宁山地防御 +12%", "targetTag": "ITA", "durationDays": 365 }] }
+      ]
+    },
+    {
+      "id": "casablanca_conference",
+      "code": "DISPATCH // 1943-01-24-CAS",
+      "title": "卡萨布兰卡战略峰会：联合反攻总纲",
+      "dateHint": "1943年1月24日",
+      "locationZh": "卡萨布兰卡 · 盟军联合参谋部",
+      "targetTag": "GBR",
+      "isMajorDecision": false,
+      "stampZh": "峰会密电",
+      "bodyZh": "西方盟国联合参谋长委员会在北非召开最高战略会议，就大西洋反潜护航、昼夜战略空袭协调及重返欧洲大陆登陆时序达成共识。与会各方一致宣布坚持轴心无条件停战原则，全力加速两栖登陆舰艇与重型轰炸机生产。",
+      "trigger": { "minDate": "1943-01-15", "condition": { "atWar": { "tag": "GBR", "withTag": "GER" } }, "fireOnce": true },
+      "options": [
+        { "id": "adopt_casablanca", "label": "批准卡萨布兰卡两栖与战略空袭总纲（史实）", "historical": true, "aiChance": 100,
+          "effects": [
+            { "type": "ADD_MODIFIER", "key": "amphibious_bonus", "value": 120, "labelZh": "盟军两栖筹备 +12%", "targetTag": "GBR" },
+            { "type": "ADD_EQUIPMENT", "eqType": "AIR_STR", "amount": 80, "targetTag": "GBR" },
+            { "type": "ADD_AP", "amount": 50, "targetTag": "GBR" }
+          ] }
+      ]
+    },
+    {
+      "id": "normandy_second_front",
+      "code": "DISPATCH // 1944-06-06-NRM",
+      "title": "霸王行动：诺曼底开辟欧洲第二战场",
+      "dateHint": "1944年6月6日",
+      "locationZh": "朴茨茅斯 · 盟军远征军总部",
+      "targetTag": "GBR",
+      "isMajorDecision": true,
+      "stampZh": "最高密令",
+      "bodyZh": "气象官报告英吉利海峡将于六日拂晓出现短暂风浪窗口。数千艘登陆舰艇与护航驱逐舰已在朴茨茅斯至普利茅斯各港待命，空降先遣部队正准备突击诺曼底滩头要点。一旦下达起航电令，西欧第二战场将正式拉开反攻帷幕。",
+      "trigger": { "minDate": "1944-06-01", "completedDirective": { "tag": "GBR", "id": "gbr_normandy_front" }, "condition": { "atWar": { "tag": "GBR", "withTag": "GER" } }, "fireOnce": true },
+      "options": [
+        { "id": "launch_overlord", "label": "下达起航密令，跨海突击诺曼底滩头（史实）", "historical": true, "aiChance": 98,
+          "effects": [
+            { "type": "ADD_MODIFIER", "key": "amphibious_bonus", "value": 200, "labelZh": "诺曼底抢滩突击 +20%", "targetTag": "GBR", "durationDays": 180 },
+            { "type": "ADD_MODIFIER", "key": "ground_support", "value": 150, "labelZh": "海峡制空支援 +15%", "targetTag": "GBR", "durationDays": 180 },
+            { "type": "ADD_MANPOWER", "amount": 200000, "targetTag": "GBR" }
+          ] },
+        { "id": "delay_overlord", "label": "因海况不佳推迟两周再行集结", "historical": false, "aiChance": 2,
+          "effects": [{ "type": "ADD_AP", "amount": 30, "targetTag": "GBR" }] }
+      ]
+    },
+    {
+      "id": "bagration_offensive",
+      "code": "DISPATCH // 1944-06-22-MIN",
+      "title": "巴格拉季昂行动：白俄罗斯大纵深反攻",
+      "dateHint": "1944年6月22日",
+      "locationZh": "莫斯科 · 最高统帅部大本营",
+      "targetTag": "SOV",
+      "isMajorDecision": true,
+      "stampZh": "总攻密令",
+      "bodyZh": "历经数月无线电欺骗与严密隐蔽集结，红军四个方面军已在白俄罗斯突出部正面展开压倒性炮兵与坦克集群。大本营拟定东西呼应的总攻时刻，旨在以钳形纵深穿插粉碎中路防线，将战线一举推进至维斯瓦河与东普鲁士边境。",
+      "trigger": { "minDate": "1944-06-15", "completedDirective": { "tag": "SOV", "id": "sov_bagration_plan" }, "condition": { "atWar": { "tag": "SOV", "withTag": "GER" } }, "fireOnce": true },
+      "options": [
+        { "id": "launch_bagration", "label": "全线炮火准备，发起白俄罗斯大纵深反攻（史实）", "historical": true, "aiChance": 100,
+          "effects": [
+            { "type": "ADD_MODIFIER", "key": "armor_breakthrough", "value": 180, "labelZh": "大纵深突击 +18%", "targetTag": "SOV", "durationDays": 180 },
+            { "type": "ADD_MODIFIER", "key": "artillery_attack", "value": 150, "labelZh": "炮兵火力覆盖 +15%", "targetTag": "SOV", "durationDays": 180 },
+            { "type": "ADD_EQUIPMENT", "eqType": "ARM_EQ", "amount": 300, "targetTag": "SOV" }
+          ] }
+      ]
+    },
+    {
+      "id": "ve_day_dispatch",
+      "code": "DISPATCH // 1945-05-08-EUR",
+      "title": "欧陆停火终战电报：和平重临子午线",
+      "dateHint": "1945年5月8日",
+      "locationZh": "柏林—兰斯 · 欧陆停火委员会",
+      "targetTag": "GBR",
+      "isMajorDecision": true,
+      "stampZh": "终战通电",
+      "bodyZh": "历经数年漫长战火与沧桑版图变迁，欧洲各主要战区炮声渐息，停火协议正式生效。残破的铁路、港口与工业区亟待战后重建，而重绘后的欧洲地缘版图与外交秩序将被载入史册。参谋部即刻归档本局全部作战档案与战绩统计。",
+      "trigger": { "minDate": "1945-05-08", "condition": { "any": [{ "countryNotExists": "GER" }, { "provinceControlledBy": { "provId": 216, "tag": "SOV" } }, { "provinceControlledBy": { "provId": 216, "tag": "GBR" } }] }, "fireOnce": true },
+      "options": [
+        { "id": "archive_victory", "label": "向全战区通电停火，封存 1936–1945 参谋档案", "historical": true, "aiChance": 100,
+          "effects": [
+            { "type": "ADD_CRISIS", "amountPermille": -500 },
+            { "type": "ADD_COHESION", "amountPermille": 150 }
+          ] }
+      ]
+    }
+  ]
+}

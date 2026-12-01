@@ -32,7 +32,8 @@ export function pickNextAiDirective(
         best = n;
       }
     }
-    if (best) return best;
+    // In historical mode, wait rather than picking alt-history (historical weight <= 0) branches
+    return best;
   }
 
   // Alt-history weighted deterministic RNG roll using aiWeight.alt

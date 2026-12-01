@@ -6,10 +6,13 @@ import type { GameCommand, InitScenarioPayload } from './core/GameCommand';
 import type { TickerDispatch } from './core/SimEngine';
 import type { ArmySystemSnapshot } from './systems/armyTypes';
 import type { CombatSystemSnapshot } from './systems/combatTypes';
+import type { DirectiveSystemSnapshot } from './systems/directiveTypes';
+import type { EventEngineSnapshot } from './systems/eventTypes';
 import type { GovernanceSnapshot } from './systems/governanceTypes';
 import type { IndustrySnapshot } from './systems/industryTypes';
 import type { LogisticsSnapshot } from './systems/supplyTypes';
 import type { TechSnapshot } from './systems/techTypes';
+import type { TerritoryOwnershipSnapshot } from './systems/worldPoliticsState';
 
 export type MainToWorkerMessage =
   | { type: 'INIT'; payload: InitScenarioPayload }
@@ -22,6 +25,7 @@ export type WorkerToMainMessage =
   | {
       type: 'SNAPSHOT';
       buffer: ArrayBuffer;
+      tagOrder?: string[];
       dispatches?: TickerDispatch[];
       industry?: IndustrySnapshot;
       governance?: GovernanceSnapshot;
@@ -29,4 +33,7 @@ export type WorkerToMainMessage =
       army?: ArmySystemSnapshot;
       combat?: CombatSystemSnapshot;
       logistics?: LogisticsSnapshot;
+      directives?: DirectiveSystemSnapshot;
+      events?: EventEngineSnapshot;
+      territory?: TerritoryOwnershipSnapshot;
     };

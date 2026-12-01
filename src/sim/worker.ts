@@ -26,6 +26,8 @@ let timerHandle: ReturnType<typeof setTimeout> | null = null;
 let lastDispatchId = 0;
 let lastIndustryRev = -1;
 let lastArmyRev = -1;
+let lastDirectiveRev = -1;
+let lastTagCount = -1;
 
 function clearTickTimer(): void {
   if (timerHandle !== null) {
@@ -66,10 +68,19 @@ function emitSnapshot(forceFull = false): void {
   const sendArmy = forceFull || armyRev !== lastArmyRev;
   if (sendArmy) lastArmyRev = armyRev;
 
+  const dirRev = engine.getDirectiveRevision();
+  const sendDirectives = forceFull || dirRev !== lastDirectiveRev;
+  if (sendDirectives) lastDirectiveRev = dirRev;
+
+  const tagOrder = engine.getTagOrder();
+  const sendTags = forceFull || tagOrder.length !== lastTagCount;
+  if (sendTags) lastTagCount = tagOrder.length;
+
   scope.postMessage(
     {
       type: 'SNAPSHOT',
       buffer: buf,
+      ...(sendTags ? { tagOrder } : {}),
       ...(sendDispatches ? { dispatches } : {}),
       ...(sendIndustry
         ? {
@@ -83,6 +94,13 @@ function emitSnapshot(forceFull = false): void {
             army: engine.getArmySnapshot(),
             combat: engine.getCombatSnapshot(),
             logistics: engine.getLogisticsSnapshot(),
+          }
+        : {}),
+      ...(sendDirectives
+        ? {
+            directives: engine.getDirectiveSnapshot(),
+            events: engine.getEventSnapshot(),
+            territory: engine.getTerritorySnapshot(),
           }
         : {}),
     },

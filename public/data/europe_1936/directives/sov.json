@@ -40,7 +40,7 @@
       "effects": [{ "type": "ADD_MODIFIER", "key": "armor_breakthrough", "value": 120, "labelZh": "装甲突破 +12%" }, { "type": "ADD_MODIFIER", "key": "planning_speed", "value": 120, "labelZh": "攻势筹备 +12%" }],
       "aiWeight": { "historical": 185, "alt": 170 } },
     { "id": "sov_stormovik_air", "title": "前线强击航空兵扩编", "branch": "military", "icon": "wing", "days": 28, "col": 3, "row": 2, "prerequisites": ["sov_t34_program"], "mutuallyExclusive": [],
-      "effects": [{ "type": "ADD_MODIFIER", "key": "ground_support", "value": 120, "labelZh": "近距支援 +12%" }, { "type": "ADD_EQUIPMENT", "eqType": "AIR_CAS", "amount": 90 }],
+      "effects": [{ "type": "ADD_MODIFIER", "key": "ground_support", "value": 120, "labelZh": "近距支援 +12%" }, { "type": "ADD_EQUIPMENT", "eqType": "AIR_TAC", "amount": 90 }],
       "aiWeight": { "historical": 140, "alt": 135 } },
     { "id": "sov_guards_corps", "title": "近卫机械化突击集团军", "branch": "military", "icon": "star", "days": 42, "col": 2, "row": 3, "prerequisites": ["sov_deep_battle", "sov_stormovik_air"], "mutuallyExclusive": [],
       "effects": [{ "type": "ADD_MODIFIER", "key": "infantry_attack", "value": 80, "labelZh": "步兵攻击 +8%" }, { "type": "ADD_MODIFIER", "key": "armor_attack", "value": 80, "labelZh": "装甲攻击 +8%" }],

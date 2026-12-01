@@ -34,7 +34,7 @@
       "effects": [{ "type": "ADD_EQUIPMENT", "eqType": "ARM_EQ", "amount": 160 }, { "type": "ADD_MODIFIER", "key": "armor_attack", "value": 80, "labelZh": "装甲攻击 +8%" }],
       "aiWeight": { "historical": 135, "alt": 160 } },
     { "id": "fra_air_force_reorg", "title": "空军联队战备重组", "branch": "military", "icon": "wing", "days": 28, "col": 2, "row": 2, "prerequisites": ["fra_infantry_modern"], "mutuallyExclusive": [],
-      "effects": [{ "type": "ADD_MODIFIER", "key": "air_superiority", "value": 80, "labelZh": "制空效率 +8%" }, { "type": "ADD_EQUIPMENT", "eqType": "AIR_FTR", "amount": 70 }],
+      "effects": [{ "type": "ADD_MODIFIER", "key": "air_superiority", "value": 80, "labelZh": "制空效率 +8%" }, { "type": "ADD_EQUIPMENT", "eqType": "AIR_TAC", "amount": 70 }],
       "aiWeight": { "historical": 125, "alt": 125 } },
     { "id": "fra_mediterranean_fleet", "title": "土伦地中海分舰队", "branch": "military", "icon": "anchor", "days": 28, "col": 3, "row": 2, "prerequisites": ["fra_char_b_corps"], "mutuallyExclusive": [],
       "effects": [{ "type": "ADD_BUILDING", "regionId": 30, "building": "DOC", "count": 2 }, { "type": "ADD_MODIFIER", "key": "naval_firepower", "value": 80, "labelZh": "海军火力 +8%" }],

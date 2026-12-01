@@ -37,7 +37,7 @@
       "effects": [{ "type": "ADD_TECH_BONUS", "category": "armor_doctrine", "bonusPermille": 500, "uses": 1 }, { "type": "ADD_EQUIPMENT", "eqType": "ARM_EQ", "amount": 100 }],
       "aiWeight": { "historical": 135, "alt": 140 } },
     { "id": "pol_air_defense_wing", "title": "本土截击航空大队", "branch": "military", "icon": "wing", "days": 28, "col": 3, "row": 2, "prerequisites": ["pol_vistula_artillery"], "mutuallyExclusive": [],
-      "effects": [{ "type": "ADD_MODIFIER", "key": "air_intercept", "value": 100, "labelZh": "防空拦截 +10%" }, { "type": "ADD_EQUIPMENT", "eqType": "AIR_FTR", "amount": 60 }],
+      "effects": [{ "type": "ADD_MODIFIER", "key": "air_intercept", "value": 100, "labelZh": "防空拦截 +10%" }, { "type": "ADD_EQUIPMENT", "eqType": "AIR_TAC", "amount": 60 }],
       "aiWeight": { "historical": 130, "alt": 130 } },
 
     { "id": "pol_two_front_doctrine", "title": "东西双线战略研判", "branch": "diplomacy", "icon": "treaty", "days": 28, "col": 5, "row": 0, "prerequisites": [], "mutuallyExclusive": [],

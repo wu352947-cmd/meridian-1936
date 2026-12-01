@@ -11,6 +11,7 @@ import { REGISTERED_EFFECT_TYPES } from '../src/sim/schema/directiveEventSchema'
 import { DirectiveSystem } from '../src/sim/systems/directiveSystem';
 import { DIRECTIVE_DAILY_AP_PERMILLE } from '../src/sim/systems/directiveTypes';
 import type { EffectWorldContext } from '../src/sim/systems/effectRunner';
+import { EQUIPMENT_LIST } from '../src/sim/systems/industryTypes';
 
 function createStubCtx(completedChecker: (tag: string, id: string) => boolean): EffectWorldContext {
   const noop = () => {};
@@ -105,6 +106,9 @@ describe('Batch 08 State Directive Trees & Engine Rules', () => {
           expect(REGISTERED_EFFECT_TYPES.has(eff.type), `Unregistered effect ${eff.type}`).toBe(true);
           if (eff.type === 'ADD_BUILDING' && eff.regionId !== undefined) {
             expect(getRegionDef(eff.regionId), `Invalid regionId ${eff.regionId}`).not.toBeNull();
+          }
+          if (eff.type === 'ADD_EQUIPMENT') {
+            expect(EQUIPMENT_LIST, `Invalid eqType ${eff.eqType} on ${n.id}`).toContain(eff.eqType);
           }
           if (eff.type === 'SET_FORT') {
             for (const pid of eff.provinceIds) {

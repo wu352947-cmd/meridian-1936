@@ -35,7 +35,13 @@ export type CommandType =
   | 'CLEAR_OFFENSIVE_ARROW'
   | 'TOGGLE_ARROW_ACTIVE'
   | 'ASSIGN_COMMANDER'
-  | 'TOGGLE_ARMY_MOTORIZED_SUPPLY';
+  | 'TOGGLE_ARMY_MOTORIZED_SUPPLY'
+  | 'START_DIRECTIVE'
+  | 'CANCEL_DIRECTIVE'
+  | 'SET_STANDING_DIRECTIVE'
+  | 'SET_HISTORICAL_AI'
+  | 'RESOLVE_EVENT_OPTION'
+  | 'TRIGGER_EVENT_DEBUG';
 
 export interface InitScenarioPayload {
   scenarioId: '1936';
@@ -59,6 +65,9 @@ export interface InitScenarioPayload {
   demoFrontline?: string;
   mockWar?: string;
   initialTraining?: Array<{ template: BrigadeType; deployProvId?: number }>;
+  historicalAi?: boolean;
+  triggerEvent?: string;
+  demoEvent?: string;
 }
 
 export interface SelectCountryPayload {
@@ -188,6 +197,32 @@ export interface ToggleArmyMotorizedSupplyPayload {
   enabled?: boolean;
 }
 
+export interface StartDirectivePayload {
+  directiveId: string;
+}
+
+export interface CancelDirectivePayload {
+  reason?: string;
+}
+
+export interface SetStandingDirectivePayload {
+  standingId: string | null;
+}
+
+export interface SetHistoricalAiPayload {
+  enabled: boolean;
+}
+
+export interface ResolveEventOptionPayload {
+  eventId: string;
+  optionId: string;
+}
+
+export interface TriggerEventDebugPayload {
+  eventId: string;
+  targetTag?: string;
+}
+
 export type GameCommandPayload =
   | InitScenarioPayload
   | SelectCountryPayload
@@ -216,7 +251,13 @@ export type GameCommandPayload =
   | ClearOffensiveArrowPayload
   | ToggleArrowActivePayload
   | AssignCommanderPayload
-  | ToggleArmyMotorizedSupplyPayload;
+  | ToggleArmyMotorizedSupplyPayload
+  | StartDirectivePayload
+  | CancelDirectivePayload
+  | SetStandingDirectivePayload
+  | SetHistoricalAiPayload
+  | ResolveEventOptionPayload
+  | TriggerEventDebugPayload;
 
 export interface GameCommand<T extends CommandType = CommandType> {
   tick: number;

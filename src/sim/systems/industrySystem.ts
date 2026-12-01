@@ -697,6 +697,7 @@ export class IndustrySystem {
     const n = this.nations.get(tag);
     if (!n || units === 0) return;
     const line = n.lines[eqType];
+    if (!line) return;
     line.stockpileFixed = Math.max(0, line.stockpileFixed + Math.trunc(units) * FIXED_SCALE);
   }
 

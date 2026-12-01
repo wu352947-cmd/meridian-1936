@@ -22,20 +22,26 @@ import {
   type QueueConstructionPayload,
   type QueueTrainingPayload,
   type ReorderConstructionPayload,
+  type ResolveEventOptionPayload,
   type SelectCountryPayload,
   type SetDatePayload,
   type SetGovernanceLawPayload,
+  type SetHistoricalAiPayload,
   type SetLineFactoriesPayload,
   type SetOffensiveArrowPayload,
   type SetSpeedPayload,
+  type SetStandingDirectivePayload,
+  type StartDirectivePayload,
   type StartResearchPayload,
   type SwitchProductionLinePayload,
   type ToggleArmyMotorizedSupplyPayload,
   type ToggleArrowActivePayload,
   type ToggleAutoTradePayload,
   type TogglePausePayload,
+  type TriggerEventDebugPayload,
   type UnlockManualOverridePayload,
 } from './GameCommand';
+import { createSimEffectContext } from './simEffectBridge';
 import { SeededRng } from './SeededRng';
 import type { SimNationSnapshot, WorldSnapshot } from './SnapshotCodec';
 import { BRIGADE_TEMPLATES } from '../data/brigadeTemplates';
@@ -43,6 +49,11 @@ import { ALL_PLAYABLE_NATIONS_1936, isPlayableTag } from '../data/nations1936';
 import { ArmySystem } from '../systems/armySystem';
 import type { ArmySystemSnapshot } from '../systems/armyTypes';
 import type { CombatSystemSnapshot } from '../systems/combatTypes';
+import { DirectiveSystem } from '../systems/directiveSystem';
+import type { DirectiveSystemSnapshot } from '../systems/directiveTypes';
+import type { EffectWorldContext } from '../systems/effectRunner';
+import { EventEngine, type EventStepAdapter } from '../systems/eventEngine';
+import type { EventEngineSnapshot } from '../systems/eventTypes';
 import { GovernanceSystem } from '../systems/governanceSystem';
 import type { GovernanceSnapshot } from '../systems/governanceTypes';
 import { IndustrySystem, type IndustryLawTechMods } from '../systems/industrySystem';
@@ -58,6 +69,7 @@ import type { LogisticsSnapshot } from '../systems/supplyTypes';
 import { TechSystem } from '../systems/techSystem';
 import type { TechSnapshot } from '../systems/techTypes';
 import { getWeatherMarchMultPermille, getWinterAttritionMultPermille } from '../systems/weatherSystem';
+import { WorldPoliticsState, type TerritoryOwnershipSnapshot } from '../systems/worldPoliticsState';
 
 export interface TickerDispatch {
   id: number;
@@ -89,15 +101,56 @@ export class SimEngine {
   private readonly army = new ArmySystem();
   private readonly combat = new LandCombatSystem();
   private readonly supply = new SupplyNetwork();
+  private readonly politics = new WorldPoliticsState();
+  private readonly directives = new DirectiveSystem();
+  private readonly events = new EventEngine();
+  private readonly effectCtx: EffectWorldContext;
   private fundedMotorizedTags = new Set<string>();
   private dispatches: TickerDispatch[] = [];
   private nextDispatchId = 1;
   private industryRevision = 1;
   private armyRevision = 1;
+  private directiveRevision = 1;
 
   constructor(seed = 19360101, playerTag = 'GER') {
     this.seed = seed >>> 0;
     this.rng = new SeededRng(this.seed);
+    this.effectCtx = createSimEffectContext({
+      getTick: () => this.tick,
+      getCrisisPermille: () => this.crisisPermille,
+      setCrisisPermille: (v) => { this.crisisPermille = v; },
+      getNations: () => this.nations,
+      findNation: (t) => this.findNation(t),
+      getCohesionMap: () => this.getCohesionMap(),
+      calcDailyAp: (c) => this.calcDailyAp(c),
+      onModifiersChanged: (t) => {
+        const m = this.getCombinedModifiers(t);
+        this.manpower.syncRates(t, this.governance.getBaseConscriptionPermille(t), m.conscription_rate);
+        this.tech.recomputeNationRates(t, tickToDate(this.tick).year, m.research_speed);
+        this.industry.setNationModifiers(this.buildIndustryModsMap(), this.getCohesionMap());
+        this.industryRevision += 1;
+        this.directiveRevision += 1;
+      },
+      onTerritoryChanged: () => {
+        this.recomputeSupplyNetwork(false);
+        this.army.refreshFrontlines(this.combat.getController);
+        this.combat.scanPockets(this.army);
+        this.refreshBrigadeSupplyPreview();
+        this.syncNationsFromSystems();
+        this.industryRevision += 1;
+        this.armyRevision += 1;
+        this.directiveRevision += 1;
+      },
+      governance: this.governance,
+      manpower: this.manpower,
+      tech: this.tech,
+      industry: this.industry,
+      army: this.army,
+      combat: this.combat,
+      politics: this.politics,
+      directives: this.directives,
+      events: this.events,
+    });
     this.resetScenario({ scenarioId: '1936', countryTag: playerTag, seed: this.seed, paused: true, speed: 2 });
   }
 
@@ -178,6 +231,10 @@ export class SimEngine {
 
     this.army.reset();
     this.combat.reset();
+    this.politics.reset();
+    this.directives.reset(opts.historicalAi ?? true);
+    this.events.reset();
+    this.combat.setOwnerLookup((pid) => this.politics.getOwner(pid));
     this.supply.reset();
     if (opts.demoFrontline) {
       this.army.applyDemoFrontline(opts.demoFrontline);
@@ -226,6 +283,7 @@ export class SimEngine {
 
     this.industryRevision += 1;
     this.armyRevision += 1;
+    this.directiveRevision += 1;
 
     if (opts.startDate) {
       const targetTick = dateStringToTick(opts.startDate);
@@ -235,6 +293,26 @@ export class SimEngine {
     }
     if (typeof opts.fastForwardTicks === 'number' && opts.fastForwardTicks > 0) {
       this.stepMany(opts.fastForwardTicks);
+    }
+    if (opts.demoEvent) {
+      for (const rawId of opts.demoEvent.split(',')) {
+        const eid = rawId.trim();
+        if (!eid) continue;
+        if (this.events.triggerImmediateForModal(eid, this.tick)) {
+          const pend = this.events.getSnapshot().pending;
+          if (pend && pend.options[0]) {
+            this.events.resolvePlayerOption(pend.eventId, pend.options[0].id, this.buildEventAdapter());
+          }
+        }
+      }
+      this.syncNationsFromSystems();
+      this.directiveRevision += 1;
+    }
+    if (opts.triggerEvent) {
+      if (this.events.triggerImmediateForModal(opts.triggerEvent, this.tick, this.playerTag)) {
+        this.paused = true;
+        this.directiveRevision += 1;
+      }
     }
   }
 
@@ -361,6 +439,27 @@ export class SimEngine {
     // Recalculate all active slot speeds immediately on new day / New Year's Day (元旦)
     this.tech.recomputeAllRates(d.year, (tag) => this.getCombinedModifiers(tag).research_speed);
 
+    // Batch 08 daily timed modifiers, State Directives & 28-Chain Urgent Dispatch Event Engine
+    this.politics.stepDaily(this.tick);
+    const doneDirs = this.directives.stepDaily({
+      playerTag: this.playerTag,
+      rng: this.rng,
+      effectCtx: this.effectCtx,
+      consumeDailyAp: (tag, costPermille) => {
+        const nat = this.findNation(tag);
+        if (!nat || nat.apPermille < costPermille) return false;
+        nat.apPermille -= costPermille;
+        return true;
+      },
+    });
+    for (const ev of doneDirs) {
+      if (ev.tag === this.playerTag) {
+        this.pushDispatch('info', `国家方略签批完成：《${ev.titleZh}》`, ev.tag);
+      }
+    }
+    this.events.stepDaily(this.buildEventAdapter());
+    this.directiveRevision += 1;
+
     // Batch 03 daily industrial production, construction & auto-trade settlement
     const completed = this.industry.stepDaily(this.getCohesionMap());
     // Batch 05 daily brigade training progression & deployment
@@ -386,13 +485,30 @@ export class SimEngine {
       }
     }
 
-    if (d.year === 1936 && d.month === 3 && d.day === 7) {
-      this.crisisPermille = clampInt(this.crisisPermille + 50, 0, FIXED_SCALE);
-      this.pushDispatch('alert', '莱茵兰非军事区监测到部队调动', 'GER');
-    } else if (d.day === 1 && (d.month !== 1 || d.year > 1936)) {
+    if (d.day === 1 && (d.month !== 1 || d.year > 1936)) {
       const code = 100 + (roll % 900);
       this.pushDispatch('routine', `月度参谋例行简报归档（密电 #${code}）`, this.playerTag);
     }
+  }
+
+  private buildEventAdapter(): EventStepAdapter {
+    return {
+      tick: this.tick,
+      playerTag: this.playerTag,
+      historicalAi: this.directives.historicalAi,
+      rng: this.rng,
+      effectCtx: this.effectCtx,
+      getPowerScore: (tag) => {
+        const n = this.findNation(tag);
+        return n ? n.mil * 3 + n.brigades * 2 + n.civ : 20;
+      },
+      onPauseForPlayer: () => {
+        this.paused = true;
+      },
+      onNewsDispatch: (kind, textZh, focusTag) => {
+        this.pushDispatch(kind, textZh, focusTag);
+      },
+    };
   }
 
   private findNation(tag: string): SimNationSnapshot | undefined {
@@ -403,8 +519,10 @@ export class SimEngine {
     const out = createEmptyModifiers();
     const law = this.governance.getLawModifiers(tag);
     const tech = this.tech.getTechModifiers(tag);
+    const standing = this.directives.getStandingModifiers(tag);
+    const pol = this.politics.getModifiers(tag);
     for (const k of ALL_MODIFIER_KEYS) {
-      out[k] = (law[k] + tech[k]) | 0;
+      out[k] = (law[k] + tech[k] + standing[k] + pol[k]) | 0;
     }
     return out;
   }
@@ -419,6 +537,7 @@ export class SimEngine {
         exportSharePermille: this.governance.getExportSharePermille(n.tag),
         factoryOutputModPermille: m.factory_output,
         milOutputModPermille: m.mil_output,
+        dockyardOutputModPermille: m.dockyard_output,
         buildSpeedModPermille: m.build_speed,
         milBuildSpeedModPermille: m.mil_build_speed,
         synthBuildSpeedModPermille: m.synth_build_speed,
@@ -521,6 +640,7 @@ export class SimEngine {
           this.playerTag = tag;
           this.industryRevision += 1;
           this.armyRevision += 1;
+          this.directiveRevision += 1;
           this.pushDispatch('info', `统帅部执掌切换至 ${tag}，参谋卷宗已同步更新。`, tag);
         }
         break;
@@ -744,6 +864,56 @@ export class SimEngine {
         }
         break;
       }
+      case 'START_DIRECTIVE': {
+        const { directiveId } = cmd.payload as StartDirectivePayload;
+        const actor = this.findNation(cmd.actorTag) ? cmd.actorTag : this.playerTag;
+        if (this.directives.startDirective(actor, directiveId, this.effectCtx)) {
+          this.directiveRevision += 1;
+        }
+        break;
+      }
+      case 'CANCEL_DIRECTIVE': {
+        const actor = this.findNation(cmd.actorTag) ? cmd.actorTag : this.playerTag;
+        const refunded = this.directives.cancelDirective(actor);
+        if (actor === this.playerTag) {
+          this.pushDispatch('info', `已中止当前国家方略（退还 ${refunded} 天进度留存，已耗 AP 不予返还）`, actor);
+        }
+        this.directiveRevision += 1;
+        break;
+      }
+      case 'SET_STANDING_DIRECTIVE': {
+        const { standingId } = cmd.payload as SetStandingDirectivePayload;
+        const actor = this.findNation(cmd.actorTag) ? cmd.actorTag : this.playerTag;
+        if (this.directives.setStandingDirective(actor, standingId)) {
+          this.industry.setNationModifiers(this.buildIndustryModsMap(), this.getCohesionMap());
+          this.industryRevision += 1;
+          this.directiveRevision += 1;
+        }
+        break;
+      }
+      case 'SET_HISTORICAL_AI': {
+        this.directives.historicalAi = Boolean((cmd.payload as SetHistoricalAiPayload).enabled);
+        this.directiveRevision += 1;
+        break;
+      }
+      case 'RESOLVE_EVENT_OPTION': {
+        const { eventId, optionId } = cmd.payload as ResolveEventOptionPayload;
+        if (this.events.resolvePlayerOption(eventId, optionId, this.buildEventAdapter())) {
+          this.syncNationsFromSystems();
+          this.industryRevision += 1;
+          this.armyRevision += 1;
+          this.directiveRevision += 1;
+        }
+        break;
+      }
+      case 'TRIGGER_EVENT_DEBUG': {
+        const { eventId, targetTag } = cmd.payload as TriggerEventDebugPayload;
+        if (this.events.triggerImmediateForModal(eventId, this.tick, targetTag ?? this.playerTag)) {
+          this.paused = true;
+          this.directiveRevision += 1;
+        }
+        break;
+      }
     }
   }
 
@@ -816,6 +986,9 @@ export class SimEngine {
     this.army.mixHash(mix);
     this.combat.mixHash(mix);
     this.supply.mixHash(mix);
+    this.politics.mixHash(mix);
+    this.directives.mixHash(mix);
+    this.events.mixHash(mix);
     return h >>> 0;
   }
 
@@ -851,6 +1024,42 @@ export class SimEngine {
 
   getArmyRevision(): number {
     return this.armyRevision;
+  }
+
+  getDirectiveRevision(): number {
+    return this.directiveRevision;
+  }
+
+  getTagOrder(): string[] {
+    return this.nations.map((n) => n.tag);
+  }
+
+  getDirectiveSnapshot(tag = this.playerTag): DirectiveSystemSnapshot {
+    return this.directives.getSnapshotFor(tag, this.effectCtx);
+  }
+
+  getEventSnapshot(): EventEngineSnapshot {
+    return this.events.getSnapshot();
+  }
+
+  getTerritorySnapshot(): TerritoryOwnershipSnapshot {
+    return this.politics.getSnapshot();
+  }
+
+  getDirectiveSystemForTest(): DirectiveSystem {
+    return this.directives;
+  }
+
+  getEventEngineForTest(): EventEngine {
+    return this.events;
+  }
+
+  getPoliticsForTest(): WorldPoliticsState {
+    return this.politics;
+  }
+
+  getEffectContextForTest(): EffectWorldContext {
+    return this.effectCtx;
   }
 
   getArmySnapshot(tag = this.playerTag): ArmySystemSnapshot {

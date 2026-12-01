@@ -9,10 +9,13 @@ import type { SimNationSnapshot, WorldSnapshot } from '../../sim/core/SnapshotCo
 import type { BrigadeType } from '../../sim/data/brigadeTemplates';
 import type { ArmySystemSnapshot } from '../../sim/systems/armyTypes';
 import type { CombatSystemSnapshot } from '../../sim/systems/combatTypes';
+import type { DirectiveSystemSnapshot } from '../../sim/systems/directiveTypes';
+import type { EventEngineSnapshot } from '../../sim/systems/eventTypes';
 import type { GovernanceLawId, GovernanceSlot, GovernanceSnapshot } from '../../sim/systems/governanceTypes';
 import type { BuildingType, EquipmentType, IndustrySnapshot } from '../../sim/systems/industryTypes';
 import type { LogisticsSnapshot } from '../../sim/systems/supplyTypes';
 import type { TechSnapshot } from '../../sim/systems/techTypes';
+import type { TerritoryOwnershipSnapshot } from '../../sim/systems/worldPoliticsState';
 import type { MapMode } from '../../types/map';
 
 export type OrderToolMode = 'select' | 'march' | 'frontline' | 'arrow';
@@ -44,6 +47,11 @@ export const simTechSig = signal<TechSnapshot | null>(null);
 export const simArmySig = signal<ArmySystemSnapshot | null>(null);
 export const simCombatSig = signal<CombatSystemSnapshot | null>(null);
 export const simLogisticsSig = signal<LogisticsSnapshot | null>(null);
+export const simDirectivesSig = signal<DirectiveSystemSnapshot | null>(null);
+export const simEventsSig = signal<EventEngineSnapshot | null>(null);
+export const simTerritorySig = signal<TerritoryOwnershipSnapshot | null>(null);
+export const directiveModalOpenSig = signal<boolean>(false);
+export const hoverOptionIdxSig = signal<number | null>(null);
 export const simSupplyByProvSig = signal<Uint8Array | null>(null);
 export const colorblindModeSig = signal<boolean>(false);
 
@@ -56,6 +64,9 @@ export function applyWorldSnapshot(
   army?: ArmySystemSnapshot,
   combat?: CombatSystemSnapshot,
   logistics?: LogisticsSnapshot,
+  directives?: DirectiveSystemSnapshot,
+  events?: EventEngineSnapshot,
+  territory?: TerritoryOwnershipSnapshot,
 ): void {
   const byTag: Record<string, SimNationSnapshot> = {};
   for (const n of snap.nations) byTag[n.tag] = n;
@@ -74,6 +85,12 @@ export function applyWorldSnapshot(
     if (army) simArmySig.value = army;
     if (combat) simCombatSig.value = combat;
     if (logistics) simLogisticsSig.value = logistics;
+    if (directives) {
+      simDirectivesSig.value = directives;
+      historicalAiSig.value = directives.historicalAi;
+    }
+    if (events) simEventsSig.value = events;
+    if (territory) simTerritorySig.value = territory;
     simReadySig.value = true;
   });
 }
@@ -119,4 +136,10 @@ export interface AppActions {
   toggleArmyMotorizedSupply: (armyId: number, enabled?: boolean) => void;
   toggleColorblindMode: (enabled?: boolean) => void;
   openBattleReport: (provId: number) => void;
+  openDirectiveModal: (open?: boolean) => void;
+  startDirective: (directiveId: string) => void;
+  cancelDirective: () => void;
+  setStandingDirective: (standingId: string | null) => void;
+  setHistoricalAi: (enabled: boolean) => void;
+  resolveEventOption: (eventId: string, optionId: string) => void;
 }

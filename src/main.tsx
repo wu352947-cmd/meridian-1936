@@ -39,6 +39,7 @@ import {
   applyWorldSnapshot,
   autotestModeSig,
   colorblindModeSig,
+  directiveModalOpenSig,
   industrySubTabSig,
   orderToolModeSig,
   screenModeSig,
@@ -53,6 +54,7 @@ import {
   simPlayerTagSig,
   simSeedSig,
   simSupplyByProvSig,
+  simTerritorySig,
   simTickSig,
   type AppActions,
 } from './ui/store/simStore';
@@ -225,6 +227,26 @@ async function bootstrap(): Promise<void> {
       activeDrawerSig.value = 'battle';
       syncArmyStage();
     },
+    openDirectiveModal: (open) => {
+      const next = typeof open === 'boolean' ? open : !directiveModalOpenSig.value;
+      directiveModalOpenSig.value = next;
+      if (next) activeDrawerSig.value = null;
+    },
+    startDirective: (directiveId) => {
+      sim?.startDirective(directiveId);
+    },
+    cancelDirective: () => {
+      sim?.cancelDirective();
+    },
+    setStandingDirective: (standingId) => {
+      sim?.setStandingDirective(standingId);
+    },
+    setHistoricalAi: (enabled) => {
+      sim?.setHistoricalAi(enabled);
+    },
+    resolveEventOption: (eventId, optionId) => {
+      sim?.resolveEventOption(eventId, optionId);
+    },
   };
 
   const uiRoot = document.getElementById('ui-root');
@@ -248,8 +270,11 @@ async function bootstrap(): Promise<void> {
 
   try {
     sim = new SimClient({
-      onSnapshot: (snap, dispatches, industry, governance, tech, army, combat, logistics) => {
-        applyWorldSnapshot(snap, dispatches, industry, governance, tech, army, combat, logistics);
+      onSnapshot: (snap, dispatches, industry, governance, tech, army, combat, logistics, directives, events, territory) => {
+        applyWorldSnapshot(snap, dispatches, industry, governance, tech, army, combat, logistics, directives, events, territory);
+        if (territory && stage) {
+          stage.applyOwnershipOverrides(territory.revision, territory.overrides);
+        }
         if (industry && stage) {
           stage.updateIndustryRegions(industry.regions);
         }
@@ -397,6 +422,9 @@ async function bootstrap(): Promise<void> {
     stage.setArmyVisible(harness.screen === 'game');
     if (simIndustrySig.value) {
       stage.updateIndustryRegions(simIndustrySig.value.regions);
+    }
+    if (simTerritorySig.value) {
+      stage.applyOwnershipOverrides(simTerritorySig.value.revision, simTerritorySig.value.overrides);
     }
     stage.updateSupplyOverlay(
       simSupplyByProvSig.value,
