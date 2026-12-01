@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { ALL_STAMP_ICONS, getDirectiveStampSvg } from '../src/assets/icons/directiveStamps';
+import { parseUrlHarness } from '../src/debug/urlHarness';
 import { SeededRng } from '../src/sim/core/SeededRng';
 import {
   ALL_DIRECTIVE_TREES,
@@ -12,6 +14,7 @@ import { DirectiveSystem } from '../src/sim/systems/directiveSystem';
 import { DIRECTIVE_DAILY_AP_PERMILLE } from '../src/sim/systems/directiveTypes';
 import type { EffectWorldContext } from '../src/sim/systems/effectRunner';
 import { EQUIPMENT_LIST } from '../src/sim/systems/industryTypes';
+import { buildDirectiveTreeGeometry } from '../src/ui/modals/directiveOrthogonalLayout';
 
 function createStubCtx(completedChecker: (tag: string, id: string) => boolean): EffectWorldContext {
   const noop = () => {};
@@ -216,5 +219,41 @@ describe('Batch 08 State Directive Trees & Engine Rules', () => {
     expect(ds.getStandingModifiers('GER').mil_output).toBe(100);
     expect(ds.setStandingDirective('GER', 'standing_pacification')).toBe(true);
     expect(ds.getStandingModifiers('GER').resistance_decay).toBe(3);
+  });
+
+  it('3. verifies orthogonal SVG connectors never intersect any card interior across all 7 trees, stamps are clean, and urlHarness parses triggerEvent', () => {
+    const banned = /swastika|hakenkreuz|卐|卍|fasces|ss[-_ ]?rune/i;
+    for (const icon of ALL_STAMP_ICONS) {
+      const svg = getDirectiveStampSvg(icon);
+      expect(svg.startsWith('<svg ')).toBe(true);
+      expect(banned.test(svg)).toBe(false);
+    }
+
+    for (const tree of ALL_DIRECTIVE_TREES) {
+      const geo = buildDirectiveTreeGeometry(tree.nodes);
+      const boxes = [...geo.boxes.values()];
+      for (const edge of geo.edges) {
+        for (let i = 0; i < edge.points.length - 1; i++) {
+          const [x1, y1] = edge.points[i]!;
+          const [x2, y2] = edge.points[i + 1]!;
+          const minX = Math.min(x1, x2);
+          const maxX = Math.max(x1, x2);
+          const minY = Math.min(y1, y2);
+          const maxY = Math.max(y1, y2);
+          for (const b of boxes) {
+            // Segment strictly enters interior of a card box (1px margin inside border)
+            const hitsInterior =
+              maxX > b.x + 1 && minX < b.x + b.w - 1 && maxY > b.y + 1 && minY < b.y + b.h - 1;
+            expect(hitsInterior, `Edge ${edge.key} crosses card ${b.id} in ${tree.treeId}`).toBe(false);
+          }
+        }
+      }
+    }
+
+    const parsed = parseUrlHarness('?autotest=1&scenario=1936&country=FRA&triggerEvent=munich_crisis&hoverOption=1');
+    expect(parsed.screen).toBe('game');
+    expect(parsed.country).toBe('FRA');
+    expect(parsed.triggerEvent).toBe('munich_crisis');
+    expect(parsed.hoverOption).toBe(1);
   });
 });

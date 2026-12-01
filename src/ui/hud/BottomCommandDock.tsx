@@ -4,6 +4,8 @@ import { mapModeSig } from '../mapStore';
 import {
   activeDrawerSig,
   autotestModeSig,
+  directiveModalOpenSig,
+  simDirectivesSig,
   simGovernanceSig,
   simLogisticsSig,
   simTechSig,
@@ -45,14 +47,17 @@ const MAP_LENSES: ReadonlyArray<{
 
 export function BottomCommandDock({ actions }: Props) {
   const activeDrawer = activeDrawerSig.value;
+  const dirModalOpen = directiveModalOpenSig.value;
   const activeMode = mapModeSig.value;
   const noAnim = autotestModeSig.value;
   const gov = simGovernanceSig.value;
+  const dir = simDirectivesSig.value;
   const tech = simTechSig.value;
   const logi = simLogisticsSig.value;
   const hasLawReady = gov
     ? [...gov.economyOptions, ...gov.conscriptionOptions, ...gov.tradeOptions].some((o) => o.canSwitch)
     : false;
+  const hasIdleDirective = dir ? dir.active === null : false;
   const hasIdleTechSlot = tech ? tech.slots.some((s) => s.techId === null) : true;
   const hasSupplyAlert = logi ? logi.lowSupplyBrigades + logi.starvingBrigades > 0 : false;
 
@@ -60,10 +65,10 @@ export function BottomCommandDock({ actions }: Props) {
     <nav class="walnut-dock" aria-label="参谋部公文卷宗坞站与地图透镜">
       <div class="dock-tabs" role="tablist" aria-label="F1-F6 参谋卷宗">
         {DOSSIER_TABS.map((t) => {
-          const active = activeDrawer === t.id;
+          const active = t.id === 'directives' ? (activeDrawer === 'directives' || dirModalOpen) : activeDrawer === t.id;
           const showDot =
             !active &&
-            ((t.id === 'directives' && hasLawReady) ||
+            ((t.id === 'directives' && (hasLawReady || hasIdleDirective)) ||
               (t.id === 'tech' && hasIdleTechSlot) ||
               (t.id === 'logistics' && hasSupplyAlert));
           return (
@@ -73,7 +78,19 @@ export function BottomCommandDock({ actions }: Props) {
               role="tab"
               aria-selected={active}
               class={`dossier-tab${active ? ' active' : ''}`}
-              onClick={() => actions.toggleDrawer(active ? null : t.id)}
+              onClick={() => {
+                if (t.id === 'directives') {
+                  if (dirModalOpen || activeDrawer === 'directives') {
+                    actions.openDirectiveModal(false);
+                    actions.toggleDrawer(null);
+                  } else {
+                    actions.openDirectiveModal(true);
+                  }
+                } else {
+                  actions.openDirectiveModal(false);
+                  actions.toggleDrawer(active ? null : t.id);
+                }
+              }}
               title={`${t.fkey} ${t.label}卷宗`}
             >
               <span class="tab-fkey mono-num">{t.fkey}</span>

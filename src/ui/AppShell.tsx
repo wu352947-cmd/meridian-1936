@@ -5,6 +5,8 @@ import { CreditsModal } from './CreditsModal';
 import { ProvinceInfoCard } from './ProvinceInfoCard';
 import { ScenarioSelectModal } from './ScenarioSelectModal';
 import { RightDossierDrawer } from './drawers/RightDossierDrawer';
+import { DirectiveTreeModal } from './modals/DirectiveTreeModal';
+import { DispatchEventModal } from './modals/DispatchEventModal';
 import { TechBlueprintModal } from './modals/TechBlueprintModal';
 import { ArmyCardsBar } from './hud/ArmyCardsBar';
 import { BottomCommandDock } from './hud/BottomCommandDock';
@@ -22,7 +24,14 @@ import {
   selectedProvSig,
   showCreditsSig,
 } from './mapStore';
-import { activeDrawerSig, colorblindModeSig, screenModeSig, simPlayerTagSig, type AppActions } from './store/simStore';
+import {
+  activeDrawerSig,
+  colorblindModeSig,
+  directiveModalOpenSig,
+  screenModeSig,
+  simPlayerTagSig,
+  type AppActions,
+} from './store/simStore';
 
 const DIPLO_FACTION_LEGEND: Array<{ label: string; color: string; hatch?: boolean }> = [
   { label: '协约同盟', color: '#4B7098' },
@@ -117,6 +126,7 @@ export function AppShell({ actions }: Props) {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') {
         if (showCreditsSig.value) showCreditsSig.value = false;
+        else if (directiveModalOpenSig.value) actions.openDirectiveModal(false);
         else if (activeDrawerSig.value) actions.toggleDrawer(null);
         else actions.clearSelection();
         return;
@@ -126,7 +136,17 @@ export function AppShell({ actions }: Props) {
       const fTab = FKEY_MAP[e.key];
       if (fTab && screenModeSig.value === 'game') {
         e.preventDefault();
-        actions.toggleDrawer(activeDrawerSig.value === fTab ? null : fTab);
+        if (fTab === 'directives') {
+          if (directiveModalOpenSig.value || activeDrawerSig.value === 'directives') {
+            actions.openDirectiveModal(false);
+            actions.toggleDrawer(null);
+          } else {
+            actions.openDirectiveModal(true);
+          }
+        } else {
+          actions.openDirectiveModal(false);
+          actions.toggleDrawer(activeDrawerSig.value === fTab ? null : fTab);
+        }
         return;
       }
 
@@ -206,11 +226,17 @@ export function AppShell({ actions }: Props) {
           )}
 
           <RightDossierDrawer actions={actions} onClose={() => actions.toggleDrawer(null)} />
+          <DirectiveTreeModal
+            open={directiveModalOpenSig.value}
+            onClose={() => actions.openDirectiveModal(false)}
+            actions={actions}
+          />
           <TechBlueprintModal
             open={drawer === 'tech'}
             onClose={() => actions.toggleDrawer(null)}
             actions={actions}
           />
+          <DispatchEventModal actions={actions} />
 
           <ProvinceInfoCard
             hovered={hovered}

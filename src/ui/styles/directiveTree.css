@@ -1,0 +1,174 @@
+/* Meridian 1936 — Batch 08 DirectiveTreeModal Shell, Header, Standing Bar & Inspector */
+
+.dir-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 14, 12, 0.62);
+  backdrop-filter: blur(4px);
+}
+
+.dir-sheet {
+  width: min(1332px, calc(100vw - 28px));
+  height: min(796px, calc(100vh - 68px));
+  display: flex;
+  flex-direction: column;
+  background: #1E1C1A;
+  border: 1.5px solid #A88B56;
+  border-radius: 4px;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.72),
+    inset 0 0 0 3px #1E1C1A,
+    inset 0 0 0 4px rgba(168, 139, 86, 0.34);
+  color: #F2ECE1;
+  overflow: hidden;
+}
+
+.dir-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: linear-gradient(180deg, #27231F, #1E1C1A);
+  border-bottom: 1px solid rgba(168, 139, 86, 0.52);
+  flex-shrink: 0;
+}
+
+.dir-title-block {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 310px;
+}
+
+.dir-flag {
+  border-radius: 2px;
+  border: 1px solid rgba(244, 239, 230, 0.55);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+  flex-shrink: 0;
+}
+
+.dir-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.dir-title-row h2 {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  color: #F6EFE2;
+  letter-spacing: 0.05em;
+}
+
+.dir-code {
+  font-size: 10px;
+  color: #D2B886;
+  border: 1px solid rgba(168, 139, 86, 0.55);
+  padding: 0 5px;
+  border-radius: 2px;
+}
+
+.dir-subtitle {
+  font-size: 10.5px;
+  color: #C4B9A6;
+  margin-top: 2px;
+}
+
+.dir-active-pill-wrap {
+  flex: 1;
+  min-width: 220px;
+}
+
+.dir-active-status {
+  background: #2A2520;
+  border: 1px solid rgba(197, 160, 89, 0.55);
+  border-radius: 3px;
+  padding: 4px 9px;
+}
+
+.dir-active-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #F4DEAB;
+  margin-bottom: 3px;
+}
+
+.dir-active-bar {
+  height: 5px;
+  background: #171411;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.dir-active-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #B83A2D, #D99B3B);
+}
+
+.dir-idle-status {
+  font-size: 11px;
+  color: #CFC3AE;
+  background: rgba(244, 239, 230, 0.06);
+  border: 1px dashed rgba(168, 139, 86, 0.45);
+  border-radius: 3px;
+  padding: 6px 10px;
+}
+
+.dir-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dir-hist-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #D9CEBA;
+  cursor: pointer;
+}
+
+.dir-close-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 3px;
+  border: 1px solid #6E5D42;
+  background: #2C2824;
+  color: #F4EFE6;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dir-close-btn:hover {
+  border-color: #C5A059;
+  color: #FFFFFF;
+}
+
+.dir-canvas-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background-color: #EAE1D0;
+  background-image:
+    linear-gradient(rgba(54, 43, 30, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(54, 43, 30, 0.05) 1px, transparent 1px),
+    radial-gradient(ellipse at 50% 35%, rgba(255, 251, 242, 0.55), rgba(218, 206, 186, 0.45));
+  background-size: 24px 24px, 24px 24px, 100% 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.dir-canvas {
+  position: relative;
+  flex-shrink: 0;
+}

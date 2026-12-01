@@ -13,6 +13,9 @@ import './ui/styles/armyOrders.css';
 import './ui/styles/armyCards.css';
 import './ui/styles/battleReport.css';
 import './ui/styles/logistics.css';
+import './ui/styles/directiveTree.css';
+import './ui/styles/directiveTreeCards.css';
+import './ui/styles/dispatchEvent.css';
 
 import { render } from 'preact';
 import { loadMeridianFonts } from './assets/loadFonts';
@@ -40,6 +43,7 @@ import {
   autotestModeSig,
   colorblindModeSig,
   directiveModalOpenSig,
+  hoverOptionIdxSig,
   industrySubTabSig,
   orderToolModeSig,
   screenModeSig,
@@ -70,7 +74,14 @@ async function bootstrap(): Promise<void> {
   screenModeSig.value = harness.screen;
   selectedCountrySig.value = initialTag;
   simSeedSig.value = harness.seed;
-  activeDrawerSig.value = harness.panel;
+  if (harness.panel === 'directives') {
+    directiveModalOpenSig.value = true;
+    activeDrawerSig.value = null;
+  } else {
+    directiveModalOpenSig.value = false;
+    activeDrawerSig.value = harness.panel;
+  }
+  hoverOptionIdxSig.value = harness.hoverOption;
   if (harness.subtab) industrySubTabSig.value = harness.subtab;
 
   const actions: AppActions = {
@@ -320,6 +331,8 @@ async function bootstrap(): Promise<void> {
         demoFrontline: harness.demoFrontline ?? undefined,
         mockWar: harness.mockWar ?? undefined,
         initialTraining: harness.train.length > 0 ? harness.train.map((template) => ({ template })) : undefined,
+        triggerEvent: harness.triggerEvent ?? undefined,
+        demoEvent: harness.demoEvent ?? undefined,
       }),
     ]);
 

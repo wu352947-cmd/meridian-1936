@@ -50,6 +50,9 @@ export interface UrlHarnessParams {
   about: boolean;
   colorblind: boolean;
   motorized: boolean;
+  triggerEvent: string | null;
+  demoEvent: string | null;
+  hoverOption: number | null;
 }
 
 const VALID_MODES = new Set<MapMode>([
@@ -144,6 +147,8 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     sp.has('scenario') ||
     sp.has('country') ||
     sp.has('date') ||
+    sp.has('triggerEvent') ||
+    sp.has('demoEvent') ||
     panel !== null
   ) {
     screen = 'game';
@@ -220,6 +225,14 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     }
   }
 
+  const rawTriggerEvent = sp.get('triggerEvent')?.trim() ?? '';
+  const triggerEvent = rawTriggerEvent ? rawTriggerEvent : null;
+  const rawDemoEvent = sp.get('demoEvent')?.trim() ?? '';
+  const demoEvent = rawDemoEvent ? rawDemoEvent : null;
+  const rawHoverOpt = sp.get('hoverOption');
+  const parsedHoverOpt = rawHoverOpt !== null && rawHoverOpt.trim() !== '' ? Number.parseInt(rawHoverOpt, 10) : NaN;
+  const hoverOption = Number.isFinite(parsedHoverOpt) && parsedHoverOpt >= 0 ? parsedHoverOpt : null;
+
   return {
     autotest,
     screen,
@@ -256,6 +269,9 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     about: sp.get('modal') === 'credits' || sp.get('about') === '1',
     colorblind: isFlag('cb') || isFlag('colorblind'),
     motorized: isFlag('motorized'),
+    triggerEvent,
+    demoEvent,
+    hoverOption,
   };
 }
 

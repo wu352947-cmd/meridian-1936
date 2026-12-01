@@ -1,6 +1,7 @@
 import { getFlagDataUri } from '../../assets/flags/neutralFlags';
 import { getCountryInfo } from '../../data/countries1936';
 import { formatFixedNum, formatPermillePct } from '../../sim/core/FixedMath';
+import { getDirectiveTreeForTag } from '../../sim/data/directives1936';
 import {
   CONSCRIPTION_LAW_SPECS,
   ECONOMY_LAW_SPECS,
@@ -11,6 +12,7 @@ import {
   type LawOptionStatus,
 } from '../../sim/systems/governanceTypes';
 import {
+  simDirectivesSig,
   simGovernanceSig,
   simIndustrySig,
   simPlayerTagSig,
@@ -86,11 +88,18 @@ export function GovernanceDrawer({ actions }: Props) {
   const tag = simPlayerTagSig.value;
   const gov = simGovernanceSig.value;
   const ind = simIndustrySig.value;
+  const dir = simDirectivesSig.value;
   const info = getCountryInfo(tag);
 
   if (!gov || gov.tag !== tag) {
     return <div class="drawer-body">正在同步政务与人力数据…</div>;
   }
+
+  const tree = getDirectiveTreeForTag(tag);
+  const activeNode = dir?.active ? tree.nodes.find((n) => n.id === dir.active!.id) : null;
+  const availCount = dir
+    ? Object.values(dir.nodeStatuses).filter((s) => s.status === 'available').length
+    : 0;
 
   const mp = gov.manpower;
   const mobPct = mp.maxManpower > 0 ? Math.min(100, Math.round((mp.mobilizedPool / mp.maxManpower) * 100)) : 100;
@@ -117,10 +126,34 @@ export function GovernanceDrawer({ actions }: Props) {
       </div>
 
       <div class="gov-body">
-        <div class="gov-directive-note">
-          <span class="gov-note-tag">方略树</span>
-          <span>国家方略将在后续批次实装；本卷宗开放三槽法令与人力动员。</span>
-        </div>
+        <section class="gov-slot-card">
+          <div class="gov-slot-head">
+            <h3>国家方略签批状态</h3>
+            <span class="gov-slot-note mono-num">
+              已完成 {dir ? dir.completedIds.length : 0}/{tree.nodes.length} · 可签批 {availCount} 项
+            </span>
+          </div>
+          {activeNode && dir?.active ? (
+            <div class="gov-mob-bar-wrap">
+              <div class="gov-mob-bar-track">
+                <div class="gov-mob-bar-fill" style={`width:${Math.round(dir.active.progressPermille / 10)}%`} />
+                <span class="gov-mob-bar-label mono-num">
+                  {activeNode.title} · {dir.active.elapsedDays}/{dir.active.totalDays} 天
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div class="gov-law-effect">当前未签批国家方略（日耗 0.5 AP，耗时 28/42 天）。</div>
+          )}
+          <button
+            type="button"
+            class="staff-btn"
+            style="width:100%;justify-content:center;padding:5px 8px;"
+            onClick={() => actions.openDirectiveModal(true)}
+          >
+            打开国家方略树全貌（含互斥与常设栏）▸
+          </button>
+        </section>
 
         <section class="gov-mp-card">
           <div class="gov-slot-head">
