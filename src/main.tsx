@@ -594,6 +594,7 @@ async function bootstrap(): Promise<void> {
         demoEncircleWipeout: harness.demoEncircleWipeout || undefined,
         armyPosture: harness.armyPosture ?? undefined,
         demoRecall: harness.demoRecall ?? undefined,
+        stressPreset: harness.stress ?? undefined,
       }),
     ]);
 

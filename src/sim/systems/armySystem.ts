@@ -997,11 +997,15 @@ export class ArmySystem {
     startStrengthPermille?: number;
     provinceId: number;
     armyNameZh?: string;
+    armyId?: number | null;
+    slots?: readonly BrigadeType[];
     sourceId: string;
     verified: boolean;
   }): DivisionState {
     let destArmy =
-      this.armies.find((a) => a.owner === opts.owner && a.divisionIds.length < MAX_ARMY_DIVISIONS) ?? null;
+      (opts.armyId !== undefined && opts.armyId !== null ? this.armyById.get(opts.armyId) : null) ??
+      this.armies.find((a) => a.owner === opts.owner && a.divisionIds.length < MAX_ARMY_DIVISIONS) ??
+      null;
     if (!destArmy) {
       const ownArmies = this.armies.filter((a) => a.owner === opts.owner);
       const agId = this.armyGroups.find((g) => g.owner === opts.owner)?.id ?? null;
@@ -1022,10 +1026,35 @@ export class ArmySystem {
       startStrengthPermille: opts.startStrengthPermille,
       startOrgPermille: opts.cadre === 'cadre' ? 750 : 1000,
       armyId: destArmy.id,
+      slots: opts.slots,
       sourceId: opts.sourceId,
       verified: opts.verified,
       provinceId: opts.provinceId,
     });
+  }
+
+  /** Synthetic stress helper: append a brigade into an existing division (stressPresets only). */
+  appendBrigadeToDivision(divisionId: number, template: BrigadeType): BrigadeState | null {
+    const div = this.divisionById.get(divisionId);
+    if (!div || div.brigadeIds.length === 0) return null;
+    const anchor = this.brigadeById.get(div.brigadeIds[0]!);
+    if (!anchor) return null;
+    const b = this.spawnBrigadeInternal(
+      div.owner,
+      template,
+      anchor.provinceId,
+      null,
+      anchor.orgPermille,
+      anchor.strengthPermille,
+      div.id,
+    );
+    div.brigadeIds.push(b.id);
+    b.armyId = div.armyId;
+    if (div.armyId !== null) {
+      const a = this.armyById.get(div.armyId);
+      if (a && !a.brigadeIds.includes(b.id)) a.brigadeIds.push(b.id);
+    }
+    return b;
   }
 
   spawnEventBrigade(

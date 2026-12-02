@@ -80,6 +80,10 @@ export interface UrlHarnessParams {
   // Sandbox Batch S1 harness parameters
   selectDivision: number | null;
   demoRecall: number | null;
+  // Sandbox Batch S2 harness parameters
+  stress: string | null;
+  perf: boolean;
+  expandStackProv: number | null;
 }
 
 const VALID_MODES = new Set<MapMode>([
@@ -193,6 +197,7 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     sp.has('demoBreakout') ||
     sp.has('demoEncircleWipeout') ||
     sp.has('mockWar') ||
+    sp.has('stress') ||
     panel !== null
   ) {
     screen = 'game';
@@ -313,6 +318,10 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
   const armyPosture = rawPosture ? rawPosture : null;
   const selectDivision = parseIntOrNull(sp.get('selectDivision'));
   const demoRecall = parseIntOrNull(sp.get('demoRecall'));
+  const rawStress = sp.get('stress')?.trim().toLowerCase() ?? '';
+  const stress = rawStress ? rawStress : null;
+  const perf = isFlag('perf');
+  const expandStackProv = parseIntOrNull(sp.get('expandStackProv'));
 
   return {
     autotest,
@@ -375,6 +384,9 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     armyPosture,
     selectDivision,
     demoRecall,
+    stress,
+    perf,
+    expandStackProv,
   };
 }
 

@@ -100,6 +100,7 @@ export interface InitScenarioPayload {
   demoEncircleWipeout?: boolean;
   armyPosture?: string;
   demoRecall?: number;
+  stressPreset?: string;
 }
 
 export interface SelectCountryPayload {

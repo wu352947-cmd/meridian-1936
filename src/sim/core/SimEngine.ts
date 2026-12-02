@@ -88,6 +88,7 @@ import { LandCombatSystem } from '../systems/landCombatSystem';
 import { buildLogisticsSnapshot, resolveMotorizedSupplyFunding } from '../systems/logisticsSnapshot';
 import { ManpowerSystem } from '../systems/manpowerSystem';
 import { applyMockWarPreset } from '../systems/mockWarPresets';
+import { applyLateWarStressPreset, isValidStressPreset, STRESS_LATE_WAR_DATE } from '../systems/stressPresets';
 import { ALL_MODIFIER_KEYS, createEmptyModifiers, type NationModifiers } from '../systems/modifierTypes';
 import { PeaceConferenceSystem } from '../systems/peaceConferenceSystem';
 import type { PeaceConferenceSnapshot } from '../systems/peaceConferenceTypes';
@@ -339,8 +340,10 @@ export class SimEngine {
     this.armyRevision += 1;
     this.directiveRevision += 1;
 
-    if (opts.startDate) {
-      const targetTick = dateStringToTick(opts.startDate);
+    const effectiveStartDate =
+      opts.startDate ?? (isValidStressPreset(opts.stressPreset) ? STRESS_LATE_WAR_DATE : undefined);
+    if (effectiveStartDate) {
+      const targetTick = dateStringToTick(effectiveStartDate);
       if (targetTick !== null && targetTick > 0) {
         this.isDateSkipping = true;
         try {
@@ -360,6 +363,29 @@ export class SimEngine {
         this.directiveRevision += 1;
         this.diplomacyRevision += 1;
       }
+    }
+
+    if (isValidStressPreset(opts.stressPreset)) {
+      this.combat.reset();
+      this.combat.setOwnerLookup((pid) => this.politics.getOwner(pid));
+      const summary = applyLateWarStressPreset(this.army, this.combat, this.tick, (tag) => {
+        this.governance.setWarFlags(tag, { atWar: true });
+      });
+      this.recomputeSupplyNetwork(false);
+      this.refreshBrigadeSupplyPreview();
+      // Step 2 real 6-hour combat ticks so all ~80 battles emit live snapshots and clock advances
+      this.stepMany(2);
+      this.events.clearPendingModals();
+      this.paused = opts.paused ?? true;
+      this.syncNationsFromSystems();
+      this.pushDispatch(
+        'info',
+        `${summary.labelZh}：${summary.divisions} 师 / ${summary.brigades} 旅 / ${summary.battlesStarted} 场并发战斗`,
+        this.playerTag,
+      );
+      this.armyRevision += 1;
+      this.industryRevision += 1;
+      this.diplomacyRevision += 1;
     }
 
     // Combat Batch B: apply mockWar / posture AFTER genuine date fast-forward (e.g., 1939-09-01)
