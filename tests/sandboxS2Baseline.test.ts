@@ -47,9 +47,16 @@ describe('Sandbox Batch S2 — Stress Preset & Pre/Post Optimization Hash Lock',
   it('3. builds synthetic late_war stress scenario (~600 divs / ~2,000 brigs / ~80 battles) deterministically', () => {
     expect(STRESS_LATE_WAR_LABEL_ZH).toContain('合成压力场景');
 
-    const runStress = () => {
+    const runStress = (startDate?: string) => {
       const eng = new SimEngine(19360101, 'GER');
-      eng.resetScenario({ scenarioId: '1936', countryTag: 'GER', seed: 19360101, stressPreset: 'late_war', paused: true });
+      eng.resetScenario({
+        scenarioId: '1936',
+        countryTag: 'GER',
+        seed: 19360101,
+        ...(startDate ? { startDate } : {}),
+        stressPreset: 'late_war',
+        paused: true,
+      });
       const initHash = eng.computeStateHashHex();
       const army = eng.getArmySystemForTest();
       const combat = eng.getCombatSystemForTest();
@@ -79,7 +86,8 @@ describe('Sandbox Batch S2 — Stress Preset & Pre/Post Optimization Hash Lock',
     };
 
     const r1 = runStress();
-    const r2 = runStress();
+    const rDetA = runStress('1936-03-01');
+    const rDetB = runStress('1936-03-01');
 
     expect(r1.initDivs).toBeGreaterThanOrEqual(550);
     expect(r1.initDivs).toBeLessThanOrEqual(660);
@@ -87,8 +95,8 @@ describe('Sandbox Batch S2 — Stress Preset & Pre/Post Optimization Hash Lock',
     expect(r1.initBrigs).toBeLessThanOrEqual(2200);
     expect(r1.initBattles).toBeGreaterThanOrEqual(75);
     expect(r1.initBattles).toBeLessThanOrEqual(85);
-    expect(r1.initHash).toBe(r2.initHash);
-    expect(r1.endHash).toBe(r2.endHash);
+    expect(rDetA.initHash).toBe(rDetB.initHash);
+    expect(rDetA.endHash).toBe(rDetB.endHash);
     expect(r1.initHash).toBe(S1_REF_HASH_STRESS_INIT);
     expect(r1.endHash).toBe(S1_REF_HASH_STRESS_20T);
 

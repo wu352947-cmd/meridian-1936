@@ -57,6 +57,34 @@ export interface FindPathOptions {
 }
 
 const DIST_TIME_FACTOR = 2600;
+const MAX_PROV_SLOT = 1024;
+const HEAP_CAP = 4096;
+
+// Reusable flat TypedArray workspace for zero-GC deterministic A* (generation-stamped O(1) reset)
+const astarSeenStamp = new Int32Array(MAX_PROV_SLOT);
+const astarClosedStamp = new Int32Array(MAX_PROV_SLOT);
+const astarG = new Int32Array(MAX_PROV_SLOT);
+const astarCameFrom = new Int32Array(MAX_PROV_SLOT);
+const heapId = new Int32Array(HEAP_CAP);
+const heapF = new Int32Array(HEAP_CAP);
+const heapG = new Int32Array(HEAP_CAP);
+let astarStamp = 0;
+
+function heapLess(a: number, b: number): boolean {
+  const fa = heapF[a]!;
+  const fb = heapF[b]!;
+  if (fa !== fb) return fa < fb;
+  const ga = heapG[a]!;
+  const gb = heapG[b]!;
+  if (ga !== gb) return ga < gb;
+  return heapId[a]! < heapId[b]!;
+}
+
+function heapSwap(a: number, b: number): void {
+  const ti = heapId[a]!; heapId[a] = heapId[b]!; heapId[b] = ti;
+  const tf = heapF[a]!; heapF[a] = heapF[b]!; heapF[b] = tf;
+  const tg = heapG[a]!; heapG[a] = heapG[b]!; heapG[b] = tg;
+}
 
 export function calcEffectiveSpeedTenth(speedTenth: number, speedModPermille = 0): number {
   const mult = clampInt(FIXED_SCALE + speedModPermille, 500, 3000);
@@ -96,66 +124,93 @@ export function findLandPath(opts: FindPathOptions): PathResult | null {
   const { startProvId, goalProvId, ownerTag, speedTenth, speedModPermille = 0, hostileTags, accessTags, getController, forbiddenProvIds } = opts;
   const start = getSimProvince(startProvId);
   const goal = getSimProvince(goalProvId);
-  if (!start || !goal) return null;
+  if (!start || !goal || startProvId < 0 || startProvId >= MAX_PROV_SLOT || goalProvId < 0 || goalProvId >= MAX_PROV_SLOT) return null;
   if (startProvId === goalProvId) {
     return canTraverse(goal, ownerTag, hostileTags, accessTags, getController, forbiddenProvIds) ? { path: [], totalTicksFixed: 0 } : null;
   }
   if (!canTraverse(goal, ownerTag, hostileTags, accessTags, getController, forbiddenProvIds)) return null;
 
   const maxSpeedTenth = calcEffectiveSpeedTenth(speedTenth, speedModPermille);
+  const goalCx = goal.cx;
+  const goalCy = goal.cy;
   const heuristic = (p: SimProvince): number => {
-    const d = Math.round(Math.hypot(goal.cx - p.cx, goal.cy - p.cy));
+    const d = Math.round(Math.hypot(goalCx - p.cx, goalCy - p.cy));
     return Math.floor((d * DIST_TIME_FACTOR) / maxSpeedTenth);
   };
 
-  const gScore = new Map<number, number>([[startProvId, 0]]);
-  const fScore = new Map<number, number>([[startProvId, heuristic(start)]]);
-  const cameFrom = new Map<number, number>();
-  const closed = new Set<number>();
-  const open: number[] = [startProvId];
-  const inOpen = new Set<number>([startProvId]);
+  astarStamp += 1;
+  if (astarStamp >= 0x7ffffff0) {
+    astarSeenStamp.fill(0);
+    astarClosedStamp.fill(0);
+    astarStamp = 1;
+  }
+  const stamp = astarStamp;
 
-  while (open.length > 0) {
+  astarSeenStamp[startProvId] = stamp;
+  astarG[startProvId] = 0;
+  astarCameFrom[startProvId] = -1;
+
+  let heapSize = 0;
+  const pushHeap = (id: number, f: number, g: number): void => {
+    if (heapSize >= HEAP_CAP) return;
+    let i = heapSize++;
+    heapId[i] = id;
+    heapF[i] = f;
+    heapG[i] = g;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (!heapLess(i, p)) break;
+      heapSwap(i, p);
+      i = p;
+    }
+  };
+
+  pushHeap(startProvId, heuristic(start), 0);
+
+  while (heapSize > 0) {
     // Deterministic min extraction: smallest f, then smallest g, then smallest provId
-    let bestIdx = 0;
-    let curId = open[0]!;
-    let bestF = fScore.get(curId) ?? Infinity;
-    let bestG = gScore.get(curId) ?? Infinity;
-    for (let i = 1; i < open.length; i++) {
-      const id = open[i]!;
-      const f = fScore.get(id) ?? Infinity;
-      const g = gScore.get(id) ?? Infinity;
-      if (f < bestF || (f === bestF && (g < bestG || (g === bestG && id < curId)))) {
-        bestIdx = i;
-        curId = id;
-        bestF = f;
-        bestG = g;
+    const curId = heapId[0]!;
+    const poppedG = heapG[0]!;
+    heapSize -= 1;
+    if (heapSize > 0) {
+      heapId[0] = heapId[heapSize]!;
+      heapF[0] = heapF[heapSize]!;
+      heapG[0] = heapG[heapSize]!;
+      let i = 0;
+      while (true) {
+        const l = (i << 1) + 1;
+        const r = l + 1;
+        let sm = i;
+        if (l < heapSize && heapLess(l, sm)) sm = l;
+        if (r < heapSize && heapLess(r, sm)) sm = r;
+        if (sm === i) break;
+        heapSwap(i, sm);
+        i = sm;
       }
     }
 
-    open.splice(bestIdx, 1);
-    inOpen.delete(curId);
+    if (astarClosedStamp[curId] === stamp || poppedG !== astarG[curId]) continue;
 
     if (curId === goalProvId) {
       const path: number[] = [];
-      let trace: number | undefined = goalProvId;
-      while (trace !== undefined && trace !== startProvId) {
+      let trace = goalProvId;
+      while (trace >= 0 && trace !== startProvId) {
         path.push(trace);
-        trace = cameFrom.get(trace);
+        trace = astarCameFrom[trace]!;
       }
       path.reverse();
-      return { path, totalTicksFixed: gScore.get(goalProvId) ?? 0 };
+      return { path, totalTicksFixed: astarG[goalProvId]! };
     }
 
-    closed.add(curId);
+    astarClosedStamp[curId] = stamp;
     const curProv = getSimProvince(curId)!;
-    const curG = gScore.get(curId) ?? 0;
+    const curG = astarG[curId]!;
 
     const curCtrl = getController ? getController(curProv.id) : curProv.owner;
     const inNeutralTransit = curCtrl !== ownerTag && Boolean(accessTags?.has(curCtrl)) && !hostileTags?.has(curCtrl);
 
     for (const nbId of curProv.neighbors) {
-      if (closed.has(nbId)) continue;
+      if (nbId < 0 || nbId >= MAX_PROV_SLOT || astarClosedStamp[nbId] === stamp) continue;
       const nb = getSimProvince(nbId);
       if (!nb || !canTraverse(nb, ownerTag, hostileTags, accessTags, getController, forbiddenProvIds)) continue;
       const nbCtrl = getController ? getController(nb.id) : nb.owner;
@@ -164,15 +219,11 @@ export function findLandPath(opts: FindPathOptions): PathResult | null {
 
       const stepCost = calcEdgeMarchTicksFixed(curProv, nb, speedTenth, speedModPermille);
       const tentG = curG + stepCost;
-      const prevG = gScore.get(nbId);
-      if (prevG === undefined || tentG < prevG) {
-        cameFrom.set(nbId, curId);
-        gScore.set(nbId, tentG);
-        fScore.set(nbId, tentG + heuristic(nb));
-        if (!inOpen.has(nbId)) {
-          open.push(nbId);
-          inOpen.add(nbId);
-        }
+      if (astarSeenStamp[nbId] !== stamp || tentG < astarG[nbId]!) {
+        astarSeenStamp[nbId] = stamp;
+        astarCameFrom[nbId] = curId;
+        astarG[nbId] = tentG;
+        pushHeap(nbId, tentG + heuristic(nb), tentG);
       }
     }
   }

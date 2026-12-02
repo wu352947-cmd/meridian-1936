@@ -49,6 +49,7 @@ export class LandCombatSystem {
   private wars = new Set<string>();
   private controllers = new Map<number, string>();
   private ownerLookup: ((provId: number) => string) | null = null;
+  private onTraversalRulesChanged: (() => void) | null = null;
   private fortOverrides = new Map<number, number>();
   private battles = new Map<number, ActiveBattleState>();
   private pockets: EncircledPocketSnap[] = [];
@@ -83,9 +84,17 @@ export class LandCombatSystem {
     this.ownerLookup = fn;
   }
 
+  setTraversalRulesListener(fn: () => void): void {
+    this.onTraversalRulesChanged = fn;
+  }
+
   declareWar(tagA: string, tagB: string): void {
     if (!tagA || !tagB || tagA === tagB) return;
-    this.wars.add(warKey(tagA, tagB));
+    const k = warKey(tagA, tagB);
+    if (!this.wars.has(k)) {
+      this.wars.add(k);
+      this.onTraversalRulesChanged?.();
+    }
   }
 
   whitePeace(tagA: string, tagB: string, army?: ArmySystem): void {
@@ -111,6 +120,7 @@ export class LandCombatSystem {
         this.controllers.delete(pid);
       }
     }
+    this.onTraversalRulesChanged?.();
   }
 
   private getOwnerOf(provId: number): string {
@@ -149,12 +159,14 @@ export class LandCombatSystem {
   setController(provId: number, newController: string): void {
     const owner = this.getOwnerOf(provId);
     if (!owner) return;
+    const prev = this.getController(provId);
     if (owner === newController) this.controllers.delete(provId);
     else this.controllers.set(provId, newController);
+    if (prev !== newController) this.onTraversalRulesChanged?.();
   }
 
   clearControllerOverride(provId: number): void {
-    this.controllers.delete(provId);
+    if (this.controllers.delete(provId)) this.onTraversalRulesChanged?.();
   }
 
   setFortLevelOverride(provId: number, level: number): void {
@@ -251,7 +263,7 @@ export class LandCombatSystem {
         launched += 1;
       } else if (res === 'occupy_empty') {
         const spd = army.getArmySpeedMod(b.owner, b.armyId, baseSpeedMod);
-        if (assignBrigadePath(b, targetProvId, spd, true, hostile, this.getController)) {
+        if (assignBrigadePath(b, targetProvId, spd, true, hostile, this.getController, undefined, undefined, army.pathCache)) {
           launched += 1;
         }
       }
@@ -281,7 +293,7 @@ export class LandCombatSystem {
           const res = this.startOrJoinAttack(b, targetPid, tick, army);
           if (res === 'occupy_empty') {
             const spd = army.getArmySpeedMod(b.owner, b.armyId, adapter.getModifiers(b.owner).army_speed);
-            assignBrigadePath(b, targetPid, spd, false, this.getHostileTagsFor(b.owner), this.getController);
+            assignBrigadePath(b, targetPid, spd, false, this.getHostileTagsFor(b.owner), this.getController, undefined, undefined, army.pathCache);
           }
           if (res !== 'invalid') changed = true;
         },
@@ -440,7 +452,7 @@ export class LandCombatSystem {
         d.entrenchPermille = 0;
         d.planPermille = 0;
         d.manualOverride = false;
-        const ok = assignBrigadePath(d, retreatTarget, spdMod, false, undefined, this.getController);
+        const ok = assignBrigadePath(d, retreatTarget, spdMod, false, undefined, this.getController, undefined, undefined, army.pathCache);
         if (ok) d.retreating = true;
         else d.provinceId = retreatTarget;
       }

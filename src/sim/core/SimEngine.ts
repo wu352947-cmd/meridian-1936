@@ -169,6 +169,7 @@ export class SimEngine {
         this.directiveRevision += 1;
       },
       onTerritoryChanged: () => {
+        this.army.invalidatePathCache();
         this.recomputeSupplyNetwork(false);
         this.army.refreshFrontlines(this.combat.getController);
         this.combat.scanPockets(this.army);
@@ -180,10 +181,12 @@ export class SimEngine {
         this.diplomacyRevision += 1;
       },
       onWarOpened: (att, def) => {
+        this.army.invalidatePathCache();
         recordWarPairInLedger(this.diplomacy, att, def, this.tick);
         this.diplomacyRevision += 1;
       },
       onWarClosed: (a, b) => {
+        this.army.invalidatePathCache();
         clearWarPairInLedger(this.diplomacy, a, b);
         this.diplomacyRevision += 1;
       },
@@ -198,6 +201,7 @@ export class SimEngine {
       directives: this.directives,
       events: this.events,
     });
+    this.combat.setTraversalRulesListener(() => this.army.invalidatePathCache());
     this.resetScenario({ scenarioId: '1936', countryTag: playerTag, seed: this.seed, paused: true, speed: 2 });
   }
 
@@ -789,6 +793,7 @@ export class SimEngine {
       },
     });
     for (const ev of doneDirs) {
+      if (ev.directiveId === 'ger_rhineland') this.army.invalidatePathCache();
       if (ev.tag === this.playerTag) {
         this.pushDispatch('info', `国家方略签批完成：《${ev.titleZh}》`, ev.tag);
       }
@@ -1414,6 +1419,9 @@ export class SimEngine {
       }
       default: {
         if (cmd.type === 'DECLARE_WAR_CONFIRM') this.warPreviewTarget = null;
+        if (cmd.type === 'DIPLO_ACTION' || cmd.type === 'DECLARE_WAR_CONFIRM' || cmd.type === 'PEACE_FINALIZE') {
+          this.army.invalidatePathCache();
+        }
         handleDiplomacyCommand(cmd, this.buildDiplomacyHost());
         break;
       }
@@ -1438,6 +1446,7 @@ export class SimEngine {
       bumpDiplomacyRevision: () => { this.diplomacyRevision += 1; },
       bumpIndustryRevision: () => { this.industryRevision += 1; },
       onTerritoryChanged: () => {
+        this.army.invalidatePathCache();
         syncDiplomacyEconomy(this.buildDiplomacyHost());
         this.recomputeSupplyNetwork(false);
         this.army.refreshFrontlines(this.combat.getController);
@@ -1685,6 +1694,11 @@ export class SimEngine {
 
   getLogisticsSnapshot(tag = this.playerTag): LogisticsSnapshot {
     return buildLogisticsSnapshot(tag, this.army, this.industry, this.supply, this.fundedMotorizedTags);
+  }
+
+  /** Test & equivalence hook: toggle legacy uncached per-brigade pathfinding mode. */
+  setLegacyPathMode(enabled: boolean): void {
+    this.army.setLegacyPathMode(enabled);
   }
 
   /** Test & scenario hooks for deterministic Batch 06/07 verification. */

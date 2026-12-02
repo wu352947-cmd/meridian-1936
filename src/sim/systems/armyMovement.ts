@@ -6,7 +6,44 @@ import { FIXED_SCALE } from '../core/FixedMath';
 import { BRIGADE_TEMPLATES } from '../data/brigadeTemplates';
 import { getSimProvince } from '../data/provinces1936';
 import type { ArmySnap, ArmyState, BrigadeSnap, BrigadeState, TrainingOrderState } from './armyTypes';
-import { calcEdgeMarchTicksFixed, estimateRemainingTicks, findLandPath, findMultiLegLandPath } from './pathfinding';
+import type { DeterministicPathCache } from './pathCache';
+import {
+  calcEdgeMarchTicksFixed,
+  calcEffectiveSpeedTenth,
+  estimateRemainingTicks,
+  findLandPath,
+  findMultiLegLandPath,
+  type PathResult,
+} from './pathfinding';
+
+export function applyResolvedPathToBrigade(
+  b: BrigadeState,
+  goalProvId: number,
+  speedModPermille: number,
+  manualOverride: boolean,
+  res: PathResult | null,
+): boolean {
+  if (!res) return false;
+  if (res.path.length === 0) {
+    b.path = [];
+    b.moveProgressFixed = 0;
+    b.moveEdgeCostFixed = 0;
+    b.moveTargetProvId = null;
+    b.manualOverride = false;
+    return true;
+  }
+  const tmpl = BRIGADE_TEMPLATES[b.template];
+  const from = getSimProvince(b.provinceId)!;
+  const first = getSimProvince(res.path[0]!)!;
+  b.path = res.path.slice();
+  b.moveProgressFixed = 0;
+  b.moveEdgeCostFixed = calcEdgeMarchTicksFixed(from, first, tmpl.speedTenth, speedModPermille);
+  b.moveTargetProvId = goalProvId;
+  b.manualOverride = manualOverride;
+  b.retreating = false;
+  b.entrenchPermille = 0;
+  return true;
+}
 
 export function assignBrigadePath(
   b: BrigadeState,
@@ -17,9 +54,10 @@ export function assignBrigadePath(
   getController?: (provId: number) => string,
   accessTags?: ReadonlySet<string>,
   forbiddenProvIds?: ReadonlySet<number>,
+  pathCache?: DeterministicPathCache,
 ): boolean {
   const tmpl = BRIGADE_TEMPLATES[b.template];
-  const res = findLandPath({
+  const opts = {
     startProvId: b.provinceId,
     goalProvId,
     ownerTag: b.owner,
@@ -29,27 +67,59 @@ export function assignBrigadePath(
     accessTags,
     getController,
     forbiddenProvIds,
-  });
-  if (!res) return false;
-  if (res.path.length === 0) {
-    b.path = [];
-    b.moveProgressFixed = 0;
-    b.moveEdgeCostFixed = 0;
-    b.moveTargetProvId = null;
-    b.manualOverride = false;
-    return true;
-  }
+  };
+  const res = pathCache ? pathCache.findLandPath(opts) : findLandPath(opts);
+  return applyResolvedPathToBrigade(b, goalProvId, speedModPermille, manualOverride, res);
+}
 
-  const from = getSimProvince(b.provinceId)!;
-  const first = getSimProvince(res.path[0]!)!;
-  b.path = res.path;
-  b.moveProgressFixed = 0;
-  b.moveEdgeCostFixed = calcEdgeMarchTicksFixed(from, first, tmpl.speedTenth, speedModPermille);
-  b.moveTargetProvId = goalProvId;
-  b.manualOverride = manualOverride;
-  b.retreating = false;
-  b.entrenchPermille = 0;
-  return true;
+/**
+ * Division-shared path assignment: brigades of the same division at the same start province
+ * marching to the same goal with the same effective speed share a single A* query.
+ */
+export function assignBrigadesSharedPath(
+  brigades: readonly BrigadeState[],
+  goalProvId: number,
+  getSpeedMod: (b: BrigadeState) => number,
+  manualOverride: boolean,
+  hostileTags?: ReadonlySet<string>,
+  getController?: (provId: number) => string,
+  accessTags?: ReadonlySet<string>,
+  forbiddenProvIds?: ReadonlySet<number>,
+  pathCache?: DeterministicPathCache,
+): number {
+  const localDivMemo = pathCache?.legacyBypass ? null : new Map<string, PathResult | null>();
+  let moved = 0;
+  for (const b of brigades) {
+    const spd = getSpeedMod(b);
+    const tmpl = BRIGADE_TEMPLATES[b.template];
+    const effSpd = calcEffectiveSpeedTenth(tmpl.speedTenth, spd);
+    const divKey =
+      localDivMemo && b.divisionId !== null
+        ? `${b.divisionId}|${b.provinceId}|${goalProvId}|${effSpd}`
+        : null;
+    let res: PathResult | null;
+    if (divKey !== null && localDivMemo!.has(divKey)) {
+      res = localDivMemo!.get(divKey) ?? null;
+    } else {
+      const opts = {
+        startProvId: b.provinceId,
+        goalProvId,
+        ownerTag: b.owner,
+        speedTenth: tmpl.speedTenth,
+        speedModPermille: spd,
+        hostileTags,
+        accessTags,
+        getController,
+        forbiddenProvIds,
+      };
+      res = pathCache ? pathCache.findLandPath(opts) : findLandPath(opts);
+      if (divKey !== null) localDivMemo!.set(divKey, res);
+    }
+    if (applyResolvedPathToBrigade(b, goalProvId, spd, manualOverride, res)) {
+      moved += 1;
+    }
+  }
+  return moved;
 }
 
 export function assignBrigadeViaPath(
@@ -61,9 +131,10 @@ export function assignBrigadeViaPath(
   getController?: (provId: number) => string,
   accessTags?: ReadonlySet<string>,
   forbiddenProvIds?: ReadonlySet<number>,
+  pathCache?: DeterministicPathCache,
 ): boolean {
   const tmpl = BRIGADE_TEMPLATES[b.template];
-  const res = findMultiLegLandPath({
+  const opts = {
     startProvId: b.provinceId,
     waypointProvIds,
     ownerTag: b.owner,
@@ -73,7 +144,8 @@ export function assignBrigadeViaPath(
     accessTags,
     getController,
     forbiddenProvIds,
-  });
+  };
+  const res = pathCache ? pathCache.findMultiLegLandPath(opts) : findMultiLegLandPath(opts);
   if (!res) return false;
   if (res.path.length === 0) {
     b.path = [];

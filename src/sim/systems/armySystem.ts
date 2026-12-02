@@ -23,6 +23,7 @@ import { getOpeningOobForNation, resolveOpeningDivisionProvince } from '../data/
 import { getCapitalProvince, getLandNeighborTags, getSimProvince } from '../data/provinces1936';
 import {
   assignBrigadePath,
+  assignBrigadesSharedPath,
   assignBrigadeViaPath,
   mixArmyStateHash,
   stepBrigadesMovementTick,
@@ -30,6 +31,7 @@ import {
   toBrigadeSnap,
   type StepEnterDecision,
 } from './armyMovement';
+import { DeterministicPathCache, type PathCacheStats } from './pathCache';
 import {
   buildFrontlineOrder,
   buildOffensiveArrowOrder,
@@ -111,6 +113,20 @@ export class ArmySystem {
   private brigadeOrdinalByTag = new Map<string, number>();
   private newDivOrdinalByTag = new Map<string, number>();
   private recalledOrdinalByTag = new Map<string, number>();
+  readonly pathCache = new DeterministicPathCache();
+
+  invalidatePathCache(): void {
+    this.pathCache.invalidate();
+  }
+
+  getPathCacheStats(): PathCacheStats {
+    return this.pathCache.getStats();
+  }
+
+  setLegacyPathMode(enabled: boolean): void {
+    this.pathCache.legacyBypass = enabled;
+    if (enabled) this.pathCache.invalidate();
+  }
 
   reset(): void {
     this.brigades = [];
@@ -135,6 +151,7 @@ export class ArmySystem {
     this.brigadeOrdinalByTag.clear();
     this.newDivOrdinalByTag.clear();
     this.recalledOrdinalByTag.clear();
+    this.pathCache.reset();
 
     for (const profile of getAllOpeningNationProfiles()) {
       const oob = getOpeningOobForNation(profile);
@@ -466,16 +483,22 @@ export class ArmySystem {
     accessTags?: ReadonlySet<string>,
     forbiddenProvIds?: ReadonlySet<number>,
   ): number {
-    let moved = 0;
+    const eligible: BrigadeState[] = [];
     for (const bid of brigadeIds) {
       const b = this.brigadeById.get(bid);
-      if (!b || b.owner !== owner || b.retreating) continue;
-      const spd = this.getArmySpeedMod(owner, b.armyId, speedModPermille);
-      if (assignBrigadePath(b, targetProvId, spd, true, hostileTags, getController, accessTags, forbiddenProvIds)) {
-        moved += 1;
-      }
+      if (b && b.owner === owner && !b.retreating) eligible.push(b);
     }
-    return moved;
+    return assignBrigadesSharedPath(
+      eligible,
+      targetProvId,
+      (b) => this.getArmySpeedMod(owner, b.armyId, speedModPermille),
+      true,
+      hostileTags,
+      getController,
+      accessTags,
+      forbiddenProvIds,
+      this.pathCache,
+    );
   }
 
   marchBrigadesVia(
@@ -494,7 +517,19 @@ export class ArmySystem {
       const b = this.brigadeById.get(bid);
       if (!b || b.owner !== owner || b.retreating) continue;
       const spd = this.getArmySpeedMod(owner, b.armyId, speedModPermille);
-      if (assignBrigadeViaPath(b, waypointProvIds, spd, true, hostileTags, getController, accessTags, forbiddenProvIds)) {
+      if (
+        assignBrigadeViaPath(
+          b,
+          waypointProvIds,
+          spd,
+          true,
+          hostileTags,
+          getController,
+          accessTags,
+          forbiddenProvIds,
+          this.pathCache,
+        )
+      ) {
         moved += 1;
       }
     }
@@ -699,7 +734,7 @@ export class ArmySystem {
       if (!b || b.manualOverride || b.inCombatBattleId !== null || b.retreating) continue;
       if (b.provinceId === targetProvId && b.path.length === 0) continue;
       if (b.moveTargetProvId === targetProvId) continue;
-      assignBrigadePath(b, targetProvId, spd, false, undefined, getController);
+      assignBrigadePath(b, targetProvId, spd, false, undefined, getController, undefined, undefined, this.pathCache);
     }
   }
 
