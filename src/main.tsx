@@ -918,6 +918,7 @@ async function bootstrap(): Promise<void> {
     const liveStage = stage;
     window.__MERIDIAN_DEBUG__ = {
       setCamera: (x, y, zoom) => liveStage.setCamera(x, y, zoom),
+      getCamera: () => liveStage.getCamera(),
       selectProvince: (id) => liveStage.selectProvince(id),
       hoverProvince: (id) => liveStage.hoverProvince(id),
       setMapMode: (m) => actions.setMode(m),

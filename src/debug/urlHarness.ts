@@ -366,6 +366,7 @@ declare global {
     __MERIDIAN_READY__?: boolean;
     __MERIDIAN_DEBUG__?: {
       setCamera: (x: number, y: number, zoom: number) => void;
+      getCamera: () => { x: number; y: number; zoom: number };
       selectProvince: (id: number | null) => void;
       hoverProvince: (id: number | null) => void;
       setMapMode: (mode: MapMode) => void;

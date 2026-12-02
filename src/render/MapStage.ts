@@ -29,6 +29,16 @@ import type { DeclareWarPreview, DiplomacySnapshot } from '../sim/systems/diplom
 import type { RegionDynamicSnap } from '../sim/systems/industryTypes';
 import type { ActiveSupplyHubSnap } from '../sim/systems/supplyTypes';
 import type { OrderToolMode } from '../ui/store/simStore';
+import {
+  applyGestureScaleToCamera,
+  applyPinchToCamera,
+  applyWheelToCamera,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  zoomAroundScreenPoint,
+  type CameraState,
+  type PinchContact,
+} from './cameraInput';
 
 export interface MapStageCallbacks {
   onHoverProvince: (prov: ProvinceRecord | null) => void;
@@ -115,8 +125,8 @@ export class MapStage {
   private camX = 1880;
   private camY = 1580;
   private zoom = 0.62;
-  private readonly minZoom = 0.38;
-  private readonly maxZoom = 5.5;
+  private readonly minZoom = MIN_ZOOM;
+  private readonly maxZoom = MAX_ZOOM;
 
   // Drag / marquee / arrow draw state
   private dragging = false;
@@ -129,6 +139,10 @@ export class MapStage {
   private downPtrY = 0;
   private lastPtrX = 0;
   private lastPtrY = 0;
+  private activePointers = new Map<number, PinchContact & { typ: string }>();
+  private pinchActive = false;
+  private lastPinch: { a: PinchContact; b: PinchContact } | null = null;
+  private safariGestureStart: CameraState | null = null;
   private hoverScreenPtr: { x: number; y: number } | null = null;
   private mergeDragSource: CounterHitItem | null = null;
   private lastCounterClickKey = '';
@@ -362,14 +376,15 @@ export class MapStage {
   zoomBy(factor: number, screenX?: number, screenY?: number): void {
     const vw = this.app.screen.width || 1440;
     const vh = this.app.screen.height || 900;
-    const sx = screenX ?? vw * 0.5;
-    const sy = screenY ?? vh * 0.5;
-    const beforeX = (sx - this.world.position.x) / this.zoom;
-    const beforeY = (sy - this.world.position.y) / this.zoom;
-    const nextZoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.zoom * factor));
-    const nextCamX = beforeX - (sx - vw * 0.5) / nextZoom;
-    const nextCamY = beforeY - (sy - vh * 0.5) / nextZoom;
-    this.setCamera(nextCamX, nextCamY, nextZoom);
+    const next = zoomAroundScreenPoint(
+      { x: this.camX, y: this.camY, zoom: this.zoom },
+      this.zoom * factor,
+      screenX ?? vw * 0.5,
+      screenY ?? vh * 0.5,
+      vw,
+      vh,
+    );
+    this.setCamera(next.x, next.y, next.zoom);
   }
 
   setMapMode(mode: MapMode): void {
@@ -674,12 +689,80 @@ export class MapStage {
     return pid > 0 ? pid : null;
   }
 
+  private twoTouchPoints(): [PinchContact, PinchContact] | null {
+    const touches: PinchContact[] = [];
+    for (const p of this.activePointers.values()) {
+      if (p.typ === 'touch') touches.push(p);
+    }
+    const a = touches[0];
+    const b = touches[1];
+    return a && b ? [a, b] : null;
+  }
+
+  private beginPinch(): void {
+    this.pinchActive = true;
+    this.dragMoved = true;
+    this.dragging = false;
+    this.marqueeActive = false;
+    this.marqueeG.clear();
+    this.mergeDragSource = null;
+    if (this.arrowStartProvId !== null) {
+      this.arrowStartProvId = null;
+      this.frontlines.setArrowPreview(null);
+    }
+    const pair = this.twoTouchPoints();
+    this.lastPinch = pair ? { a: { ...pair[0] }, b: { ...pair[1] } } : null;
+  }
+
+  private applyActivePinch(canvas: HTMLCanvasElement): void {
+    const pair = this.twoTouchPoints();
+    if (!pair) return;
+    if (!this.lastPinch) {
+      this.lastPinch = { a: { ...pair[0] }, b: { ...pair[1] } };
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const vw = this.app.screen.width || 1440;
+    const vh = this.app.screen.height || 900;
+    const toLocal = (c: PinchContact): PinchContact => ({ x: c.x - rect.left, y: c.y - rect.top });
+    const next = applyPinchToCamera(
+      { x: this.camX, y: this.camY, zoom: this.zoom },
+      toLocal(this.lastPinch.a),
+      toLocal(this.lastPinch.b),
+      toLocal(pair[0]),
+      toLocal(pair[1]),
+      vw,
+      vh,
+    );
+    this.lastPinch = { a: { ...pair[0] }, b: { ...pair[1] } };
+    this.setCamera(next.x, next.y, next.zoom);
+  }
+
+  private capturePointer(canvas: HTMLCanvasElement, pointerId: number): void {
+    try {
+      canvas.setPointerCapture(pointerId);
+    } catch {
+      // Synthetic events (tests / screenshot harness) may lack an active pointer.
+    }
+  }
+
   private bindInput(): void {
     const canvas = this.app.canvas;
     canvas.style.cursor = 'grab';
+    canvas.style.touchAction = 'none';
+    canvas.style.userSelect = 'none';
+    (canvas.style as CSSStyleDeclaration & { webkitUserSelect?: string }).webkitUserSelect = 'none';
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
     canvas.addEventListener('pointerdown', (e) => {
+      this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, typ: e.pointerType });
+      if (e.pointerType === 'touch') e.preventDefault();
+      if (this.twoTouchPoints()) {
+        this.capturePointer(canvas, e.pointerId);
+        this.beginPinch();
+        return;
+      }
+
       const rect = canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
@@ -696,7 +779,7 @@ export class MapStage {
         const pid = this.pickAtScreen(e.clientX, e.clientY);
         if (pid) {
           this.arrowStartProvId = pid;
-          canvas.setPointerCapture(e.pointerId);
+          this.capturePointer(canvas, e.pointerId);
         }
         return;
       }
@@ -705,7 +788,7 @@ export class MapStage {
         this.marqueeActive = true;
         this.marqueeStartX = sx;
         this.marqueeStartY = sy;
-        canvas.setPointerCapture(e.pointerId);
+        this.capturePointer(canvas, e.pointerId);
         return;
       }
 
@@ -716,7 +799,7 @@ export class MapStage {
           this.downPtrX = e.clientX;
           this.downPtrY = e.clientY;
           this.dragMoved = false;
-          canvas.setPointerCapture(e.pointerId);
+          this.capturePointer(canvas, e.pointerId);
           return;
         }
       }
@@ -727,11 +810,21 @@ export class MapStage {
       this.downPtrY = e.clientY;
       this.lastPtrX = e.clientX;
       this.lastPtrY = e.clientY;
-      canvas.setPointerCapture(e.pointerId);
+      this.capturePointer(canvas, e.pointerId);
       canvas.style.cursor = 'grabbing';
-    });
+    }, { passive: false });
 
-    canvas.addEventListener('pointermove', (e) => {
+    canvas.addEventListener(
+      'pointermove',
+      (e) => {
+      const prev = this.activePointers.get(e.pointerId);
+      if (prev) this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, typ: prev.typ });
+      if (this.pinchActive) {
+        if (e.pointerType === 'touch') e.preventDefault();
+        this.applyActivePinch(canvas);
+        return;
+      }
+
       const rect = canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
@@ -787,9 +880,27 @@ export class MapStage {
         this.hoverProvince(pid);
         if (pid !== prevHov) this.emitOverlayBoxes();
       }
-    });
+    },
+      { passive: false },
+    );
 
     const endDrag = (e: PointerEvent) => {
+      this.activePointers.delete(e.pointerId);
+      if (this.pinchActive) {
+        if (!this.twoTouchPoints()) {
+          this.pinchActive = false;
+          this.lastPinch = null;
+          const rem = [...this.activePointers.values()][0];
+          if (rem) {
+            this.dragging = true;
+            this.dragMoved = true;
+            this.lastPtrX = rem.x;
+            this.lastPtrY = rem.y;
+          }
+        }
+        return;
+      }
+
       const rect = canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
@@ -901,12 +1012,58 @@ export class MapStage {
       'wheel',
       (e) => {
         e.preventDefault();
+        // Safari pinch also fires gesture* events; skip ctrl+wheel while a gesture is active.
+        if (this.safariGestureStart) return;
         const rect = canvas.getBoundingClientRect();
-        const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
-        this.zoomBy(factor, e.clientX - rect.left, e.clientY - rect.top);
+        const vw = this.app.screen.width || 1440;
+        const vh = this.app.screen.height || 900;
+        const { cam } = applyWheelToCamera(
+          { x: this.camX, y: this.camY, zoom: this.zoom },
+          e,
+          e.clientX - rect.left,
+          e.clientY - rect.top,
+          vw,
+          vh,
+        );
+        this.setCamera(cam.x, cam.y, cam.zoom);
       },
       { passive: false },
     );
+
+    const onGestureStart = (e: Event) => {
+      e.preventDefault();
+      this.safariGestureStart = { x: this.camX, y: this.camY, zoom: this.zoom };
+    };
+    const onGestureChange = (e: Event) => {
+      e.preventDefault();
+      const ge = e as Event & { scale: number; clientX: number; clientY: number };
+      if (!this.safariGestureStart) {
+        this.safariGestureStart = { x: this.camX, y: this.camY, zoom: this.zoom };
+      }
+      const rect = canvas.getBoundingClientRect();
+      const vw = this.app.screen.width || 1440;
+      const vh = this.app.screen.height || 900;
+      const next = applyGestureScaleToCamera(
+        this.safariGestureStart,
+        ge.scale || 1,
+        ge.clientX - rect.left,
+        ge.clientY - rect.top,
+        vw,
+        vh,
+      );
+      this.setCamera(next.x, next.y, next.zoom);
+    };
+    const onGestureEnd = (e: Event) => {
+      e.preventDefault();
+      this.safariGestureStart = null;
+    };
+    canvas.addEventListener('gesturestart', onGestureStart, { passive: false } as AddEventListenerOptions);
+    canvas.addEventListener('gesturechange', onGestureChange, { passive: false } as AddEventListenerOptions);
+    canvas.addEventListener('gestureend', onGestureEnd, { passive: false } as AddEventListenerOptions);
+    // Stop the browser from pinch-zooming the page if a gesture starts off-canvas.
+    const preventPageZoom = (e: Event) => e.preventDefault();
+    document.addEventListener('gesturestart', preventPageZoom, { passive: false });
+    document.addEventListener('gesturechange', preventPageZoom, { passive: false });
 
     window.addEventListener('resize', () => {
       this.setCamera(this.camX, this.camY, this.zoom);
