@@ -92,7 +92,13 @@ import { applyLateWarStressPreset, isValidStressPreset, STRESS_LATE_WAR_DATE } f
 import { ALL_MODIFIER_KEYS, createEmptyModifiers, type NationModifiers } from '../systems/modifierTypes';
 import { PeaceConferenceSystem } from '../systems/peaceConferenceSystem';
 import type { PeaceConferenceSnapshot } from '../systems/peaceConferenceTypes';
-import { countBrigadesByOwnerProv, evaluateSupplyEffect, stepBrigadeSupplyTick } from '../systems/supplyPenalties';
+import {
+  buildFastStackCounts,
+  evaluateSupplyEffect,
+  refreshBrigadeSupplyPreviewFast,
+  stepBrigadeSupplyTick,
+  type FastStackCounter,
+} from '../systems/supplyPenalties';
 import { SupplyNetwork } from '../systems/supplySystem';
 import type { LogisticsSnapshot } from '../systems/supplyTypes';
 import { TechSystem } from '../systems/techSystem';
@@ -148,6 +154,7 @@ export class SimEngine {
   private armyRevision = 1;
   private directiveRevision = 1;
   private diplomacyRevision = 1;
+  private combinedModsCache = new Map<string, NationModifiers>();
 
   constructor(seed = 19360101, playerTag = 'GER') {
     this.seed = seed >>> 0;
@@ -161,6 +168,7 @@ export class SimEngine {
       getCohesionMap: () => this.getCohesionMap(),
       calcDailyAp: (c) => this.calcDailyAp(c),
       onModifiersChanged: (t) => {
+        this.combinedModsCache.delete(t);
         const m = this.getCombinedModifiers(t);
         this.manpower.syncRates(t, this.governance.getBaseConscriptionPermille(t), m.conscription_rate);
         this.tech.recomputeNationRates(t, tickToDate(this.tick).year, m.research_speed);
@@ -218,6 +226,7 @@ export class SimEngine {
         : 50;
     this.seqNo = 0;
     this.commands.clear();
+    this.combinedModsCache.clear();
     this.dispatches = [];
     this.nextDispatchId = 1;
 
@@ -656,13 +665,13 @@ export class SimEngine {
     this.seqNo += 1;
 
     // Batch 05/06/07: 6-hour tick land movement (with mud & low-supply modifiers), frontline dispatch & combat
-    let preStackCounts: Map<string, number> | null = null;
+    let preStackCounts: FastStackCounter | null = null;
     this.army.stepTick((tag) => this.getCombinedModifiers(tag).army_speed, {
       getController: this.combat.getController,
       getSupplyCap: (pid) => this.supply.getCap(pid),
       getMarchMultPermille: (b, toProvId) => {
-        if (!preStackCounts) preStackCounts = countBrigadesByOwnerProv(this.army.getAllBrigades());
-        const n = preStackCounts.get(`${b.owner}:${b.provinceId}`) ?? 1;
+        if (!preStackCounts) preStackCounts = buildFastStackCounts(this.army.getAllBrigades());
+        const n = preStackCounts.getCount(b.owner, b.provinceId);
         const supMult = evaluateSupplyEffect(this.supply.getSupply(b.provinceId), n, b.zeroSupplyTicks).speedMultPermille;
         const wxMult = getWeatherMarchMultPermille(toProvId, this.tick);
         return mulFixed(supMult, wxMult);
@@ -700,15 +709,15 @@ export class SimEngine {
       },
     });
 
-    let combatStackCounts: Map<string, number> | null = null;
+    let combatStackCounts: FastStackCounter | null = null;
     const combatChanged = this.combat.stepTick(this.tick, this.rng, this.army, {
       getModifiers: (tag) => this.getCombinedModifiers(tag),
       addCasualties: (tag, men) => this.manpower.addCasualties(tag, men),
       refundEquipment: (tag, eq, units) => this.industry.refundEquipment(tag, eq, units),
       onDispatch: (kind, textZh, focusTag) => this.pushDispatch(kind, textZh, focusTag),
       getSupplyEffect: (b) => {
-        if (!combatStackCounts) combatStackCounts = countBrigadesByOwnerProv(this.army.getAllBrigades());
-        const n = combatStackCounts.get(`${b.owner}:${b.provinceId}`) ?? 1;
+        if (!combatStackCounts) combatStackCounts = buildFastStackCounts(this.army.getAllBrigades());
+        const n = combatStackCounts.getCount(b.owner, b.provinceId);
         return evaluateSupplyEffect(this.supply.getSupply(b.provinceId), n, b.zeroSupplyTicks);
       },
       onControllerChanged: (provId, newCtrl, t) => {
@@ -769,6 +778,7 @@ export class SimEngine {
 
     const doneTechs = this.tech.stepDaily(prevYear, (tag) => this.getCombinedModifiers(tag).research_speed);
     if (doneTechs.length > 0) {
+      this.combinedModsCache.clear();
       this.industry.setNationModifiers(this.buildIndustryModsMap(), this.getCohesionMap());
       for (const ev of doneTechs) {
         if (ev.tag === this.playerTag) {
@@ -781,6 +791,7 @@ export class SimEngine {
 
     // Batch 08 daily timed modifiers, State Directives & 28-Chain Urgent Dispatch Event Engine
     this.politics.stepDaily(this.tick);
+    this.combinedModsCache.clear();
     const doneDirs = this.directives.stepDaily({
       playerTag: this.playerTag,
       rng: this.rng,
@@ -896,6 +907,8 @@ export class SimEngine {
   }
 
   getCombinedModifiers(tag: string): NationModifiers {
+    const cached = this.combinedModsCache.get(tag);
+    if (cached) return cached;
     const out = createEmptyModifiers();
     const law = this.governance.getLawModifiers(tag);
     const tech = this.tech.getTechModifiers(tag);
@@ -904,6 +917,7 @@ export class SimEngine {
     for (const k of ALL_MODIFIER_KEYS) {
       out[k] = (law[k] + tech[k] + standing[k] + pol[k]) | 0;
     }
+    this.combinedModsCache.set(tag, out);
     return out;
   }
 
@@ -947,6 +961,7 @@ export class SimEngine {
     if (!res.ok) return false;
 
     nation.apPermille = Math.max(0, nation.apPermille - (res.apCostFixed ?? 0));
+    this.combinedModsCache.delete(actorTag);
     const mods = this.getCombinedModifiers(actorTag);
     const cap = clampInt(FIXED_SCALE + mods.cohesion_cap, 100, FIXED_SCALE);
     if (nation.cohesionPermille > cap) {
@@ -983,13 +998,15 @@ export class SimEngine {
   }
 
   private syncNationsFromSystems(): void {
-    for (const n of this.nations) {
+    const totals = this.army.getNationArmyTotals();
+    for (let i = 0; i < this.nations.length; i++) {
+      const n = this.nations[i]!;
       this.manpower.setDeployedAndTraining(
         n.tag,
-        this.army.getDeployedManpower(n.tag),
-        this.army.getInTrainingManpower(n.tag),
+        totals.deployedManpower.get(n.tag) ?? 0,
+        totals.inTrainingManpower.get(n.tag) ?? 0,
       );
-      n.brigades = this.army.getBrigadeCount(n.tag);
+      n.brigades = totals.brigadeCounts.get(n.tag) ?? 0;
       const s = this.industry.getNationSummary(n.tag);
       if (s) {
         n.civ = s.civ;
@@ -1383,6 +1400,7 @@ export class SimEngine {
         const { standingId } = cmd.payload as SetStandingDirectivePayload;
         const actor = this.findNation(cmd.actorTag) ? cmd.actorTag : this.playerTag;
         if (this.directives.setStandingDirective(actor, standingId)) {
+          this.combinedModsCache.delete(actor);
           this.industry.setNationModifiers(this.buildIndustryModsMap(), this.getCohesionMap());
           this.industryRevision += 1;
           this.directiveRevision += 1;
@@ -1397,6 +1415,7 @@ export class SimEngine {
       case 'RESOLVE_EVENT_OPTION': {
         const { eventId, optionId } = cmd.payload as ResolveEventOptionPayload;
         if (this.events.resolvePlayerOption(eventId, optionId, this.buildEventAdapter())) {
+          this.combinedModsCache.clear();
           this.syncNationsFromSystems();
           this.industryRevision += 1;
           this.armyRevision += 1;
@@ -1486,15 +1505,7 @@ export class SimEngine {
   }
 
   private refreshBrigadeSupplyPreview(): void {
-    const brigs = this.army.getAllBrigades();
-    const counts = countBrigadesByOwnerProv(brigs);
-    for (const b of brigs) {
-      const s = this.supply.getSupply(b.provinceId);
-      const n = counts.get(`${b.owner}:${b.provinceId}`) ?? 1;
-      const eff = evaluateSupplyEffect(s, n, b.zeroSupplyTicks);
-      b.supplyValue = eff.supplyValue;
-      b.supplyStatus = eff.status;
-    }
+    refreshBrigadeSupplyPreviewFast(this.army.getAllBrigades(), (pid) => this.supply.getSupply(pid));
   }
 
   private pushDispatch(kind: TickerDispatch['kind'], textZh: string, focusTag?: string): void {

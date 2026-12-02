@@ -11,11 +11,11 @@ import { getSimProvince } from '../data/provinces1936';
 import { getRiverCrossing, worstRiverCrossing } from '../data/riverCrossings1936';
 import type { ArmyState, BrigadeState } from './armyTypes';
 import {
-  calcTickHitDamage,
   computeAdvantageScore,
   computeUnitCombatBreakdown,
   partitionCombatSlots,
 } from './combatMath';
+import { runBatchedCombatTick, type FastCombatStatInput } from './combatBatchBuffer';
 import type { BattleSlotUnitSnap, CombatUnitBreakdown, ProvinceBattleSnap } from './combatTypes';
 import { BREAKOUT_ATTACK_BONUS_PERMILLE } from './encirclementDefines';
 import type { EquipmentType } from './industryTypes';
@@ -40,11 +40,18 @@ export interface ActiveBattleState {
   defenderSupport: number[];
   defenderReserves: number[];
   lastSnap: ProvinceBattleSnap | null;
+  /** Lightweight per-tick summary fields so full ProvinceBattleSnap builds lazily on UI/finish. */
+  lastResolvedTick?: number;
+  lastAdvantageScore?: number;
+  lastDurationTicks?: number;
+  lastAttackDirections?: number;
+  lastOriginProvIds?: number[];
 }
 
 export interface BattleStepContext {
   getBrigade: (id: number) => BrigadeState | undefined;
   getAllBrigades: () => readonly BrigadeState[];
+  getBrigadesInProvince?: (provId: number) => readonly BrigadeState[];
   getArmy: (id: number) => ArmyState | undefined;
   getModifiers: (tag: string) => Readonly<NationModifiers>;
   addCasualties: (tag: string, men: number) => void;
@@ -124,7 +131,11 @@ export function resolveBattleTick(
   }
 
   const validDefIds: number[] = [];
-  for (const b of ctx.getAllBrigades()) {
+  const defCandidates = ctx.getBrigadesInProvince
+    ? ctx.getBrigadesInProvince(battle.provinceId)
+    : ctx.getAllBrigades();
+  for (let i = 0; i < defCandidates.length; i++) {
+    const b = defCandidates[i]!;
     if (b.provinceId === battle.provinceId && b.owner === battle.defenderTag && !b.retreating && b.orgPermille > 0) {
       b.inCombatBattleId = battle.id;
       validDefIds.push(b.id);
@@ -173,74 +184,50 @@ export function resolveBattleTick(
   const defMaxPrc = Math.max(0, ...defActive.map((id) => getEffectivePiercing(ctx.getBrigade(id)!, defMods)));
 
   const isNight = tickToDate(tick).isNight;
-  const breakdowns = new Map<number, CombatUnitBreakdown>();
-  const buildBd = (bid: number, isAttacking: boolean): CombatUnitBreakdown => {
-    const b = ctx.getBrigade(bid)!;
-    const fromPid = isAttacking ? (battle.attackerFromProv.get(bid) ?? b.provinceId) : battle.provinceId;
-    const army = b.armyId !== null ? ctx.getArmy(b.armyId) : undefined;
-    const sup = ctx.getSupplyEffect?.(b);
-    const wfx = getWeatherCombatEffect(battle.provinceId, b.owner, b.template, isAttacking, tick);
-    const bd = computeUnitCombatBreakdown({
-      brigadeId: b.id,
-      nameZh: b.nameZh,
-      template: b.template,
-      strengthPermille: b.strengthPermille,
-      entrenchPermille: b.entrenchPermille,
-      planPermille: b.planPermille,
-      isAttacking,
-      terrain: prov.terrain,
-      river: isAttacking ? getRiverCrossing(fromPid, battle.provinceId) : 'none',
-      fortLevel,
-      hasAttackerArtillery: hasAtkArt,
-      hasFrontlineCover: isAttacking ? battle.attackerFront.length > 0 : battle.defenderFront.length > 0,
-      enemyMaxPiercing: isAttacking ? defMaxPrc : atkMaxPrc,
-      commanderId: army?.commanderId ?? null,
-      nationMods: isAttacking ? atkMods : defMods,
-      supply: sup
-        ? { multPermille: sup.combatMultPermille, supplyValue: sup.supplyValue, status: sup.status, noteZh: sup.noteZh }
-        : { multPermille: FIXED_SCALE, supplyValue: b.supplyValue, status: b.supplyStatus, noteZh: `S=${b.supplyValue} 正常` },
-      weather: { multPermille: wfx.attackMultPermille, labelZh: wfx.labelZh, noteZh: wfx.noteZh },
-      isNight,
-      breakoutBonusPermille:
-        isAttacking && battle.breakoutAttackerIds?.has(bid) ? BREAKOUT_ATTACK_BONUS_PERMILLE : undefined,
-    });
-    breakdowns.set(bid, bd);
-    return bd;
+  const statScratch: FastCombatStatInput = {
+    template: 'INF', strengthPermille: 1000, entrenchPermille: 0, planPermille: 0,
+    isAttacking: true, terrain: prov.terrain, river: 'none', fortLevel,
+    hasAttackerArtillery: hasAtkArt, hasFrontlineCover: true, enemyMaxPiercing: 0,
+    commanderId: null, nationMods: atkMods, supplyMultPermille: FIXED_SCALE,
+    weatherMultPermille: FIXED_SCALE, isNight, breakoutBonusPermille: 0,
   };
 
-  for (const id of [...atkActive, ...battle.attackerReserves]) buildBd(id, true);
-  for (const id of [...defActive, ...battle.defenderReserves]) buildBd(id, false);
-
-  // Simultaneous fire exchange with per-target guard pool
-  const guardRem = new Map<number, number>();
-  for (const id of [...atkActive, ...defActive]) guardRem.set(id, breakdowns.get(id)!.effGuardFixed);
-
-  const orgDmg = new Map<number, number>();
-  const strDmg = new Map<number, number>();
-  const fireSide = (shooters: readonly number[], targetFront: readonly number[], targetSup: readonly number[]) => {
-    const pool = targetFront.length > 0 ? targetFront : targetSup;
-    if (pool.length === 0) return;
-    for (const sid of shooters) {
-      const sBd = breakdowns.get(sid)!;
-      const tid = pool[rng.nextInt(0, pool.length - 1)]!;
-      const tBrig = ctx.getBrigade(tid)!;
-      const tBd = breakdowns.get(tid)!;
-      const remG = guardRem.get(tid) ?? 0;
-      const hit = calcTickHitDamage(sBd.effAtkFixed, remG, sBd.armorAdvantage, tBd.armorAdvantage, BRIGADE_TEMPLATES[tBrig.template].maxOrg);
-      guardRem.set(tid, Math.max(0, remG - sBd.effAtkFixed));
-      orgDmg.set(tid, (orgDmg.get(tid) ?? 0) + hit.orgLossPermille);
-      strDmg.set(tid, (strDmg.get(tid) ?? 0) + hit.strLossPermille);
-    }
-  };
-
-  fireSide(atkActive, battle.defenderFront, battle.defenderSupport);
-  fireSide(defActive, battle.attackerFront, battle.attackerSupport);
+  const batchRes = runBatchedCombatTick(
+    battle.attackerFront,
+    battle.attackerSupport,
+    battle.defenderFront,
+    battle.defenderSupport,
+    (bid, isAttacking) => {
+      const b = ctx.getBrigade(bid)!;
+      const fromPid = isAttacking ? (battle.attackerFromProv.get(bid) ?? b.provinceId) : battle.provinceId;
+      const army = b.armyId !== null ? ctx.getArmy(b.armyId) : undefined;
+      const sup = ctx.getSupplyEffect?.(b);
+      const wfx = getWeatherCombatEffect(battle.provinceId, b.owner, b.template, isAttacking, tick);
+      statScratch.template = b.template;
+      statScratch.strengthPermille = b.strengthPermille;
+      statScratch.entrenchPermille = b.entrenchPermille;
+      statScratch.planPermille = b.planPermille;
+      statScratch.isAttacking = isAttacking;
+      statScratch.river = isAttacking ? getRiverCrossing(fromPid, battle.provinceId) : 'none';
+      statScratch.hasFrontlineCover = isAttacking ? battle.attackerFront.length > 0 : battle.defenderFront.length > 0;
+      statScratch.enemyMaxPiercing = isAttacking ? defMaxPrc : atkMaxPrc;
+      statScratch.commanderId = army?.commanderId ?? null;
+      statScratch.nationMods = isAttacking ? atkMods : defMods;
+      statScratch.supplyMultPermille = sup ? sup.combatMultPermille : FIXED_SCALE;
+      statScratch.weatherMultPermille = wfx.attackMultPermille;
+      statScratch.breakoutBonusPermille =
+        isAttacking && battle.breakoutAttackerIds?.has(bid) ? BREAKOUT_ATTACK_BONUS_PERMILLE : 0;
+      return statScratch;
+    },
+    rng,
+  );
 
   // Apply accumulated damage & convert 60% strength loss -> casualties, 40% -> equipment destroyed
-  for (const id of [...atkActive, ...defActive]) {
+  for (let i = 0; i < batchRes.totalSlots; i++) {
+    const id = batchRes.brigIds[i]!;
     const b = ctx.getBrigade(id)!;
-    const oLoss = orgDmg.get(id) ?? 0;
-    const sLoss = strDmg.get(id) ?? 0;
+    const oLoss = batchRes.orgDmg[i]!;
+    const sLoss = batchRes.strDmg[i]!;
     if (oLoss > 0) b.orgPermille = Math.max(0, b.orgPermille - oLoss);
     if (sLoss > 0) {
       const prevStr = b.strengthPermille;
@@ -258,48 +245,17 @@ export function resolveBattleTick(
     }
   }
 
-  // Build snapshot for UI / BattleReportDrawer
-  const toSlotSnap = (id: number, isAtk: boolean): BattleSlotUnitSnap => {
-    const b = ctx.getBrigade(id)!;
-    return {
-      brigadeId: b.id, owner: b.owner, nameZh: b.nameZh, template: b.template,
-      role: BRIGADE_TEMPLATES[b.template].role, orgPermille: b.orgPermille, strengthPermille: b.strengthPermille,
-      entrenchPermille: b.entrenchPermille, planPermille: b.planPermille,
-      fromProvId: isAtk ? (battle.attackerFromProv.get(id) ?? b.provinceId) : battle.provinceId,
-      breakdown: breakdowns.get(id)!,
-    };
-  };
+  let atkOrg = 0;
+  for (let i = 0; i < atkActive.length; i++) atkOrg += ctx.getBrigade(atkActive[i]!)?.orgPermille ?? 0;
+  let defOrg = 0;
+  for (let i = 0; i < defActive.length; i++) defOrg += ctx.getBrigade(defActive[i]!)?.orgPermille ?? 0;
 
-  const atkPow = atkActive.reduce((s, id) => s + breakdowns.get(id)!.effAtkFixed, 0);
-  const defPow = defActive.reduce((s, id) => s + breakdowns.get(id)!.effAtkFixed + (breakdowns.get(id)!.effGuardFixed >> 2), 0);
-  const atkOrg = atkActive.reduce((s, id) => s + (ctx.getBrigade(id)?.orgPermille ?? 0), 0);
-  const defOrg = defActive.reduce((s, id) => s + (ctx.getBrigade(id)?.orgPermille ?? 0), 0);
-  const rivers = [...originProvs].map((fp) => getRiverCrossing(fp, battle.provinceId));
-  const defEntAvg = defActive.length > 0
-    ? Math.round(defActive.reduce((s, id) => s + (ctx.getBrigade(id)?.entrenchPermille ?? 0), 0) / defActive.length)
-    : 0;
-  const atkPlanAvg = atkActive.length > 0
-    ? Math.round(atkActive.reduce((s, id) => s + (ctx.getBrigade(id)?.planPermille ?? 0), 0) / atkActive.length)
-    : 0;
-
-  const provSeason = getProvinceSeasonCondition(battle.provinceId, tick);
-  const seasonNoteZh = provSeason === 'winter' ? '严冬' : provSeason === 'mud' ? '泥泞' : '晴朗';
-  battle.lastSnap = {
-    id: battle.id, provinceId: battle.provinceId, provinceNameZh: prov.nameZh, terrain: prov.terrain,
-    river: worstRiverCrossing(rivers), fortLevel, attackerTag: battle.attackerTag, defenderTag: battle.defenderTag,
-    startTick: battle.startTick, durationTicks: Math.max(1, tick - battle.startTick), attackDirections,
-    attackerOriginProvIds: [...originProvs].sort((a, b) => a - b),
-    maxFrontline: slotCap.frontline, maxSupport: slotCap.support,
-    advantageScore: computeAdvantageScore(atkPow, atkOrg, defPow, defOrg),
-    attackerFront: battle.attackerFront.map((id) => toSlotSnap(id, true)),
-    attackerSupport: battle.attackerSupport.map((id) => toSlotSnap(id, true)),
-    attackerReserves: battle.attackerReserves.map((id) => toSlotSnap(id, true)),
-    defenderFront: battle.defenderFront.map((id) => toSlotSnap(id, false)),
-    defenderSupport: battle.defenderSupport.map((id) => toSlotSnap(id, false)),
-    defenderReserves: battle.defenderReserves.map((id) => toSlotSnap(id, false)),
-    defenderEntrenchAvgPermille: defEntAvg, attackerPlanAvgPermille: atkPlanAvg,
-    isNight, seasonNoteZh,
-  };
+  battle.lastResolvedTick = tick;
+  battle.lastDurationTicks = Math.max(1, tick - battle.startTick);
+  battle.lastAdvantageScore = computeAdvantageScore(batchRes.atkPow, atkOrg, batchRes.defPow, defOrg);
+  battle.lastAttackDirections = attackDirections;
+  battle.lastOriginProvIds = [...originProvs].sort((a, b) => a - b);
+  battle.lastSnap = null; // Materialized lazily by materializeBattleSnap() on finish or snapshot read
 
   // Check collapse conditions (§4.9.5)
   const defFrontAlive = battle.defenderFront.some((id) => (ctx.getBrigade(id)?.orgPermille ?? 0) > 0);
@@ -311,4 +267,96 @@ export function resolveBattleTick(
   if (!atkAlive) return 'defender_won';
 
   return 'ongoing';
+}
+
+/** Lazily materialize full UI/report ProvinceBattleSnap (only when battle ends or snapshot is requested). */
+export function materializeBattleSnap(
+  battle: ActiveBattleState,
+  ctx: Pick<BattleStepContext, 'getBrigade' | 'getArmy' | 'getModifiers' | 'getSupplyEffect'>,
+): ProvinceBattleSnap | null {
+  if (battle.lastSnap) return battle.lastSnap;
+  const tick = battle.lastResolvedTick;
+  if (tick === undefined) return null;
+  const prov = getSimProvince(battle.provinceId);
+  if (!prov) return null;
+
+  const atkActive = [...battle.attackerFront, ...battle.attackerSupport];
+  const defActive = [...battle.defenderFront, ...battle.defenderSupport];
+  const atkMods = ctx.getModifiers(battle.attackerTag);
+  const defMods = ctx.getModifiers(battle.defenderTag);
+  const fortLevel = battle.fortLevelOverride ?? getProvinceFortLevel(battle.provinceId);
+  const hasAtkArt = battle.attackerSupport.some((id) => ctx.getBrigade(id)?.template === 'ART');
+  const atkMaxPrc = Math.max(0, ...atkActive.map((id) => {
+    const b = ctx.getBrigade(id);
+    return b ? getEffectivePiercing(b, atkMods) : 0;
+  }));
+  const defMaxPrc = Math.max(0, ...defActive.map((id) => {
+    const b = ctx.getBrigade(id);
+    return b ? getEffectivePiercing(b, defMods) : 0;
+  }));
+  const isNight = tickToDate(tick).isNight;
+  const originProvIds = battle.lastOriginProvIds ?? [];
+  const attackDirections = battle.lastAttackDirections ?? Math.max(1, originProvIds.length);
+  const slotCap = getCombatSlotsForBattle(prov.terrain, attackDirections);
+
+  const toSlotSnap = (id: number, isAtk: boolean): BattleSlotUnitSnap | null => {
+    const b = ctx.getBrigade(id);
+    if (!b) return null;
+    const fromPid = isAtk ? (battle.attackerFromProv.get(id) ?? b.provinceId) : battle.provinceId;
+    const army = b.armyId !== null ? ctx.getArmy(b.armyId) : undefined;
+    const sup = ctx.getSupplyEffect?.(b);
+    const wfx = getWeatherCombatEffect(battle.provinceId, b.owner, b.template, isAtk, tick);
+    const breakdown: CombatUnitBreakdown = computeUnitCombatBreakdown({
+      brigadeId: b.id, nameZh: b.nameZh, template: b.template,
+      strengthPermille: b.strengthPermille, entrenchPermille: b.entrenchPermille, planPermille: b.planPermille,
+      isAttacking: isAtk, terrain: prov.terrain,
+      river: isAtk ? getRiverCrossing(fromPid, battle.provinceId) : 'none',
+      fortLevel, hasAttackerArtillery: hasAtkArt,
+      hasFrontlineCover: isAtk ? battle.attackerFront.length > 0 : battle.defenderFront.length > 0,
+      enemyMaxPiercing: isAtk ? defMaxPrc : atkMaxPrc,
+      commanderId: army?.commanderId ?? null, nationMods: isAtk ? atkMods : defMods,
+      supply: sup
+        ? { multPermille: sup.combatMultPermille, supplyValue: sup.supplyValue, status: sup.status, noteZh: sup.noteZh }
+        : { multPermille: FIXED_SCALE, supplyValue: b.supplyValue, status: b.supplyStatus, noteZh: `S=${b.supplyValue} 正常` },
+      weather: { multPermille: wfx.attackMultPermille, labelZh: wfx.labelZh, noteZh: wfx.noteZh },
+      isNight,
+      breakoutBonusPermille: isAtk && battle.breakoutAttackerIds?.has(id) ? BREAKOUT_ATTACK_BONUS_PERMILLE : undefined,
+    });
+    return {
+      brigadeId: b.id, owner: b.owner, nameZh: b.nameZh, template: b.template,
+      role: BRIGADE_TEMPLATES[b.template].role, orgPermille: b.orgPermille, strengthPermille: b.strengthPermille,
+      entrenchPermille: b.entrenchPermille, planPermille: b.planPermille, fromProvId: fromPid, breakdown,
+    };
+  };
+
+  const mapSlots = (ids: readonly number[], isAtk: boolean) =>
+    ids.map((id) => toSlotSnap(id, isAtk)).filter((x): x is BattleSlotUnitSnap => x !== null);
+
+  const rivers = originProvIds.map((fp) => getRiverCrossing(fp, battle.provinceId));
+  const defEntAvg = defActive.length > 0
+    ? Math.round(defActive.reduce((s, id) => s + (ctx.getBrigade(id)?.entrenchPermille ?? 0), 0) / defActive.length)
+    : 0;
+  const atkPlanAvg = atkActive.length > 0
+    ? Math.round(atkActive.reduce((s, id) => s + (ctx.getBrigade(id)?.planPermille ?? 0), 0) / atkActive.length)
+    : 0;
+  const provSeason = getProvinceSeasonCondition(battle.provinceId, tick);
+  const seasonNoteZh = provSeason === 'winter' ? '严冬' : provSeason === 'mud' ? '泥泞' : '晴朗';
+
+  battle.lastSnap = {
+    id: battle.id, provinceId: battle.provinceId, provinceNameZh: prov.nameZh, terrain: prov.terrain,
+    river: worstRiverCrossing(rivers), fortLevel, attackerTag: battle.attackerTag, defenderTag: battle.defenderTag,
+    startTick: battle.startTick, durationTicks: battle.lastDurationTicks ?? Math.max(1, tick - battle.startTick),
+    attackDirections, attackerOriginProvIds: originProvIds.slice(),
+    maxFrontline: slotCap.frontline, maxSupport: slotCap.support,
+    advantageScore: battle.lastAdvantageScore ?? 0,
+    attackerFront: mapSlots(battle.attackerFront, true),
+    attackerSupport: mapSlots(battle.attackerSupport, true),
+    attackerReserves: mapSlots(battle.attackerReserves, true),
+    defenderFront: mapSlots(battle.defenderFront, false),
+    defenderSupport: mapSlots(battle.defenderSupport, false),
+    defenderReserves: mapSlots(battle.defenderReserves, false),
+    defenderEntrenchAvgPermille: defEntAvg, attackerPlanAvgPermille: atkPlanAvg,
+    isNight, seasonNoteZh,
+  };
+  return battle.lastSnap;
 }

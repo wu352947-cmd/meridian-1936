@@ -226,12 +226,14 @@ function getFriendlyComponentMap(
 ): Map<number, number> {
   const comp = new Map<number, number>();
   let cid = 0;
-  for (const p of SIM_PROVINCES) {
+  for (let i = 0; i < SIM_PROVINCES.length; i++) {
+    const p = SIM_PROVINCES[i]!;
     if (getController(p.id) !== ownerTag || comp.has(p.id)) continue;
     const q = [p.id];
+    let qHead = 0;
     comp.set(p.id, cid);
-    while (q.length > 0) {
-      const cur = getSimProvince(q.shift()!)!;
+    while (qHead < q.length) {
+      const cur = getSimProvince(q[qHead++]!)!;
       for (const nbId of cur.neighbors) {
         if (comp.has(nbId)) continue;
         const nb = getSimProvince(nbId);
@@ -256,12 +258,17 @@ export function computeFrontlineAssignments(
   ownerTag: string,
   getController: ControllerResolver = defaultController,
   getSupplyCap?: (provId: number) => number,
+  compCache?: Map<string, Map<number, number>>,
 ): Map<number, number> {
   const assignments = new Map<number, number>();
   const eligible = armyBrigades.filter((b) => !b.manualOverride && b.inCombatBattleId === null && !b.retreating);
   if (eligible.length === 0 || frontline.friendlyProvIds.length === 0) return assignments;
 
-  const compMap = getFriendlyComponentMap(ownerTag, getController);
+  let compMap = compCache?.get(ownerTag);
+  if (!compMap) {
+    compMap = getFriendlyComponentMap(ownerTag, getController);
+    compCache?.set(ownerTag, compMap);
+  }
   const provsByComp = new Map<number, number[]>();
   for (const pid of frontline.friendlyProvIds) {
     const c = compMap.get(pid) ?? -1;

@@ -12,7 +12,7 @@ import type { ArmySystem } from './armySystem';
 import type { BrigadeState } from './armyTypes';
 import { executeOffensiveArrowsTick, updateBrigadeReadinessTick } from './arrowExecution';
 import { buildWipeoutReasons, extractTopBattleFactors } from './battleSummaryHelper';
-import { resolveBattleTick, type ActiveBattleState } from './combatBattleStep';
+import { materializeBattleSnap, resolveBattleTick, type ActiveBattleState } from './combatBattleStep';
 import type {
   BattleResultSummary,
   CombatSystemSnapshot,
@@ -52,6 +52,8 @@ export class LandCombatSystem {
   private onTraversalRulesChanged: (() => void) | null = null;
   private fortOverrides = new Map<number, number>();
   private battles = new Map<number, ActiveBattleState>();
+  private sortedBattleProvIds: number[] = [];
+  private battleOrderDirty = false;
   private pockets: EncircledPocketSnap[] = [];
   private warnings: EncirclementWarningSnap[] = [];
   private notifiedWarningKeys = new Set<string>();
@@ -62,12 +64,17 @@ export class LandCombatSystem {
   private nextBattleId = 1;
   private nextWipeoutId = 1;
   private nextResultId = 1;
+  private lastArmyRef: ArmySystem | null = null;
+  private lastModsLookup: ((tag: string) => Readonly<NationModifiers>) | null = null;
+  private lastSupplyLookup: ((b: BrigadeState) => BrigadeSupplyEffect) | undefined = undefined;
 
   reset(): void {
     this.wars.clear();
     this.controllers.clear();
     this.fortOverrides.clear();
     this.battles.clear();
+    this.sortedBattleProvIds.length = 0;
+    this.battleOrderDirty = false;
     this.pockets = [];
     this.warnings = [];
     this.notifiedWarningKeys.clear();
@@ -112,6 +119,7 @@ export class LandCombatSystem {
           }
         }
         this.battles.delete(pid);
+        this.battleOrderDirty = true;
       }
     }
     for (const [pid, ctrl] of [...this.controllers.entries()]) {
@@ -187,7 +195,7 @@ export class LandCombatSystem {
     if (!this.areAtWar(brigade.owner, defTag)) return 'invalid';
 
     const defenders = army
-      .getAllBrigades()
+      .getBrigadesInProvince(targetProvId)
       .filter((b) => b.provinceId === targetProvId && b.owner === defTag && !b.retreating && b.orgPermille > 0);
     if (defenders.length === 0 && !this.battles.has(targetProvId)) return 'occupy_empty';
 
@@ -211,6 +219,7 @@ export class LandCombatSystem {
         lastSnap: null,
       };
       this.battles.set(targetProvId, battle);
+      this.battleOrderDirty = true;
     }
     if (battle.attackerTag !== brigade.owner) return 'invalid';
 
@@ -278,56 +287,98 @@ export class LandCombatSystem {
     return launched;
   }
 
+  private getSortedBattleProvIds(): readonly number[] {
+    if (this.battleOrderDirty) {
+      this.sortedBattleProvIds.length = 0;
+      for (const pid of this.battles.keys()) this.sortedBattleProvIds.push(pid);
+      this.sortedBattleProvIds.sort((a, b) => a - b);
+      this.battleOrderDirty = false;
+    }
+    return this.sortedBattleProvIds;
+  }
+
   /** Advance readiness, offensive arrow attacks, and all active province battles by 1 tick. */
   stepTick(tick: number, rng: SeededRng, army: ArmySystem, adapter: CombatTickAdapter): boolean {
     let changed = false;
-    updateBrigadeReadinessTick(army.getAllBrigades(), (id) => army.getArmy(id), tick);
-
-    if (this.wars.size > 0) {
-      executeOffensiveArrowsTick(army.getAllArmies(), (id) => army.getBrigade(id), {
-        getController: this.getController,
-        areAtWar: this.areAtWar,
+    const activeTracker = army.activeTracker;
+    const activeReadiness = activeTracker.collectReadiness(army.getAllBrigades(), army.getAllArmies());
+    if (activeReadiness.length > 0) {
+      updateBrigadeReadinessTick(
+        activeReadiness,
+        (id) => army.getArmy(id),
         tick,
-        rng,
-        onInitiateAttack: (b, targetPid) => {
-          const res = this.startOrJoinAttack(b, targetPid, tick, army);
-          if (res === 'occupy_empty') {
-            const spd = army.getArmySpeedMod(b.owner, b.armyId, adapter.getModifiers(b.owner).army_speed);
-            assignBrigadePath(b, targetPid, spd, false, this.getHostileTagsFor(b.owner), this.getController, undefined, undefined, army.pathCache);
-          }
-          if (res !== 'invalid') changed = true;
-        },
-      });
+        activeTracker.entrenchCapByArmy,
+        activeTracker.frontSetByArmy,
+      );
     }
 
-    const activeProvIds = new Set<number>(this.battles.keys());
-    for (const provId of [...this.battles.keys()].sort((a, b) => a - b)) {
-      const battle = this.battles.get(provId)!;
-      const casRec = this.battleCasualties.get(battle.id) ?? { atkMen: 0, defMen: 0 };
-      this.battleCasualties.set(battle.id, casRec);
-      const outcome = resolveBattleTick(battle, tick, rng, {
-        getBrigade: (id) => army.getBrigade(id),
-        getAllBrigades: () => army.getAllBrigades(),
-        getArmy: (id) => army.getArmy(id),
-        getModifiers: adapter.getModifiers,
-        addCasualties: (tag, men) => {
-          if (tag === battle.attackerTag) casRec.atkMen += men;
-          else if (tag === battle.defenderTag) casRec.defMen += men;
-          adapter.addCasualties(tag, men);
-        },
-        getSupplyEffect: adapter.getSupplyEffect,
-        recordEquipmentLoss: (tag, eq, u) => {
-          const rec = this.destroyedEq.get(tag) ?? {};
-          rec[eq] = (rec[eq] ?? 0) + u;
-          this.destroyedEq.set(tag, rec);
-        },
-      });
-      changed = true;
-      if (outcome !== 'ongoing') {
-        this.finishBattle(battle, outcome, tick, army, activeProvIds, adapter);
+    if (this.wars.size === 0 && this.battles.size === 0) return changed;
+
+    this.lastArmyRef = army;
+    this.lastModsLookup = adapter.getModifiers;
+    this.lastSupplyLookup = adapter.getSupplyEffect;
+    army.beginSpatialIndex();
+    try {
+      if (this.wars.size > 0) {
+        executeOffensiveArrowsTick(army.getAllArmies(), (id) => army.getBrigade(id), {
+          getController: this.getController,
+          areAtWar: this.areAtWar,
+          tick,
+          rng,
+          onInitiateAttack: (b, targetPid) => {
+            const res = this.startOrJoinAttack(b, targetPid, tick, army);
+            if (res === 'occupy_empty') {
+              const spd = army.getArmySpeedMod(b.owner, b.armyId, adapter.getModifiers(b.owner).army_speed);
+              assignBrigadePath(b, targetPid, spd, false, this.getHostileTagsFor(b.owner), this.getController, undefined, undefined, army.pathCache);
+            }
+            if (res !== 'invalid') changed = true;
+          },
+        });
       }
+
+      if (this.battles.size === 0) return changed;
+
+      const activeProvIds = new Set<number>(this.battles.keys());
+      const provSnapshot = this.getSortedBattleProvIds().slice();
+      const getBrig = (id: number) => army.getBrigade(id);
+      const getAllBrigs = () => army.getAllBrigades();
+      const getInProv = (pid: number) => army.getBrigadesInProvince(pid);
+      const getArmy = (id: number) => army.getArmy(id);
+
+      for (let i = 0; i < provSnapshot.length; i++) {
+        const provId = provSnapshot[i]!;
+        const battle = this.battles.get(provId);
+        if (!battle) continue;
+        const casRec = this.battleCasualties.get(battle.id) ?? { atkMen: 0, defMen: 0 };
+        this.battleCasualties.set(battle.id, casRec);
+        const outcome = resolveBattleTick(battle, tick, rng, {
+          getBrigade: getBrig,
+          getAllBrigades: getAllBrigs,
+          getBrigadesInProvince: getInProv,
+          getArmy,
+          getModifiers: adapter.getModifiers,
+          addCasualties: (tag, men) => {
+            if (tag === battle.attackerTag) casRec.atkMen += men;
+            else if (tag === battle.defenderTag) casRec.defMen += men;
+            adapter.addCasualties(tag, men);
+          },
+          getSupplyEffect: adapter.getSupplyEffect,
+          recordEquipmentLoss: (tag, eq, u) => {
+            const rec = this.destroyedEq.get(tag) ?? {};
+            rec[eq] = (rec[eq] ?? 0) + u;
+            this.destroyedEq.set(tag, rec);
+          },
+        });
+        changed = true;
+        if (outcome !== 'ongoing') {
+          this.finishBattle(battle, outcome, tick, army, activeProvIds, adapter);
+          army.refreshSpatialIndex();
+        }
+      }
+      return changed;
+    } finally {
+      army.endSpatialIndex();
     }
-    return changed;
   }
 
   private finishBattle(
@@ -339,13 +390,14 @@ export class LandCombatSystem {
     adapter: CombatTickAdapter,
   ): void {
     this.battles.delete(battle.provinceId);
+    this.battleOrderDirty = true;
     activeProvIds.delete(battle.provinceId);
 
     const attackers = [...battle.attackerFromProv.keys()]
       .map((id) => army.getBrigade(id))
       .filter((b): b is BrigadeState => b !== undefined);
     const defenders = army
-      .getAllBrigades()
+      .getBrigadesInProvince(battle.provinceId)
       .filter((b) => b.provinceId === battle.provinceId && b.owner === battle.defenderTag);
 
     for (const a of attackers) if (a.inCombatBattleId === battle.id) a.inCombatBattleId = null;
@@ -371,7 +423,14 @@ export class LandCombatSystem {
       extraDefMenLost: number,
       equipmentCaptured?: Partial<Record<EquipmentType, number>>,
     ) => {
-      const snap = battle.lastSnap;
+      const snap =
+        battle.lastSnap ??
+        materializeBattleSnap(battle, {
+          getBrigade: (id) => army.getBrigade(id),
+          getArmy: (id) => army.getArmy(id),
+          getModifiers: adapter.getModifiers,
+          getSupplyEffect: adapter.getSupplyEffect,
+        });
       const summary: BattleResultSummary = {
         id: this.nextResultId++,
         tick,
@@ -619,6 +678,7 @@ export class LandCombatSystem {
                 if (ab && ab.inCombatBattleId === bt.id) ab.inCombatBattleId = null;
               }
               this.battles.delete(pid);
+              this.battleOrderDirty = true;
             }
             this.setController(pid, victorTag);
             adapter.onControllerChanged?.(pid, victorTag, tick);
@@ -729,7 +789,9 @@ export class LandCombatSystem {
   }
 
   getActiveBattles(): ActiveBattleState[] {
-    return [...this.battles.values()].sort((a, b) => a.provinceId - b.provinceId);
+    return this.getSortedBattleProvIds()
+      .map((pid) => this.battles.get(pid))
+      .filter((b): b is ActiveBattleState => b !== undefined);
   }
 
   getSnapshot(): CombatSystemSnapshot {
@@ -741,9 +803,19 @@ export class LandCombatSystem {
         coreOwner: this.getOwnerOf(provId),
         controller,
       }));
-    const battles = [...this.battles.values()]
-      .sort((a, b) => a.provinceId - b.provinceId)
-      .map((b) => b.lastSnap)
+    const snapCtx =
+      this.lastArmyRef && this.lastModsLookup
+        ? {
+            getBrigade: (id: number) => this.lastArmyRef!.getBrigade(id),
+            getArmy: (id: number) => this.lastArmyRef!.getArmy(id),
+            getModifiers: this.lastModsLookup,
+            getSupplyEffect: this.lastSupplyLookup,
+          }
+        : null;
+    const battles = this.getSortedBattleProvIds()
+      .map((pid) => this.battles.get(pid))
+      .filter((b): b is ActiveBattleState => b !== undefined)
+      .map((b) => b.lastSnap ?? (snapCtx ? materializeBattleSnap(b, snapCtx) : null))
       .filter((s): s is NonNullable<typeof s> => s !== null);
     return {
       wars,
@@ -770,9 +842,14 @@ export class LandCombatSystem {
     for (const [pid, ctrl] of [...this.controllers.entries()].sort((a, b) => a[0] - b[0])) {
       mix(pid ^ (ctrl.charCodeAt(0) << 12) ^ (ctrl.charCodeAt(1) << 20));
     }
-    for (const b of [...this.battles.values()].sort((a, b) => a.provinceId - b.provinceId)) {
+    for (const pid of this.getSortedBattleProvIds()) {
+      const b = this.battles.get(pid)!;
       mix(b.id + (b.provinceId << 10) + (b.attackerFromProv.size << 22));
-      if (b.lastSnap) mix((b.lastSnap.advantageScore + 128) + (b.lastSnap.durationTicks << 10));
+      if (b.lastSnap) {
+        mix((b.lastSnap.advantageScore + 128) + (b.lastSnap.durationTicks << 10));
+      } else if (b.lastResolvedTick !== undefined) {
+        mix(((b.lastAdvantageScore ?? 0) + 128) + ((b.lastDurationTicks ?? 1) << 10));
+      }
     }
     mix(this.pockets.length + (this.recentWipeouts.length << 12) + (this.warnings.length << 20));
     for (const pk of this.pockets) {

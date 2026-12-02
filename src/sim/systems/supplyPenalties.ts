@@ -106,6 +106,82 @@ export interface AttritionHooks {
   onEquipmentLost?: (tag: string, eqType: EquipmentType, units: number) => void;
 }
 
+// Reusable workspace for zero-GC 6-hour supply stacking pass
+const ownerCodeReusable = new Map<string, number>();
+let reusableCodes = new Int32Array(256);
+const reusableStackCounts = new Map<number, number>();
+
+export interface FastStackCounter {
+  getCount(owner: string, provId: number): number;
+}
+
+/** Build zero-string-allocation owner×province stack counts for O(1) supply lookups in a tick. */
+export function buildFastStackCounts(brigades: readonly BrigadeState[]): FastStackCounter {
+  const ownerCode = new Map<string, number>();
+  const counts = new Map<number, number>();
+  let nextOc = 1;
+  for (let i = 0; i < brigades.length; i++) {
+    const b = brigades[i]!;
+    let oc = ownerCode.get(b.owner);
+    if (oc === undefined) {
+      oc = nextOc++;
+      ownerCode.set(b.owner, oc);
+    }
+    const key = (oc << 12) | (b.provinceId & 0xfff);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return {
+    getCount(owner: string, provId: number): number {
+      const oc = ownerCode.get(owner);
+      if (oc === undefined) return 1;
+      return counts.get((oc << 12) | (provId & 0xfff)) ?? 1;
+    },
+  };
+}
+
+/** Zero-GC daily supply preview refresh (bit-identical to evaluateSupplyEffect preview). */
+export function refreshBrigadeSupplyPreviewFast(
+  brigades: readonly BrigadeState[],
+  getSupply: (provId: number) => number,
+): void {
+  const len = brigades.length;
+  if (len === 0) return;
+  if (reusableCodes.length < len) {
+    let nextLen = reusableCodes.length;
+    while (nextLen < len) nextLen *= 2;
+    reusableCodes = new Int32Array(nextLen);
+  }
+  ownerCodeReusable.clear();
+  reusableStackCounts.clear();
+  let nextOwnerCode = 1;
+  for (let i = 0; i < len; i++) {
+    const b = brigades[i]!;
+    let oc = ownerCodeReusable.get(b.owner);
+    if (oc === undefined) {
+      oc = nextOwnerCode++;
+      ownerCodeReusable.set(b.owner, oc);
+    }
+    const key = (oc << 12) | (b.provinceId & 0xfff);
+    reusableCodes[i] = key;
+    reusableStackCounts.set(key, (reusableStackCounts.get(key) ?? 0) + 1);
+  }
+  for (let i = 0; i < len; i++) {
+    const b = brigades[i]!;
+    const s = clampInt(Math.trunc(getSupply(b.provinceId)), 0, SUPPLY_DEFINES.maxSupply);
+    const n = reusableStackCounts.get(reusableCodes[i]!) ?? 1;
+    if (s === 0 && b.zeroSupplyTicks >= SUPPLY_DEFINES.starvationDelayTicks) {
+      b.supplyStatus = 'starving';
+      b.supplyValue = 0;
+    } else if (s < SUPPLY_DEFINES.lowSupplyThreshold || n > calcSupplyCap(s)) {
+      b.supplyStatus = 'low';
+      b.supplyValue = s;
+    } else {
+      b.supplyStatus = 'ok';
+      b.supplyValue = s;
+    }
+  }
+}
+
 /**
  * Advance per-tick zero-supply counters, refresh brigade supply status fields, and apply
  * starvation attrition (S=0 for >=8 ticks: -4 Org & -1.5% equipment per tick, doubled in severe winter).
@@ -114,24 +190,30 @@ export function stepBrigadeSupplyTick(
   brigades: readonly BrigadeState[],
   hooks: AttritionHooks,
 ): void {
-  const ownerCode = new Map<string, number>();
+  const len = brigades.length;
+  if (len === 0) return;
+  if (reusableCodes.length < len) {
+    let nextLen = reusableCodes.length;
+    while (nextLen < len) nextLen *= 2;
+    reusableCodes = new Int32Array(nextLen);
+  }
+  ownerCodeReusable.clear();
+  reusableStackCounts.clear();
   let nextOwnerCode = 1;
-  const stackCounts = new Map<number, number>();
-  const codes = new Int32Array(brigades.length);
 
-  for (let i = 0; i < brigades.length; i++) {
+  for (let i = 0; i < len; i++) {
     const b = brigades[i]!;
-    let oc = ownerCode.get(b.owner);
+    let oc = ownerCodeReusable.get(b.owner);
     if (oc === undefined) {
       oc = nextOwnerCode++;
-      ownerCode.set(b.owner, oc);
+      ownerCodeReusable.set(b.owner, oc);
     }
     const key = (oc << 12) | (b.provinceId & 0xfff);
-    codes[i] = key;
-    stackCounts.set(key, (stackCounts.get(key) ?? 0) + 1);
+    reusableCodes[i] = key;
+    reusableStackCounts.set(key, (reusableStackCounts.get(key) ?? 0) + 1);
   }
 
-  for (let i = 0; i < brigades.length; i++) {
+  for (let i = 0; i < len; i++) {
     const b = brigades[i]!;
     const s = hooks.getSupply(b.provinceId);
     if (s === 0) {
@@ -140,7 +222,7 @@ export function stepBrigadeSupplyTick(
       b.zeroSupplyTicks = 0;
     }
 
-    const n = stackCounts.get(codes[i]!) ?? 1;
+    const n = reusableStackCounts.get(reusableCodes[i]!) ?? 1;
     const clampedS = clampInt(Math.trunc(s), 0, SUPPLY_DEFINES.maxSupply);
     if (clampedS >= SUPPLY_DEFINES.lowSupplyThreshold && n <= calcSupplyCap(clampedS)) {
       b.supplyStatus = 'ok';

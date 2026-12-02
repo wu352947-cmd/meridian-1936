@@ -17,13 +17,16 @@ export function updateBrigadeReadinessTick(
   brigades: readonly BrigadeState[],
   getArmy: (id: number) => ArmyState | undefined,
   tick: number,
+  entrenchCapByArmy?: ReadonlyMap<number, number>,
+  frontSetByArmy?: ReadonlyMap<number, ReadonlySet<number>>,
 ): void {
   // Distribute +30 permille/day cleanly across 4 six-hour ticks: +8, +7, +8, +7 = +30
   const tickInDay = tick % 4;
   const dailyStep30 = tickInDay % 2 === 0 ? 8 : 7;
   const dailyDecay20 = 5; // 5 * 4 = 20 permille/day
 
-  for (const b of brigades) {
+  for (let i = 0; i < brigades.length; i++) {
+    const b = brigades[i]!;
     if (b.inCombatBattleId !== null) {
       if (b.planPermille > 0) {
         b.planPermille = Math.max(0, b.planPermille - dailyDecay20);
@@ -44,18 +47,32 @@ export function updateBrigadeReadinessTick(
 
     // Stationary brigades dig in & build offensive plan bonus
     if (b.path.length === 0) {
-      const army = b.armyId !== null ? getArmy(b.armyId) : undefined;
       let entrenchCap: number = COMBAT_DEFINES.entrenchBaseCapPermille;
-      const cmd = getCommanderDef(army?.commanderId);
-      if (cmd) {
-        for (const tr of cmd.traits) {
-          if (tr.entrenchCapPermille) entrenchCap += tr.entrenchCapPermille;
+      if (entrenchCapByArmy && b.armyId !== null) {
+        entrenchCap = entrenchCapByArmy.get(b.armyId) ?? entrenchCap;
+      } else if (b.armyId !== null) {
+        const army = getArmy(b.armyId);
+        const cmd = getCommanderDef(army?.commanderId);
+        if (cmd) {
+          for (const tr of cmd.traits) {
+            if (tr.entrenchCapPermille) entrenchCap += tr.entrenchCapPermille;
+          }
         }
       }
       b.entrenchPermille = clampInt(b.entrenchPermille + dailyStep30, 0, entrenchCap);
 
-      if (army?.frontline && army.frontline.friendlyProvIds.includes(b.provinceId)) {
-        b.planPermille = clampInt(b.planPermille + dailyStep30, 0, COMBAT_DEFINES.planMaxCapPermille);
+      if (b.armyId !== null) {
+        const frontSet = frontSetByArmy?.get(b.armyId);
+        if (frontSet) {
+          if (frontSet.has(b.provinceId)) {
+            b.planPermille = clampInt(b.planPermille + dailyStep30, 0, COMBAT_DEFINES.planMaxCapPermille);
+          }
+        } else {
+          const army = getArmy(b.armyId);
+          if (army?.frontline && army.frontline.friendlyProvIds.includes(b.provinceId)) {
+            b.planPermille = clampInt(b.planPermille + dailyStep30, 0, COMBAT_DEFINES.planMaxCapPermille);
+          }
+        }
       }
     } else {
       b.entrenchPermille = 0;

@@ -99,13 +99,35 @@ export function scanEncircledPockets(
   areAtWar: (a: string, b: string) => boolean,
 ): EncircledPocketSnap[] {
   const pockets: EncircledPocketSnap[] = [];
+  if (atWarTags.size === 0) return pockets;
+
+  // Single O(V + B) bucketing pass instead of scanning all provinces & brigades per warring nation
+  const provsByCtrl = new Map<string, (typeof SIM_PROVINCES)[number][]>();
+  for (let i = 0; i < SIM_PROVINCES.length; i++) {
+    const p = SIM_PROVINCES[i]!;
+    const ctrl = getController(p.id);
+    if (!atWarTags.has(ctrl)) continue;
+    let list = provsByCtrl.get(ctrl);
+    if (!list) { list = []; provsByCtrl.set(ctrl, list); }
+    list.push(p);
+  }
   const brigById = new Map<number, BrigadeState>();
-  for (const b of brigades) brigById.set(b.id, b);
+  const brigsByOwner = new Map<string, BrigadeState[]>();
+  for (let i = 0; i < brigades.length; i++) {
+    const b = brigades[i]!;
+    brigById.set(b.id, b);
+    if (!atWarTags.has(b.owner)) continue;
+    let list = brigsByOwner.get(b.owner);
+    if (!list) { list = []; brigsByOwner.set(b.owner, list); }
+    list.push(b);
+  }
   let nextId = 1;
 
   for (const tag of [...atWarTags].sort()) {
-    const ownProvs = SIM_PROVINCES.filter((p) => getController(p.id) === tag);
-    if (ownProvs.length === 0) continue;
+    const ownProvs = provsByCtrl.get(tag);
+    if (!ownProvs || ownProvs.length === 0) continue;
+    const tagBrigs = brigsByOwner.get(tag);
+    if (!tagBrigs || tagBrigs.length === 0) continue;
 
     // Anchor: controlled capital, else highest-VP controlled province
     const cap = getCapitalProvince(tag);
@@ -113,12 +135,13 @@ export function scanEncircledPockets(
       ? cap
       : [...ownProvs].sort((a, b) => b.vp - a.vp || a.id - b.id)[0]!;
 
-    // BFS overland from anchor
+    // BFS overland from anchor (index-head queue -> O(V+E))
     const connected = new Set<number>([anchor.id]);
     const queue: number[] = [anchor.id];
+    let qHead = 0;
     let anchorHasPort = anchor.isCoastal;
-    while (queue.length > 0) {
-      const cur = getSimProvince(queue.shift()!)!;
+    while (qHead < queue.length) {
+      const cur = getSimProvince(queue[qHead++]!)!;
       for (const nid of cur.neighbors) {
         if (connected.has(nid) || getController(nid) !== tag) continue;
         connected.add(nid);
@@ -130,8 +153,9 @@ export function scanEncircledPockets(
 
     // Group brigades outside capital-connected territory
     const brigsByProv = new Map<number, number[]>();
-    for (const b of brigades) {
-      if (b.owner !== tag || connected.has(b.provinceId)) continue;
+    for (let i = 0; i < tagBrigs.length; i++) {
+      const b = tagBrigs[i]!;
+      if (connected.has(b.provinceId)) continue;
       if (getController(b.provinceId) !== tag) continue;
       const list = brigsByProv.get(b.provinceId) ?? [];
       list.push(b.id);
@@ -149,10 +173,11 @@ export function scanEncircledPockets(
       let bordersEnemy = false;
       const besiegerCounts = new Map<string, number>();
       const q = [startPid];
+      let cHead = 0;
       visited.add(startPid);
 
-      while (q.length > 0) {
-        const pid = q.shift()!;
+      while (cHead < q.length) {
+        const pid = q[cHead++]!;
         const p = getSimProvince(pid)!;
         compProvs.push(pid);
         if (p.isCoastal) compHasPort = true;

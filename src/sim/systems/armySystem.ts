@@ -21,6 +21,7 @@ import { getCommandersForNation, getCommanderSpeedBonusPermille } from '../data/
 import { getAllOpeningNationProfiles } from '../data/openingArmies1936';
 import { getOpeningOobForNation, resolveOpeningDivisionProvince } from '../data/oob1936';
 import { getCapitalProvince, getLandNeighborTags, getSimProvince } from '../data/provinces1936';
+import { ActiveBrigadeTracker, type ActiveBrigadeStats } from './activeBrigadeSet';
 import {
   assignBrigadePath,
   assignBrigadesSharedPath,
@@ -114,6 +115,57 @@ export class ArmySystem {
   private newDivOrdinalByTag = new Map<string, number>();
   private recalledOrdinalByTag = new Map<string, number>();
   readonly pathCache = new DeterministicPathCache();
+  readonly activeTracker = new ActiveBrigadeTracker();
+  private spatialIndexActive = false;
+
+  beginSpatialIndex(): void {
+    this.activeTracker.rebuildProvinceIndex(this.brigades);
+    this.spatialIndexActive = true;
+  }
+
+  refreshSpatialIndex(): void {
+    if (this.spatialIndexActive) this.activeTracker.rebuildProvinceIndex(this.brigades);
+  }
+
+  endSpatialIndex(): void {
+    this.spatialIndexActive = false;
+  }
+
+  getBrigadesInProvince(provId: number): readonly BrigadeState[] {
+    if (this.spatialIndexActive) return this.activeTracker.getBrigadesInProvince(provId);
+    const out: BrigadeState[] = [];
+    for (let i = 0; i < this.brigades.length; i++) {
+      const b = this.brigades[i]!;
+      if (b.provinceId === provId) out.push(b);
+    }
+    return out;
+  }
+
+  getActiveBrigadeStats(): ActiveBrigadeStats {
+    return this.activeTracker.getLastStats();
+  }
+
+  /** Single-pass O(B + T) aggregation of deployed manpower, in-training manpower & brigade counts by nation. */
+  getNationArmyTotals(): {
+    deployedManpower: Map<string, number>;
+    inTrainingManpower: Map<string, number>;
+    brigadeCounts: Map<string, number>;
+  } {
+    const deployedManpower = new Map<string, number>();
+    const brigadeCounts = new Map<string, number>();
+    for (let i = 0; i < this.brigades.length; i++) {
+      const b = this.brigades[i]!;
+      const men = Math.floor((BRIGADE_TEMPLATES[b.template].manpower * b.strengthPermille) / 1000);
+      deployedManpower.set(b.owner, (deployedManpower.get(b.owner) ?? 0) + men);
+      brigadeCounts.set(b.owner, (brigadeCounts.get(b.owner) ?? 0) + 1);
+    }
+    const inTrainingManpower = new Map<string, number>();
+    for (let i = 0; i < this.training.length; i++) {
+      const o = this.training[i]!;
+      inTrainingManpower.set(o.owner, (inTrainingManpower.get(o.owner) ?? 0) + o.manpowerAllocated);
+    }
+    return { deployedManpower, inTrainingManpower, brigadeCounts };
+  }
 
   invalidatePathCache(): void {
     this.pathCache.invalidate();
@@ -722,12 +774,13 @@ export class ArmySystem {
     speedModPermille: number,
     getController?: ControllerResolver,
     getSupplyCap?: (provId: number) => number,
+    compCache?: Map<string, Map<number, number>>,
   ): void {
     if (!army.frontline) return;
     const brigs = army.brigadeIds
       .map((id) => this.brigadeById.get(id))
       .filter((b): b is BrigadeState => b !== undefined);
-    const assignMap = computeFrontlineAssignments(army.frontline, brigs, army.owner, getController, getSupplyCap);
+    const assignMap = computeFrontlineAssignments(army.frontline, brigs, army.owner, getController, getSupplyCap, compCache);
     const spd = this.getArmySpeedMod(army.owner, army.id, speedModPermille);
     for (const [bid, targetProvId] of assignMap.entries()) {
       const b = this.brigadeById.get(bid);
@@ -782,16 +835,22 @@ export class ArmySystem {
       getSupplyCap?: (provId: number) => number;
     },
   ): void {
-    stepBrigadesMovementTick(
-      this.brigades,
-      (tag, aid) => this.getArmySpeedMod(tag, aid, getSpeedMod(tag)),
-      hooks?.onBeforeEnterProvince,
-      hooks?.onEnteredProvince,
-      hooks?.getMarchMultPermille,
-    );
-    for (const army of this.armies) {
+    const moving = this.activeTracker.collectMoving(this.brigades);
+    if (moving.length > 0) {
+      stepBrigadesMovementTick(
+        moving,
+        (tag, aid) => this.getArmySpeedMod(tag, aid, getSpeedMod(tag)),
+        hooks?.onBeforeEnterProvince,
+        hooks?.onEnteredProvince,
+        hooks?.getMarchMultPermille,
+      );
+    }
+    let compCache: Map<string, Map<number, number>> | undefined;
+    for (let i = 0; i < this.armies.length; i++) {
+      const army = this.armies[i]!;
       if (army.frontline) {
-        this.dispatchArmyFrontline(army, getSpeedMod(army.owner), hooks?.getController, hooks?.getSupplyCap);
+        if (!compCache) compCache = new Map();
+        this.dispatchArmyFrontline(army, getSpeedMod(army.owner), hooks?.getController, hooks?.getSupplyCap, compCache);
       }
     }
   }

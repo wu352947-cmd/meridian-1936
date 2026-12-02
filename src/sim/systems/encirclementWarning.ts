@@ -27,9 +27,30 @@ export function scanEncirclementWarnings(
   const warnings: EncirclementWarningSnap[] = [];
   let nextId = 1;
 
+  // Single O(V + B) bucketing pass across warring nations
+  const provsByCtrl = new Map<string, (typeof SIM_PROVINCES)[number][]>();
+  for (let i = 0; i < SIM_PROVINCES.length; i++) {
+    const p = SIM_PROVINCES[i]!;
+    const ctrl = getController(p.id);
+    if (!atWarTags.has(ctrl)) continue;
+    let list = provsByCtrl.get(ctrl);
+    if (!list) { list = []; provsByCtrl.set(ctrl, list); }
+    list.push(p);
+  }
+  const brigsByOwner = new Map<string, BrigadeState[]>();
+  for (let i = 0; i < brigades.length; i++) {
+    const b = brigades[i]!;
+    if (!atWarTags.has(b.owner)) continue;
+    let list = brigsByOwner.get(b.owner);
+    if (!list) { list = []; brigsByOwner.set(b.owner, list); }
+    list.push(b);
+  }
+
   for (const tag of [...atWarTags].sort()) {
-    const ownProvs = SIM_PROVINCES.filter((p) => getController(p.id) === tag);
-    if (ownProvs.length < 3) continue;
+    const ownProvs = provsByCtrl.get(tag);
+    if (!ownProvs || ownProvs.length < 3) continue;
+    const tagBrigs = brigsByOwner.get(tag);
+    if (!tagBrigs || tagBrigs.length === 0) continue;
 
     const cap = getCapitalProvince(tag);
     const anchor =
@@ -42,10 +63,11 @@ export function scanEncirclementWarnings(
     const mainSet = new Set<number>([anchor.id]);
     const enemyAdjTag = new Map<number, string>();
     const q: number[] = [anchor.id];
+    let qHead = 0;
     let totalMainPorts = anchor.isCoastal ? 1 : 0;
 
-    while (q.length > 0) {
-      const pid = q.shift()!;
+    while (qHead < q.length) {
+      const pid = q[qHead++]!;
       const p = getSimProvince(pid)!;
       const ownNbs: number[] = [];
       const enemyCounts = new Map<string, number>();
@@ -72,8 +94,9 @@ export function scanEncirclementWarnings(
     if (enemyAdjTag.size === 0) continue;
 
     const brigsByProv = new Map<number, number[]>();
-    for (const b of brigades) {
-      if (b.owner !== tag || !mainSet.has(b.provinceId)) continue;
+    for (let i = 0; i < tagBrigs.length; i++) {
+      const b = tagBrigs[i]!;
+      if (!mainSet.has(b.provinceId)) continue;
       const list = brigsByProv.get(b.provinceId) ?? [];
       list.push(b.id);
       brigsByProv.set(b.provinceId, list);
