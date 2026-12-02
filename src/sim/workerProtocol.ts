@@ -28,6 +28,7 @@ export type WorkerToMainMessage =
   | {
       type: 'SNAPSHOT';
       buffer: ArrayBuffer;
+      initDone?: boolean;
       tagOrder?: string[];
       dispatches?: TickerDispatch[];
       industry?: IndustrySnapshot;

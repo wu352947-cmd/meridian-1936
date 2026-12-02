@@ -559,6 +559,11 @@ async function bootstrap(): Promise<void> {
         demoBattleReport: harness.demoBattleReport || undefined,
         demoPincer: harness.demoPincer || undefined,
         demoSplitGroups: harness.demoSplitGroups || undefined,
+        encircleDays: harness.encircleDays ?? undefined,
+        demoEncircleWarning: harness.demoEncircleWarning || undefined,
+        demoBreakout: harness.demoBreakout || undefined,
+        demoEncircleWipeout: harness.demoEncircleWipeout || undefined,
+        armyPosture: harness.armyPosture ?? undefined,
       }),
     ]);
 
@@ -850,6 +855,21 @@ async function bootstrap(): Promise<void> {
       if (grp2.length > 0) {
         selectedBrigadeIdsSig.value = grp2;
         selectedArmyIdSig.value = null;
+      }
+    }
+    if (harness.demoBreakout && simArmySig.value) {
+      const trapped = simArmySig.value.brigades
+        .filter((b) => b.owner === initialTag && b.encircled && b.provinceId === 389)
+        .sort((a, b) => a.id - b.id);
+      const picked =
+        trapped.length > 0
+          ? trapped
+          : simArmySig.value.brigades.filter((b) => b.owner === initialTag && b.encircled);
+      if (picked.length > 0) {
+        selectedBrigadeIdsSig.value = picked.map((b) => b.id);
+        selectedArmyIdSig.value = picked[0]!.armyId;
+        breakoutTargetingSig.value = true;
+        if (harness.hoverAttack === null) hoverAttackProvIdSig.value = 403;
       }
     }
     if (harness.waypoints.length > 0) {

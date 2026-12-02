@@ -6,6 +6,7 @@
  * - Failure inflicts extra +150 permille (+15%) strength/org loss
  */
 import { describe, expect, it } from 'vitest';
+import { parseUrlHarness } from '../src/debug/urlHarness';
 import { SimEngine } from '../src/sim/core/SimEngine';
 import {
   BREAKOUT_ATTACK_BONUS_PERMILLE,
@@ -173,5 +174,68 @@ describe('Combat Batch B — Breakout Command, Bonus, Escape & Fail Penalty', ()
     expect(trapped.inCombatBattleId).toBeNull();
     // Strength lost must include at least the +150 permille breakout failure extra penalty
     expect(strBefore - trapped.strengthPermille).toBeGreaterThanOrEqual(BREAKOUT_FAIL_EXTRA_LOSS_PERMILLE);
+  });
+
+  it('4. maintains bit-exact 1-year determinism (1,460 ticks) with posture switches, encirclement, and breakout orders', () => {
+    const runYear = () => {
+      const eng = new SimEngine(19390901, 'GER');
+      eng.resetScenario({
+        scenarioId: '1936',
+        countryTag: 'GER',
+        seed: 19390901,
+        mockWar: 'GER_POL_POCKET',
+        paused: true,
+      });
+      const armySys = eng.getArmySystemForTest();
+      const ger1 = armySys.getArmiesFor('GER')[0]!;
+      const trappedPol = eng.getCombatSnapshot().pockets.find((p) => p.owner === 'POL')!.brigadeIds;
+
+      // Day 2: POL trapped stack attempts breakout toward 403
+      eng.stepMany(8);
+      eng.applyImmediate({
+        tick: eng.tick,
+        actorTag: 'POL',
+        type: 'ORDER_BREAKOUT',
+        payload: { brigadeIds: trappedPol.slice(0, 2), targetProvId: 403 },
+      });
+      // Day 3: GER switches army posture to advance
+      eng.stepMany(4);
+      eng.applyImmediate({
+        tick: eng.tick,
+        actorTag: 'GER',
+        type: 'SET_ARMY_POSTURE',
+        payload: { armyId: ger1.id, posture: 'advance' },
+      });
+
+      // Run remaining ticks to complete full 1 year (1,460 ticks total)
+      eng.stepMany(1460 - 12);
+      return {
+        tick: eng.tick,
+        hash: eng.computeStateHash(),
+        wipeouts: eng.getCombatSnapshot().recentWipeouts.length,
+        results: eng.getCombatSnapshot().recentResults?.length ?? 0,
+      };
+    };
+
+    const r1 = runYear();
+    const r2 = runYear();
+    expect(r1.tick).toBe(1460);
+    expect(r1.hash).toBe(r2.hash);
+    expect(r1.wipeouts).toBe(r2.wipeouts);
+    expect(r1.results).toBe(r2.results);
+  }, 30000);
+
+  it('5. parses Combat Batch B urlHarness parameters cleanly', () => {
+    const p = parseUrlHarness(
+      '?autotest=1&country=POL&date=1939-09-01&mockWar=GER_POL_POCKET&encircleDays=3&demoBreakout=1&armyPosture=advance,hold',
+    );
+    expect(p.screen).toBe('game');
+    expect(p.date).toBe('1939-09-01');
+    expect(p.mockWar).toBe('GER_POL_POCKET');
+    expect(p.encircleDays).toBe(3);
+    expect(p.demoBreakout).toBe(true);
+    expect(p.demoEncircleWarning).toBe(false);
+    expect(p.demoEncircleWipeout).toBe(false);
+    expect(p.armyPosture).toBe('advance,hold');
   });
 });

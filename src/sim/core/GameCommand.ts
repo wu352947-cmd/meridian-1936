@@ -90,6 +90,11 @@ export interface InitScenarioPayload {
   demoBattleReport?: boolean;
   demoPincer?: boolean;
   demoSplitGroups?: boolean;
+  encircleDays?: number;
+  demoEncircleWarning?: boolean;
+  demoBreakout?: boolean;
+  demoEncircleWipeout?: boolean;
+  armyPosture?: string;
 }
 
 export interface SelectCountryPayload {

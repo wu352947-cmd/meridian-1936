@@ -111,7 +111,7 @@ export class SimClient {
             : undefined,
         );
 
-        if (this.snapshotWaiters.length > 0) {
+        if (msg.initDone && this.snapshotWaiters.length > 0) {
           const waiters = this.snapshotWaiters.splice(0);
           for (const w of waiters) w();
         }

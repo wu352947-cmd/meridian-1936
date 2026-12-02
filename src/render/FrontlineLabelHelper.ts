@@ -500,8 +500,8 @@ export function tryPlaceArrowMidLabel(
   const toSx = (wx: number) => (wx - view.minX) * view.zoom;
   const toSy = (wy: number) => (wy - view.minY) * view.zoom;
 
-  const fracs = [0.5, 0.43, 0.57, 0.35, 0.65, 0.27, 0.73];
-  const normalOffsPx = [0, -18, 18, -32, 32, -46, 46];
+  const fracs = [0.5, 0.43, 0.57, 0.35, 0.65, 0.27, 0.73, 0.2, 0.8];
+  const normalOffsPx = [0, -18, 18, -32, 32, -48, 48, -64, 64];
 
   let best: { wx: number; wy: number; box: ScreenBox; cost: number } | null = null;
   for (const f of fracs) {

@@ -51,7 +51,7 @@ function scheduleNextTick(): void {
   }, interval);
 }
 
-function emitSnapshot(forceFull = false): void {
+function emitSnapshot(forceFull = false, initDone = false): void {
   const buf = bufferPool.pop() ?? new ArrayBuffer(SNAPSHOT_BYTES);
   const snap = engine.getSnapshot();
   encodeSnapshot(snap, buf);
@@ -85,6 +85,7 @@ function emitSnapshot(forceFull = false): void {
     {
       type: 'SNAPSHOT',
       buffer: buf,
+      ...(initDone ? { initDone: true } : {}),
       ...(sendTags ? { tagOrder } : {}),
       ...(sendDispatches ? { dispatches } : {}),
       ...(sendIndustry
@@ -129,7 +130,7 @@ scope.onmessage = (ev) => {
     case 'INIT':
       clearTickTimer();
       engine.resetScenario(msg.payload);
-      emitSnapshot(true);
+      emitSnapshot(true, true);
       scheduleNextTick();
       break;
 

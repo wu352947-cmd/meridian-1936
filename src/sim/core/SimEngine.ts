@@ -284,7 +284,11 @@ export class SimEngine {
     if (opts.demoFrontline) {
       this.army.applyDemoFrontline(opts.demoFrontline);
     }
-    if (opts.mockWar) {
+    const deferMockWarAfterDate = Boolean(
+      opts.startDate &&
+        (opts.mockWar || opts.demoEncircleWarning || opts.demoBreakout || opts.demoEncircleWipeout),
+    );
+    if (opts.mockWar && !deferMockWarAfterDate) {
       applyMockWarPreset(opts.mockWar, this.army, this.combat, (tag) => {
         this.governance.setWarFlags(tag, { atWar: true });
       });
@@ -352,8 +356,39 @@ export class SimEngine {
         this.diplomacyRevision += 1;
       }
     }
+
+    // Combat Batch B: apply mockWar / posture AFTER genuine date fast-forward (e.g., 1939-09-01)
+    if (deferMockWarAfterDate) {
+      const preset =
+        opts.mockWar ??
+        (opts.demoEncircleWarning || opts.demoBreakout || opts.demoEncircleWipeout ? 'GER_POL_POCKET' : 'GER_POL_HOLD');
+      this.combat.reset();
+      this.combat.setOwnerLookup((pid) => this.politics.getOwner(pid));
+      applyMockWarPreset(preset, this.army, this.combat, (tag) => {
+        this.governance.setWarFlags(tag, { atWar: true });
+      });
+      this.recomputeSupplyNetwork(false);
+      this.refreshBrigadeSupplyPreview();
+      this.events.clearPendingModals();
+      this.syncNationsFromSystems();
+      this.armyRevision += 1;
+    }
+
+    if (opts.armyPosture) {
+      const parts = opts.armyPosture.split(',').map((s) => s.trim().toLowerCase());
+      const ownArmies = this.army.getArmiesFor(this.playerTag);
+      for (let i = 0; i < ownArmies.length; i++) {
+        const raw = parts[i] ?? parts[parts.length - 1];
+        if (raw === 'advance' || raw === 'hold') {
+          this.army.setArmyPosture(this.playerTag, ownArmies[i]!.id, raw);
+        }
+      }
+      this.armyRevision += 1;
+    }
+
     if (typeof opts.fastForwardTicks === 'number' && opts.fastForwardTicks > 0) {
       this.stepMany(opts.fastForwardTicks);
+      if (opts.suppressFastForwardModals) this.events.clearPendingModals();
     }
     if (opts.demoEvent) {
       const silentDemo = Boolean(opts.startDate);
@@ -461,6 +496,97 @@ export class SimEngine {
           this.army.assignBrigadeToArmy('GER', id, null);
         }
       }
+      this.events.clearPendingModals();
+      this.paused = true;
+      this.syncNationsFromSystems();
+      this.armyRevision += 1;
+    }
+
+    // Combat Batch B showcase presets (all genuinely advance ticks from current clock date)
+    if (opts.demoEncircleWarning) {
+      if (!deferMockWarAfterDate) {
+        applyMockWarPreset('GER_POL_POCKET', this.army, this.combat, (tag) => {
+          this.governance.setWarFlags(tag, { atWar: true });
+        });
+      }
+      // Open Lodz (403) as single 1-prov neck connecting Greater Poland (389/390, 4 POL brigades) to Warsaw
+      this.combat.setController(403, 'POL');
+      for (const a of this.army.getArmiesFor('GER')) this.army.setArmyPosture('GER', a.id, 'hold');
+      for (const b of this.army.getAllBrigades()) {
+        if (b.owner === 'POL' && (b.provinceId === 389 || b.provinceId === 390)) b.manualOverride = true;
+        // Keep GER southern pincer based at 235/247 so the amber warning spotlights the Lodz (403) gap cleanly
+        if (b.owner === 'GER' && b.provinceId === 404) {
+          b.provinceId = 247;
+          b.path = [];
+          b.moveTargetProvId = null;
+          b.manualOverride = true;
+        }
+      }
+      this.combat.scanPockets(this.army);
+      this.stepMany(4); // Advance 1 real day so daily bottleneck scanner triggers warning & date advances
+      this.events.clearPendingModals();
+      this.paused = true;
+      this.syncNationsFromSystems();
+      this.armyRevision += 1;
+    } else if (opts.demoBreakout) {
+      if (!deferMockWarAfterDate) {
+        applyMockWarPreset('GER_POL_POCKET', this.army, this.combat, (tag) => {
+          this.governance.setWarFlags(tag, { atWar: true });
+        });
+      }
+      const days = Math.max(1, Math.min(5, opts.encircleDays ?? 3));
+      for (const b of this.army.getAllBrigades()) {
+        if (b.owner === 'POL' && b.encircled) {
+          b.orgPermille = 760;
+          b.strengthPermille = 820;
+          b.zeroSupplyTicks = 0;
+        }
+      }
+      // Keep 1 GER defender at Lodz (403) for meaningful breakout odds evaluation
+      let hasDef403 = false;
+      for (const b of this.army.getAllBrigades()) {
+        if (b.owner === 'GER' && b.provinceId === 403) {
+          if (hasDef403) b.provinceId = 388;
+          else hasDef403 = true;
+        }
+      }
+      this.stepMany(days * 4);
+      this.events.clearPendingModals();
+      this.paused = true;
+      this.syncNationsFromSystems();
+      this.armyRevision += 1;
+    } else if (opts.demoEncircleWipeout) {
+      if (!deferMockWarAfterDate) {
+        applyMockWarPreset('GER_POL_POCKET', this.army, this.combat, (tag) => {
+          this.governance.setWarFlags(tag, { atWar: true });
+        });
+      }
+      for (const a of this.army.getArmiesFor('GER')) this.army.setArmyPosture('GER', a.id, 'hold');
+      for (const b of this.army.getAllBrigades()) {
+        if (b.owner === 'POL' && b.encircled) {
+          b.orgPermille = 920;
+          b.strengthPermille = 860;
+          b.zeroSupplyTicks = 0;
+        }
+      }
+      // Step real days until the 6-day surrender wipeout triggers (keep recentWipeout fresh for banner + card)
+      for (let day = 0; day < 6; day++) {
+        this.stepMany(4);
+        if (this.combat.getSnapshot().recentWipeouts.length > 0) break;
+      }
+      this.events.clearPendingModals();
+      this.paused = true;
+      this.syncNationsFromSystems();
+      this.armyRevision += 1;
+    } else if (typeof opts.encircleDays === 'number' && opts.encircleDays > 0) {
+      for (const b of this.army.getAllBrigades()) {
+        if (b.encircled) {
+          b.orgPermille = 780;
+          b.strengthPermille = 820;
+          b.zeroSupplyTicks = 0;
+        }
+      }
+      this.stepMany(opts.encircleDays * 4);
       this.events.clearPendingModals();
       this.paused = true;
       this.syncNationsFromSystems();

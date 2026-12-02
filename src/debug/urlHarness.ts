@@ -69,6 +69,12 @@ export interface UrlHarnessParams {
   demoPincer: boolean;
   demoSplitGroups: boolean;
   hideTicker: boolean;
+  // Combat Batch B harness parameters
+  encircleDays: number | null;
+  demoEncircleWarning: boolean;
+  demoBreakout: boolean;
+  demoEncircleWipeout: boolean;
+  armyPosture: string | null;
 }
 
 const VALID_MODES = new Set<MapMode>([
@@ -171,6 +177,10 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     sp.has('demoBattleReport') ||
     sp.has('demoPincer') ||
     sp.has('demoSplitGroups') ||
+    sp.has('demoEncircleWarning') ||
+    sp.has('demoBreakout') ||
+    sp.has('demoEncircleWipeout') ||
+    sp.has('mockWar') ||
     panel !== null
   ) {
     screen = 'game';
@@ -283,6 +293,12 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
   const demoPincer = isFlag('demoPincer');
   const demoSplitGroups = isFlag('demoSplitGroups');
   const hideTicker = isFlag('hideTicker');
+  const encircleDays = parseIntOrNull(sp.get('encircleDays'));
+  const demoEncircleWarning = isFlag('demoEncircleWarning');
+  const demoBreakout = isFlag('demoBreakout');
+  const demoEncircleWipeout = isFlag('demoEncircleWipeout');
+  const rawPosture = sp.get('armyPosture')?.trim().toLowerCase() ?? '';
+  const armyPosture = rawPosture ? rawPosture : null;
 
   return {
     autotest,
@@ -337,6 +353,11 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     demoPincer,
     demoSplitGroups,
     hideTicker,
+    encircleDays,
+    demoEncircleWarning,
+    demoBreakout,
+    demoEncircleWipeout,
+    armyPosture,
   };
 }
 

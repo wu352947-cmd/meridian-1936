@@ -164,18 +164,18 @@ export function scanEncirclementWarnings(
 
     dfs(anchor.id, -1);
 
-    // Deduplicate identical threatened brigade sets (keep bottleneck with smallest isolated pocket -> tightest cut)
+    // Deduplicate identical or strict-subset threatened brigade sets (keep primary higher-value bottleneck)
     rawCands.sort(
       (a, b) =>
         b.threatenedBrigadeIds.length - a.threatenedBrigadeIds.length ||
         a.threatenedProvIds.length - b.threatenedProvIds.length ||
         a.gapProvId - b.gapProvId,
     );
-    const seenBrigKeys = new Set<string>();
+    const keptBrigSets: Array<ReadonlySet<number>> = [];
     for (const c of rawCands) {
-      const key = c.threatenedBrigadeIds.join(',');
-      if (seenBrigKeys.has(key)) continue;
-      seenBrigKeys.add(key);
+      const isSubset = keptBrigSets.some((sup) => c.threatenedBrigadeIds.every((id) => sup.has(id)));
+      if (isSubset) continue;
+      keptBrigSets.push(new Set(c.threatenedBrigadeIds));
       const gp = getSimProvince(c.gapProvId)!;
       warnings.push({
         id: nextId++,
