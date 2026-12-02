@@ -79,8 +79,16 @@ export interface ProvinceBattleSnap {
 export interface EncircledPocketSnap {
   id: number;
   owner: string;
+  /** Primary besieging enemy tag (most adjacent enemy provinces bordering this pocket). */
+  surroundingTag: string;
   provinceIds: number[];
   brigadeIds: number[];
+  /** Number of trapped brigades inside this pocket. */
+  brigadeCount: number;
+  /** Maximum consecutive encircled days among trapped brigades. */
+  maxEncircledDays: number;
+  /** Remaining days until forced surrender/wipeout (ENCIRCLED_SURRENDER_DAYS - maxEncircledDays). */
+  remainingDays: number;
   cx: number;
   cy: number;
 }
@@ -129,6 +137,10 @@ export interface BattleResultSummary {
   defenderOrgEndAvgPct: number;
   topFactors: BattleSummaryFactor[];
   wipeoutReasonsZh: string[];
+  /** Captured equipment (15% of template) when this summary represents an encirclement wipeout. */
+  equipmentCaptured?: Partial<Record<EquipmentType, number>>;
+  /** Days encircled prior to surrender/wipeout (0 if instant combat wipeout). */
+  encircledDays?: number;
   finalBattleSnap: ProvinceBattleSnap | null;
 }
 

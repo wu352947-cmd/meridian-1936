@@ -631,8 +631,23 @@ export class SimEngine {
     const completed = this.industry.stepDaily(this.getCohesionMap());
     // Batch 05 daily brigade training progression & deployment
     const deployedEvents = this.army.stepDaily((tag) => this.getCombinedModifiers(tag).training_time);
-    // Batch 06 daily encircled pocket scan + Batch 07 daily 00:00 multi-source Dijkstra supply refresh
-    this.combat.scanPockets(this.army);
+    // Batch 06 + Combat Batch B daily encircled pocket pressure, countdown & surrender wipeout
+    this.combat.stepDailyEncirclement(this.tick, this.army, {
+      getModifiers: (tag) => this.getCombinedModifiers(tag),
+      addCasualties: (tag, men) => this.manpower.addCasualties(tag, men),
+      refundEquipment: (tag, eq, units) => this.industry.refundEquipment(tag, eq, units),
+      onDispatch: (kind, textZh, focusTag) => this.pushDispatch(kind, textZh, focusTag),
+      onControllerChanged: (provId, newCtrl, t) => {
+        const vp = Math.max(1, getSimProvince(provId)?.vp ?? 1);
+        recordWarContribution(this.diplomacy, newCtrl, 'vpCaptured', vp);
+        this.supply.markOccupied(provId, t);
+        this.recomputeSupplyNetwork(false);
+      },
+      onBrigadesWipedOut: (victorTag, _victimTag, count) => {
+        recordWarContribution(this.diplomacy, victorTag, 'brigadesDestroyed', count);
+        this.diplomacyRevision += 1;
+      },
+    });
     this.recomputeSupplyNetwork(true);
     this.refreshBrigadeSupplyPreview();
     this.syncNationsFromSystems();

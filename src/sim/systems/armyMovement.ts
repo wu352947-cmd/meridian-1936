@@ -219,6 +219,8 @@ export function toBrigadeSnap(b: BrigadeState, speedModPermille: number): Brigad
     zeroSupplyTicks: b.zeroSupplyTicks,
     supplyStatus: b.supplyStatus,
     supplyValue: b.supplyValue,
+    encircled: b.encircled,
+    encircledDays: b.encircledDays,
   };
 }
 
@@ -257,7 +259,7 @@ export function mixArmyStateHash(
     mix(b.orgPermille + (b.strengthPermille << 10) + (b.manualOverride ? 1 << 24 : 0));
     mix(b.moveProgressFixed ^ (b.path.length << 16) ^ (b.moveTargetProvId ?? 0));
     mix(b.entrenchPermille + (b.planPermille << 10) + ((b.inCombatBattleId ?? 0) << 20) + (b.retreating ? 1 << 30 : 0));
-    mix(b.zeroSupplyTicks + (b.supplyValue << 10));
+    mix(b.zeroSupplyTicks + (b.supplyValue << 10) + (b.encircled ? 1 << 20 : 0) + (b.encircledDays << 21));
   }
   mix(armies.length);
   for (const a of armies) {

@@ -8,6 +8,7 @@ import { getCapitalProvince, getSimProvince, SIM_PROVINCES } from '../data/provi
 import type { ControllerResolver } from './armyOrderSystem';
 import type { BrigadeState } from './armyTypes';
 import type { EncircledPocketSnap } from './combatTypes';
+import { ENCIRCLED_SURRENDER_DAYS } from './encirclementDefines';
 import type { EquipmentType } from './industryTypes';
 
 /**
@@ -98,6 +99,8 @@ export function scanEncircledPockets(
   areAtWar: (a: string, b: string) => boolean,
 ): EncircledPocketSnap[] {
   const pockets: EncircledPocketSnap[] = [];
+  const brigById = new Map<number, BrigadeState>();
+  for (const b of brigades) brigById.set(b.id, b);
   let nextId = 1;
 
   for (const tag of [...atWarTags].sort()) {
@@ -144,6 +147,7 @@ export function scanEncircledPockets(
       const compBrigs: number[] = [];
       let compHasPort = false;
       let bordersEnemy = false;
+      const besiegerCounts = new Map<string, number>();
       const q = [startPid];
       visited.add(startPid);
 
@@ -163,6 +167,7 @@ export function scanEncircledPockets(
             }
           } else if (areAtWar(tag, ctrl)) {
             bordersEnemy = true;
+            besiegerCounts.set(ctrl, (besiegerCounts.get(ctrl) ?? 0) + 1);
           }
         }
       }
@@ -170,6 +175,9 @@ export function scanEncircledPockets(
       // Coastal enclave with sea connection to a capital-linked port is NOT encircled (e.g., East Prussia)
       if (!bordersEnemy) continue;
       if (compHasPort && anchorHasPort) continue;
+
+      const surroundingTag =
+        [...besiegerCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? '';
 
       let sx = 0, sy = 0;
       for (const pid of compProvs) {
@@ -179,11 +187,20 @@ export function scanEncircledPockets(
       }
       compProvs.sort((a, b) => a - b);
       compBrigs.sort((a, b) => a - b);
+      let maxEncircledDays = 0;
+      for (const bid of compBrigs) {
+        const d = brigById.get(bid)?.encircledDays ?? 0;
+        if (d > maxEncircledDays) maxEncircledDays = d;
+      }
       pockets.push({
         id: nextId++,
         owner: tag,
+        surroundingTag,
         provinceIds: compProvs,
         brigadeIds: compBrigs,
+        brigadeCount: compBrigs.length,
+        maxEncircledDays,
+        remainingDays: Math.max(0, ENCIRCLED_SURRENDER_DAYS - maxEncircledDays),
         cx: Math.round(sx / compProvs.length),
         cy: Math.round(sy / compProvs.length),
       });

@@ -141,9 +141,14 @@ export function extractTopBattleFactors(
   return candidates.slice(0, 3);
 }
 
-export function buildWipeoutReasons(snap: ProvinceBattleSnap | null, defHadZeroSupply: boolean): string[] {
+export function buildWipeoutReasons(
+  snap: ProvinceBattleSnap | null,
+  defHadZeroSupply: boolean,
+  encircledDays = 0,
+): string[] {
   const reasons: string[] = [];
-  if (snap && snap.attackDirections >= 2) reasons.push('钳形夹击');
+  if (encircledDays > 0) reasons.push(`合围 ${encircledDays} 天`);
+  if (snap && snap.attackDirections >= 2) reasons.push(`${snap.attackDirections}向夹击`);
   if (defHadZeroSupply) reasons.push('断补给');
   reasons.push('无路可退');
   return reasons;

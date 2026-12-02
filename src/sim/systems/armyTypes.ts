@@ -41,6 +41,10 @@ export interface BrigadeState {
   supplyStatus: SupplyStatus;
   /** Last evaluated province supply level S_p (0..100). */
   supplyValue: number;
+  /** True when inside a disconnected encircled pocket (halting natural org recovery). */
+  encircled: boolean;
+  /** Consecutive integer days spent encircled (0 when connected; surrenders at ENCIRCLED_SURRENDER_DAYS). */
+  encircledDays: number;
 }
 
 export interface TrainingOrderState {
@@ -139,6 +143,8 @@ export interface BrigadeSnap {
   zeroSupplyTicks: number;
   supplyStatus: SupplyStatus;
   supplyValue: number;
+  encircled: boolean;
+  encircledDays: number;
 }
 
 export interface ArmySnap {

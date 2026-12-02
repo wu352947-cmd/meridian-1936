@@ -154,6 +154,8 @@ export class ArmySystem {
       zeroSupplyTicks: 0,
       supplyStatus: 'ok',
       supplyValue: 100,
+      encircled: false,
+      encircledDays: 0,
     };
     this.brigades.push(b);
     this.brigadeById.set(b.id, b);

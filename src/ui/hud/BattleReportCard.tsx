@@ -4,6 +4,7 @@
  * Click opens BattleReportDrawer for full itemized breakdown; auto-hides after 7s outside autotest.
  */
 import { useEffect, useState } from 'preact/hooks';
+import { getCountryInfo } from '../../data/countries1936';
 import { getFactorsForPerspective } from '../../sim/systems/battleSummaryHelper';
 import {
   activeDrawerSig,
@@ -49,10 +50,11 @@ export function BattleReportCard({ actions }: Props) {
 
   const isPlayerAtk = latest.attackerTag === playerTag;
   const playerWon = latest.victorTag === playerTag;
+  const victimName = getCountryInfo(latest.defenderTag).nameZh;
   const headline = latest.isWipeout
     ? playerWon
-      ? `合围歼灭 · 攻克 ${latest.provinceNameZh}（全歼 ${latest.wipeoutBrigades} 旅）`
-      : `${latest.provinceNameZh} 守军遭合围歼灭（${latest.wipeoutBrigades} 旅）`
+      ? `合围歼灭 · ${victimName} ${latest.wipeoutBrigades} 旅覆灭（${latest.provinceNameZh}）`
+      : `${latest.provinceNameZh} 我军 ${latest.wipeoutBrigades} 旅遭合围歼灭`
     : isPlayerAtk
       ? playerWon
         ? `我军攻克 ${latest.provinceNameZh}`
@@ -65,6 +67,9 @@ export function BattleReportCard({ actions }: Props) {
   const enemyMen = isPlayerAtk ? latest.defenderManpowerLost : latest.attackerManpowerLost;
   const ownOrg = isPlayerAtk ? latest.attackerOrgEndAvgPct : latest.defenderOrgEndAvgPct;
   const enemyOrg = isPlayerAtk ? latest.defenderOrgEndAvgPct : latest.attackerOrgEndAvgPct;
+  const totalCapturedUnits = latest.equipmentCaptured
+    ? Object.values(latest.equipmentCaptured).reduce((s, n) => s + (n ?? 0), 0)
+    : 0;
   const factors = getFactorsForPerspective(latest, playerTag);
 
   return (
@@ -94,11 +99,25 @@ export function BattleReportCard({ actions }: Props) {
         </button>
       </div>
 
-      {/* Line 2: Both Sides Losses (Manpower & Remaining Org) */}
+      {/* Line 2: Both Sides Losses (or Wipeout Loss & 15% Capture) */}
       <div class="brc-line2 mono-num">
-        <span>我方损 {ownMen.toLocaleString()} 人（余组 {ownOrg}%）</span>
-        <span class="brc-sep">·</span>
-        <span>敌方损 {enemyMen.toLocaleString()} 人（余组 {enemyOrg}%）</span>
+        {latest.isWipeout ? (
+          <>
+            <span>{victimName}损 {latest.defenderManpowerLost.toLocaleString()} 人</span>
+            <span class="brc-sep">·</span>
+            <span>
+              {totalCapturedUnits > 0
+                ? `缴获 15% 装备（共 ${totalCapturedUnits.toLocaleString()} 件）`
+                : `我方损 ${ownMen.toLocaleString()} 人`}
+            </span>
+          </>
+        ) : (
+          <>
+            <span>我方损 {ownMen.toLocaleString()} 人（余组 {ownOrg}%）</span>
+            <span class="brc-sep">·</span>
+            <span>敌方损 {enemyMen.toLocaleString()} 人（余组 {enemyOrg}%）</span>
+          </>
+        )}
       </div>
 
       {/* Line 3: Top 3 Decisive Factors (green = favorable, red = unfavorable) */}

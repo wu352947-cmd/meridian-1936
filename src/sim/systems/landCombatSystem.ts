@@ -12,6 +12,7 @@ import { executeOffensiveArrowsTick, updateBrigadeReadinessTick } from './arrowE
 import { buildWipeoutReasons, extractTopBattleFactors } from './battleSummaryHelper';
 import { resolveBattleTick, type ActiveBattleState } from './combatBattleStep';
 import type { BattleResultSummary, CombatSystemSnapshot, EncircledPocketSnap, WipeoutEvent } from './combatTypes';
+import { ENCIRCLED_ORG_LOSS_PERMILLE_PER_DAY, ENCIRCLED_SURRENDER_DAYS } from './encirclementDefines';
 import type { EquipmentType } from './industryTypes';
 import type { NationModifiers } from './modifierTypes';
 import { computeEncirclementWipeout, findRetreatProvince, scanEncircledPockets } from './retreatPocket';
@@ -274,8 +275,14 @@ export class LandCombatSystem {
         ? Math.round(defenders.reduce((s, d) => s + d.orgPermille, 0) / (defenders.length * 10))
         : 0;
     const defHadZeroSupply = defenders.some((d) => d.supplyStatus === 'starving' || d.supplyValue === 0);
+    const maxDefEncircledDays = defenders.reduce((m, d) => Math.max(m, d.encircledDays), 0);
 
-    const recordSummary = (isWipeout: boolean, wipeoutBrigades: number, extraDefMenLost: number) => {
+    const recordSummary = (
+      isWipeout: boolean,
+      wipeoutBrigades: number,
+      extraDefMenLost: number,
+      equipmentCaptured?: Partial<Record<EquipmentType, number>>,
+    ) => {
       const snap = battle.lastSnap;
       const summary: BattleResultSummary = {
         id: this.nextResultId++,
@@ -294,7 +301,9 @@ export class LandCombatSystem {
         attackerOrgEndAvgPct: atkOrgEndAvgPct,
         defenderOrgEndAvgPct: isWipeout ? 0 : defOrgEndAvgPct,
         topFactors: extractTopBattleFactors(snap, battle.attackerTag),
-        wipeoutReasonsZh: isWipeout ? buildWipeoutReasons(snap, defHadZeroSupply) : [],
+        wipeoutReasonsZh: isWipeout ? buildWipeoutReasons(snap, defHadZeroSupply, maxDefEncircledDays) : [],
+        ...(equipmentCaptured ? { equipmentCaptured } : {}),
+        ...(isWipeout && maxDefEncircledDays > 0 ? { encircledDays: maxDefEncircledDays } : {}),
         finalBattleSnap: snap,
       };
       this.recentBattleResults.unshift(summary);
@@ -347,7 +356,7 @@ export class LandCombatSystem {
       if (this.recentWipeouts.length > 8) this.recentWipeouts.length = 8;
       adapter.onBrigadesWipedOut?.(battle.attackerTag, battle.defenderTag, defenders.length);
       adapter.onDispatch?.('alert', `合围歼灭！在${provName}全歼敌军 ${defenders.length} 旅并缴获 15% 装备`, battle.attackerTag);
-      recordSummary(true, defenders.length, loot.manpowerLost);
+      recordSummary(true, defenders.length, loot.manpowerLost, loot.equipmentCaptured);
     } else {
       recordSummary(false, 0, 0);
     }
@@ -375,9 +384,184 @@ export class LandCombatSystem {
     const warTags = this.getAtWarTags();
     if (warTags.size === 0) {
       this.pockets = [];
+      for (const b of army.getAllBrigades()) {
+        if (b.encircled || b.encircledDays > 0) {
+          b.encircled = false;
+          b.encircledDays = 0;
+        }
+      }
       return;
     }
     this.pockets = scanEncircledPockets(army.getAllBrigades(), this.getController, warTags, this.areAtWar);
+    const trappedIds = new Set<number>();
+    for (const pk of this.pockets) {
+      for (const bid of pk.brigadeIds) trappedIds.add(bid);
+    }
+    for (const b of army.getAllBrigades()) {
+      if (trappedIds.has(b.id)) {
+        b.encircled = true;
+      } else if (b.encircled || b.encircledDays > 0) {
+        // Leaving a pocket clears encirclement state and countdown immediately
+        b.encircled = false;
+        b.encircledDays = 0;
+      }
+    }
+  }
+
+  /**
+   * Daily encirclement pressure tick (Combat Batch B):
+   * - Encircled brigades lose ENCIRCLED_ORG_LOSS_PERMILLE_PER_DAY (-3%/day) and increment encircledDays.
+   * - Brigades reaching ENCIRCLED_SURRENDER_DAYS (6 days) or 0 org with no retreat surrender/wipe out
+   *   via computeEncirclementWipeout (15% equipment capture) and emit a 3-line wipeout report card.
+   */
+  stepDailyEncirclement(tick: number, army: ArmySystem, adapter: CombatTickAdapter): boolean {
+    this.scanPockets(army);
+    if (this.pockets.length === 0) return false;
+
+    const activeProvIds = new Set<number>(this.battles.keys());
+    let anyWipeout = false;
+
+    for (const pocket of this.pockets) {
+      const brigs = pocket.brigadeIds
+        .map((id) => army.getBrigade(id))
+        .filter((b): b is BrigadeState => b !== undefined)
+        .sort((a, b) => a.id - b.id);
+      if (brigs.length === 0) continue;
+
+      for (const b of brigs) {
+        b.encircled = true;
+        b.encircledDays += 1;
+        b.orgPermille = Math.max(0, b.orgPermille - ENCIRCLED_ORG_LOSS_PERMILLE_PER_DAY);
+      }
+
+      const doomed = brigs.filter(
+        (b) =>
+          b.encircledDays >= ENCIRCLED_SURRENDER_DAYS ||
+          (b.orgPermille <= 0 &&
+            findRetreatProvince(b.provinceId, b.owner, this.getController, activeProvIds) === null),
+      );
+      if (doomed.length === 0) continue;
+
+      anyWipeout = true;
+      const victorTag =
+        pocket.surroundingTag || [...this.getHostileTagsFor(pocket.owner)].sort()[0] || '';
+      const loot = computeEncirclementWipeout(doomed);
+      adapter.addCasualties(pocket.owner, loot.manpowerLost);
+      if (victorTag) {
+        for (const [eq, units] of Object.entries(loot.equipmentCaptured)) {
+          if (units && units > 0) adapter.refundEquipment(victorTag, eq as EquipmentType, units);
+        }
+      }
+
+      const maxDays = doomed.reduce((m, d) => Math.max(m, d.encircledDays), 0);
+      const hadZeroSupply = doomed.some((d) => d.supplyStatus === 'starving' || d.supplyValue === 0);
+      const mainProvId = doomed[0]!.provinceId;
+      const provName = getSimProvince(mainProvId)?.nameZh ?? `#${mainProvId}`;
+
+      // Count distinct enemy border provinces surrounding the pocket for pincer direction context
+      const besiegerProvs = new Set<number>();
+      for (const pid of pocket.provinceIds) {
+        const p = getSimProvince(pid);
+        if (!p) continue;
+        for (const nid of p.neighbors) {
+          if (this.areAtWar(pocket.owner, this.getController(nid))) besiegerProvs.add(nid);
+        }
+      }
+      const pincerDirs = Math.min(4, Math.max(2, besiegerProvs.size));
+
+      for (const d of doomed) {
+        if (d.inCombatBattleId !== null) {
+          const bt = this.battles.get(d.provinceId);
+          if (bt && bt.id === d.inCombatBattleId) {
+            bt.defenderFront = bt.defenderFront.filter((id) => id !== d.id);
+            bt.defenderSupport = bt.defenderSupport.filter((id) => id !== d.id);
+            bt.defenderReserves = bt.defenderReserves.filter((id) => id !== d.id);
+          }
+          d.inCombatBattleId = null;
+        }
+        army.removeBrigade(d.id);
+      }
+
+      // Flip now-unoccupied pocket provinces to besieging victor
+      if (victorTag) {
+        for (const pid of pocket.provinceIds) {
+          const remaining = army
+            .getAllBrigades()
+            .some((b) => b.provinceId === pid && b.owner === pocket.owner);
+          if (!remaining) {
+            const bt = this.battles.get(pid);
+            if (bt) {
+              for (const aid of bt.attackerFromProv.keys()) {
+                const ab = army.getBrigade(aid);
+                if (ab && ab.inCombatBattleId === bt.id) ab.inCombatBattleId = null;
+              }
+              this.battles.delete(pid);
+            }
+            this.setController(pid, victorTag);
+            adapter.onControllerChanged?.(pid, victorTag, tick);
+          }
+        }
+      }
+
+      const ev: WipeoutEvent = {
+        id: this.nextWipeoutId++,
+        tick,
+        provinceId: mainProvId,
+        provinceNameZh: provName,
+        victimTag: pocket.owner,
+        victorTag,
+        brigadeCount: doomed.length,
+        manpowerLost: loot.manpowerLost,
+        equipmentCaptured: loot.equipmentCaptured,
+      };
+      this.recentWipeouts.unshift(ev);
+      if (this.recentWipeouts.length > 8) this.recentWipeouts.length = 8;
+
+      const reasons: string[] = [];
+      if (maxDays > 0) reasons.push(`合围 ${maxDays} 天`);
+      if (hadZeroSupply) reasons.push('断补给');
+      reasons.push('无路可退');
+      if (pincerDirs >= 2) reasons.push(`${pincerDirs}向合围`);
+
+      const summary: BattleResultSummary = {
+        id: this.nextResultId++,
+        tick,
+        provinceId: mainProvId,
+        provinceNameZh: provName,
+        attackerTag: victorTag,
+        defenderTag: pocket.owner,
+        victorTag,
+        attackerWon: true,
+        isWipeout: true,
+        wipeoutBrigades: doomed.length,
+        attackDirections: pincerDirs,
+        attackerManpowerLost: 0,
+        defenderManpowerLost: loot.manpowerLost,
+        attackerOrgEndAvgPct: 100,
+        defenderOrgEndAvgPct: 0,
+        topFactors: [],
+        wipeoutReasonsZh: reasons,
+        equipmentCaptured: { ...loot.equipmentCaptured },
+        encircledDays: maxDays,
+        finalBattleSnap: null,
+      };
+      this.recentBattleResults.unshift(summary);
+      if (this.recentBattleResults.length > 8) this.recentBattleResults.length = 8;
+
+      if (victorTag) {
+        adapter.onBrigadesWipedOut?.(victorTag, pocket.owner, doomed.length);
+        adapter.onDispatch?.(
+          'alert',
+          `合围歼灭！${provName}口袋敌军 ${doomed.length} 旅被围 ${maxDays} 天后覆灭，缴获 15% 装备`,
+          victorTag,
+        );
+      }
+    }
+
+    if (anyWipeout) army.refreshFrontlines(this.getController);
+    // Re-scan so remaining pockets reflect updated maxEncircledDays & remainingDays
+    this.scanPockets(army);
+    return true;
   }
 
   getDestroyedEquipment(tag: string): Partial<Record<EquipmentType, number>> {
@@ -411,6 +595,7 @@ export class LandCombatSystem {
         ...r,
         topFactors: r.topFactors.map((f) => ({ ...f })),
         wipeoutReasonsZh: r.wipeoutReasonsZh.slice(),
+        ...(r.equipmentCaptured ? { equipmentCaptured: { ...r.equipmentCaptured } } : {}),
       })),
     };
   }
@@ -425,6 +610,9 @@ export class LandCombatSystem {
       if (b.lastSnap) mix((b.lastSnap.advantageScore + 128) + (b.lastSnap.durationTicks << 10));
     }
     mix(this.pockets.length + (this.recentWipeouts.length << 12));
+    for (const pk of this.pockets) {
+      mix(pk.id + (pk.brigadeCount << 8) + (pk.maxEncircledDays << 18));
+    }
   }
 }
 

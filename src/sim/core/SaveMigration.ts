@@ -66,6 +66,8 @@ export function migrateArmySaveState(raw: LegacySavePayload): MigratedSavePayloa
     const copy: BrigadeState = {
       ...b,
       path: [...b.path],
+      encircled: Boolean(b.encircled),
+      encircledDays: typeof b.encircledDays === 'number' ? Math.max(0, Math.trunc(b.encircledDays)) : 0,
     };
     brigById.set(copy.id, copy);
     return copy;

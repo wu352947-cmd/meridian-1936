@@ -37,8 +37,8 @@ export function updateBrigadeReadinessTick(
       continue;
     }
 
-    // Idle Org recovery (+10%/day -> +25 permille/tick), halted under low supply / starvation (§4.10)
-    if (b.orgPermille < 1000 && b.supplyStatus === 'ok') {
+    // Idle Org recovery (+10%/day -> +25 permille/tick), halted under low supply, starvation, or encirclement
+    if (b.orgPermille < 1000 && b.supplyStatus === 'ok' && !b.encircled) {
       b.orgPermille = Math.min(1000, b.orgPermille + COMBAT_DEFINES.idleOrgRecoveryPerTickPermille);
     }
 
