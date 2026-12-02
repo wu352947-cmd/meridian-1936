@@ -41,6 +41,7 @@ export function createTrainingOrder(
   armyId: number | null,
   trainingTimeModPermille: number,
   res: TrainingResourceAdapter,
+  divisionId: number | null = null,
 ): TrainingOrderState | null {
   const spec = BRIGADE_TEMPLATES[template];
   if (!spec) return null;
@@ -69,6 +70,7 @@ export function createTrainingOrder(
     template,
     deployProvId: resolvedProv,
     armyId,
+    divisionId,
     progressDaysFixed: 0,
     targetDaysFixed: calcTargetTrainDaysFixed(template, trainingTimeModPermille),
     manpowerAllocated: spec.manpower,
@@ -119,6 +121,7 @@ export function toTrainingOrderSnap(o: TrainingOrderState): TrainingOrderSnap {
     deployProvId: o.deployProvId,
     deployProvNameZh: prov?.nameZh ?? `#${o.deployProvId}`,
     armyId: o.armyId,
+    divisionId: o.divisionId ?? null,
     progressPermille,
     remainingDays,
     totalDays,

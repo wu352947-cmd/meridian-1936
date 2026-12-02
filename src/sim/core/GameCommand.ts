@@ -4,6 +4,7 @@
  */
 import type { SimSpeed } from './ClockCalendar';
 import type { BrigadeType } from '../data/brigadeTemplates';
+import type { DivisionKind } from '../data/divisionKinds';
 import type { ArmyPosture } from '../systems/armyTypes';
 import type { DiplomacyActionKind, LendLeaseEqType } from '../systems/diplomacyTypes';
 import type { GovernanceLawId, GovernanceSlot } from '../systems/governanceTypes';
@@ -30,6 +31,9 @@ export type CommandType =
   | 'CREATE_ARMY'
   | 'DISBAND_ARMY'
   | 'ASSIGN_BRIGADE_ARMY'
+  | 'REASSIGN_DIVISION'
+  | 'RECALL_OVERSEAS_DIVISION'
+  | 'TRIGGER_GENERAL_MOBILIZATION'
   | 'MARCH_BRIGADES'
   | 'MARCH_BRIGADES_VIA'
   | 'ORDER_BREAKOUT'
@@ -160,6 +164,7 @@ export interface QueueTrainingPayload {
   template: BrigadeType;
   deployProvId?: number;
   armyId?: number | null;
+  divisionId?: number | null;
 }
 
 export interface CancelTrainingPayload {
@@ -168,6 +173,7 @@ export interface CancelTrainingPayload {
 
 export interface CreateArmyPayload {
   nameZh?: string;
+  armyGroupId?: number | null;
 }
 
 export interface DisbandArmyPayload {
@@ -177,6 +183,22 @@ export interface DisbandArmyPayload {
 export interface AssignBrigadeArmyPayload {
   brigadeId: number;
   armyId: number | null;
+}
+
+export interface ReassignDivisionPayload {
+  divisionId: number;
+  armyId: number | null;
+}
+
+export interface RecallOverseasDivisionPayload {
+  regionZh?: string;
+  kind?: DivisionKind;
+  deployProvId?: number;
+  armyId?: number | null;
+}
+
+export interface TriggerGeneralMobilizationPayload {
+  enabled?: boolean;
 }
 
 export interface MarchBrigadesPayload {
@@ -195,7 +217,8 @@ export interface OrderBreakoutPayload {
 }
 
 export interface UnlockManualOverridePayload {
-  brigadeId: number;
+  brigadeId?: number;
+  divisionId?: number;
 }
 
 export interface BindFrontlinePayload {
@@ -314,6 +337,9 @@ export type GameCommandPayload =
   | CreateArmyPayload
   | DisbandArmyPayload
   | AssignBrigadeArmyPayload
+  | ReassignDivisionPayload
+  | RecallOverseasDivisionPayload
+  | TriggerGeneralMobilizationPayload
   | MarchBrigadesPayload
   | MarchBrigadesViaPayload
   | OrderBreakoutPayload

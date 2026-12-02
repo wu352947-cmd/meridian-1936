@@ -65,6 +65,7 @@ export function migrateArmySaveState(raw: LegacySavePayload): MigratedSavePayloa
   const brigades: BrigadeState[] = raw.brigades.map((b) => {
     const copy: BrigadeState = {
       ...b,
+      divisionId: typeof b.divisionId === 'number' ? b.divisionId : null,
       path: [...b.path],
       encircled: Boolean(b.encircled),
       encircledDays: typeof b.encircledDays === 'number' ? Math.max(0, Math.trunc(b.encircledDays)) : 0,
@@ -104,6 +105,8 @@ export function migrateArmySaveState(raw: LegacySavePayload): MigratedSavePayloa
       nameZh: rec.nameZh,
       color: rec.color,
       commanderId: rec.commanderId ?? null,
+      armyGroupId: null,
+      divisionIds: [],
       brigadeIds: [...rec.brigadeIds],
       frontline: singleFrontline,
       arrow: singleArrow,

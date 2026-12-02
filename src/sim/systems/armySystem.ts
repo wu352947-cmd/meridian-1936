@@ -8,6 +8,15 @@ import {
   MAX_ARMY_BRIGADES,
   type BrigadeType,
 } from '../data/brigadeTemplates';
+import {
+  DIVISION_KIND_SPECS,
+  getDefaultDivisionSlots,
+  getPeacetimeFillCap,
+  inferDivisionKindFromTemplates,
+  MAX_ARMY_DIVISIONS,
+  type DivisionCadre,
+  type DivisionKind,
+} from '../data/divisionKinds';
 import { getCommandersForNation, getCommanderSpeedBonusPermille } from '../data/commanders1936';
 import {
   buildOpeningBrigadesForNation,
@@ -37,7 +46,26 @@ import {
   type LegacySavePayload,
   type MigratedSavePayload,
 } from '../core/SaveMigration';
-import type { ArmyPosture, ArmyState, ArmySystemSnapshot, BrigadeState, TrainingOrderState } from './armyTypes';
+import type {
+  ArmyGroupState,
+  ArmyPosture,
+  ArmyState,
+  ArmySystemSnapshot,
+  BrigadeState,
+  DivisionState,
+  OverseasPoolState,
+  OverseasRecallOrderState,
+  TrainingOrderState,
+} from './armyTypes';
+import {
+  getBrigadeDisplayLabelZh,
+  mixDivisionHierarchyHash,
+  syncArmyBrigadeIds,
+  toArmyGroupSnap,
+  toDivisionSnap,
+  toOverseasPoolSnap,
+  toOverseasRecallSnap,
+} from './divisionHelpers';
 import {
   advanceTrainingOrdersDaily,
   createTrainingOrder,
@@ -59,26 +87,46 @@ export interface DeployedBrigadeEvent {
 export class ArmySystem {
   private brigades: BrigadeState[] = [];
   private brigadeById = new Map<number, BrigadeState>();
+  private divisions: DivisionState[] = [];
+  private divisionById = new Map<number, DivisionState>();
   private armies: ArmyState[] = [];
   private armyById = new Map<number, ArmyState>();
+  private armyGroups: ArmyGroupState[] = [];
+  private armyGroupById = new Map<number, ArmyGroupState>();
+  private overseasPools: OverseasPoolState[] = [];
+  private overseasRecalls: OverseasRecallOrderState[] = [];
+  private generalMobilizedTags = new Set<string>();
   private training: TrainingOrderState[] = [];
   private nextBrigadeId = 1;
+  private nextDivisionId = 1;
   private nextArmyId = 1;
+  private nextArmyGroupId = 1;
   private nextTrainingId = 1;
   private nextArrowId = 1;
   private brigadeOrdinalByTag = new Map<string, number>();
+  private newDivOrdinalByTag = new Map<string, number>();
 
   reset(): void {
     this.brigades = [];
     this.brigadeById.clear();
+    this.divisions = [];
+    this.divisionById.clear();
     this.armies = [];
     this.armyById.clear();
+    this.armyGroups = [];
+    this.armyGroupById.clear();
+    this.overseasPools = [];
+    this.overseasRecalls = [];
+    this.generalMobilizedTags.clear();
     this.training = [];
     this.nextBrigadeId = 1;
+    this.nextDivisionId = 1;
     this.nextArmyId = 1;
+    this.nextArmyGroupId = 1;
     this.nextTrainingId = 1;
     this.nextArrowId = 1;
     this.brigadeOrdinalByTag.clear();
+    this.newDivOrdinalByTag.clear();
 
     for (const profile of getAllOpeningNationProfiles()) {
       const plans = buildOpeningBrigadesForNation(profile);
@@ -99,18 +147,34 @@ export class ArmySystem {
     }
   }
 
+  createArmyGroup(owner: string, nameZh: string): ArmyGroupState {
+    const ag: ArmyGroupState = {
+      id: this.nextArmyGroupId++,
+      owner,
+      nameZh,
+      armyIds: [],
+    };
+    this.armyGroups.push(ag);
+    this.armyGroupById.set(ag.id, ag);
+    return ag;
+  }
+
   private spawnArmyInternal(
     owner: string,
     nameZh: string,
     color: string,
     commanderId: string | null = null,
+    armyGroupId: number | null = null,
   ): ArmyState {
+    const validAg = armyGroupId !== null && this.armyGroupById.get(armyGroupId)?.owner === owner ? armyGroupId : null;
     const a: ArmyState = {
       id: this.nextArmyId++,
       owner,
       nameZh,
       color,
       commanderId,
+      armyGroupId: validAg,
+      divisionIds: [],
       brigadeIds: [],
       frontline: null,
       arrow: null,
@@ -119,7 +183,64 @@ export class ArmySystem {
     };
     this.armies.push(a);
     this.armyById.set(a.id, a);
+    if (validAg !== null) {
+      this.armyGroupById.get(validAg)!.armyIds.push(a.id);
+    }
     return a;
+  }
+
+  private spawnDivisionInternal(opts: {
+    owner: string;
+    nameZh: string;
+    kind: DivisionKind;
+    cadre: DivisionCadre;
+    fillCapPermille?: number;
+    armyId: number | null;
+    sourceId: string;
+    verified: boolean;
+    provinceId: number;
+    slots?: readonly BrigadeType[];
+    mixedWithArtillery?: boolean;
+    startOrgPermille?: number;
+    startStrengthPermille?: number;
+  }): DivisionState {
+    const fillCap = opts.fillCapPermille ?? getPeacetimeFillCap(opts.cadre);
+    const startStr = opts.startStrengthPermille ?? fillCap;
+    const startOrg = opts.startOrgPermille ?? 1000;
+    const slots = opts.slots ?? getDefaultDivisionSlots(opts.kind, opts.cadre, Boolean(opts.mixedWithArtillery));
+    const div: DivisionState = {
+      id: this.nextDivisionId++,
+      owner: opts.owner,
+      nameZh: opts.nameZh,
+      kind: opts.kind,
+      brigadeIds: [],
+      armyId: null,
+      fillCapPermille: fillCap,
+      cadre: opts.cadre,
+      sourceId: opts.sourceId,
+      verified: opts.verified,
+    };
+    this.divisions.push(div);
+    this.divisionById.set(div.id, div);
+
+    const isCav = DIVISION_KIND_SPECS[opts.kind].isCavalryDisplay;
+    for (const tmpl of slots) {
+      const b = this.spawnBrigadeInternal(
+        opts.owner,
+        tmpl,
+        opts.provinceId,
+        null,
+        startOrg,
+        startStr,
+        div.id,
+        isCav ? '骑兵' : undefined,
+      );
+      div.brigadeIds.push(b.id);
+    }
+    if (opts.armyId !== null) {
+      this.attachDivisionToArmy(div, opts.armyId);
+    }
+    return div;
   }
 
   private spawnBrigadeInternal(
@@ -129,16 +250,19 @@ export class ArmySystem {
     armyId: number | null,
     orgPermille: number,
     strengthPermille: number,
+    divisionId: number | null = null,
+    overrideShortZh?: string,
   ): BrigadeState {
     const ord = (this.brigadeOrdinalByTag.get(owner) ?? 0) + 1;
     this.brigadeOrdinalByTag.set(owner, ord);
-    const shortZh = BRIGADE_TEMPLATES[template].shortZh;
+    const shortZh = overrideShortZh ?? BRIGADE_TEMPLATES[template].shortZh;
     const b: BrigadeState = {
       id: this.nextBrigadeId++,
       owner,
       template,
       nameZh: `第${ord}${shortZh}旅`,
       provinceId,
+      divisionId,
       armyId: null,
       orgPermille,
       strengthPermille,
@@ -163,6 +287,42 @@ export class ArmySystem {
     return b;
   }
 
+  private attachDivisionToArmy(div: DivisionState, armyId: number | null): boolean {
+    if (armyId !== null) {
+      const target = this.armyById.get(armyId);
+      if (!target || target.owner !== div.owner) return false;
+      if (div.armyId !== armyId && target.divisionIds.length >= MAX_ARMY_DIVISIONS) return false;
+    }
+    if (div.armyId !== null) {
+      const old = this.armyById.get(div.armyId);
+      if (old) {
+        old.divisionIds = old.divisionIds.filter((id) => id !== div.id);
+        for (const bid of div.brigadeIds) {
+          const b = this.brigadeById.get(bid);
+          if (b && b.armyId === old.id) b.armyId = null;
+        }
+        syncArmyBrigadeIds(old, this.divisionById, this.brigades);
+      }
+      div.armyId = null;
+    }
+    if (armyId === null) {
+      for (const bid of div.brigadeIds) {
+        const b = this.brigadeById.get(bid);
+        if (b) b.armyId = null;
+      }
+      return true;
+    }
+    const target = this.armyById.get(armyId)!;
+    if (!target.divisionIds.includes(div.id)) target.divisionIds.push(div.id);
+    div.armyId = armyId;
+    for (const bid of div.brigadeIds) {
+      const b = this.brigadeById.get(bid);
+      if (b) b.armyId = armyId;
+    }
+    syncArmyBrigadeIds(target, this.divisionById, this.brigades);
+    return true;
+  }
+
   private attachToArmy(b: BrigadeState, armyId: number | null): boolean {
     if (b.armyId !== null) {
       const old = this.armyById.get(b.armyId);
@@ -177,22 +337,37 @@ export class ArmySystem {
     return true;
   }
 
-  createArmy(owner: string, nameZh?: string): ArmyState {
+  createArmy(owner: string, nameZh?: string, armyGroupId: number | null = null): ArmyState {
     const ownCount = this.armies.filter((a) => a.owner === owner).length;
     const color = ARMY_COLORS[ownCount % ARMY_COLORS.length]!;
-    return this.spawnArmyInternal(owner, nameZh?.trim() || `第${ownCount + 1}野战集团军`, color);
+    const fallbackGroup = armyGroupId ?? this.armyGroups.find((g) => g.owner === owner)?.id ?? null;
+    return this.spawnArmyInternal(owner, nameZh?.trim() || `第${ownCount + 1}野战集团军`, color, null, fallbackGroup);
   }
 
   disbandArmy(owner: string, armyId: number): boolean {
     const army = this.armyById.get(armyId);
     if (!army || army.owner !== owner) return false;
+    for (const did of army.divisionIds) {
+      const d = this.divisionById.get(did);
+      if (d) d.armyId = null;
+    }
     for (const bid of army.brigadeIds) {
       const b = this.brigadeById.get(bid);
       if (b) b.armyId = null;
     }
+    if (army.armyGroupId !== null) {
+      const ag = this.armyGroupById.get(army.armyGroupId);
+      if (ag) ag.armyIds = ag.armyIds.filter((id) => id !== armyId);
+    }
     this.armyById.delete(armyId);
     this.armies = this.armies.filter((a) => a.id !== armyId);
     return true;
+  }
+
+  reassignDivisionToArmy(owner: string, divisionId: number, armyId: number | null): boolean {
+    const div = this.divisionById.get(divisionId);
+    if (!div || div.owner !== owner) return false;
+    return this.attachDivisionToArmy(div, armyId);
   }
 
   assignBrigadeToArmy(owner: string, brigadeId: number, armyId: number | null): boolean {
@@ -277,6 +452,20 @@ export class ArmySystem {
     if (!b || b.owner !== owner || !b.manualOverride) return false;
     b.manualOverride = false;
     return true;
+  }
+
+  unlockDivisionManualOverride(owner: string, divisionId: number): boolean {
+    const div = this.divisionById.get(divisionId);
+    if (!div || div.owner !== owner) return false;
+    let changed = false;
+    for (const bid of div.brigadeIds) {
+      const b = this.brigadeById.get(bid);
+      if (b && b.manualOverride) {
+        b.manualOverride = false;
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   bindFrontline(
@@ -467,8 +656,10 @@ export class ArmySystem {
     armyId: number | null,
     trainingTimeModPermille: number,
     res: TrainingResourceAdapter,
+    divisionId: number | null = null,
   ): TrainingOrderState | null {
     const validArmy = armyId !== null && this.armyById.get(armyId)?.owner === owner ? armyId : null;
+    const validDiv = divisionId !== null && this.divisionById.get(divisionId)?.owner === owner ? divisionId : null;
     const order = createTrainingOrder(
       this.nextTrainingId++,
       owner,
@@ -477,6 +668,7 @@ export class ArmySystem {
       validArmy,
       trainingTimeModPermille,
       res,
+      validDiv,
     );
     if (!order) return null;
     this.training.push(order);
@@ -524,7 +716,55 @@ export class ArmySystem {
       const deployId = prov && prov.owner === o.owner ? prov.id : (getCapitalProvince(o.owner)?.id ?? o.deployProvId);
       const str = Math.max(MIN_DEPLOY_STRENGTH_PERMILLE, o.equipmentRatioPermille);
       const org = Math.max(MIN_DEPLOY_ORG_PERMILLE, o.equipmentRatioPermille);
-      const b = this.spawnBrigadeInternal(o.owner, o.template, deployId, o.armyId, org, str);
+      const targetDiv = o.divisionId ? this.divisionById.get(o.divisionId) : undefined;
+      let b: BrigadeState;
+      if (targetDiv && targetDiv.owner === o.owner && targetDiv.brigadeIds.length < DIVISION_KIND_SPECS[targetDiv.kind].maxSlots) {
+        const isCav = DIVISION_KIND_SPECS[targetDiv.kind].isCavalryDisplay;
+        b = this.spawnBrigadeInternal(
+          o.owner,
+          o.template,
+          deployId,
+          null,
+          org,
+          str,
+          targetDiv.id,
+          isCav ? '骑兵' : undefined,
+        );
+        targetDiv.brigadeIds.push(b.id);
+        b.armyId = targetDiv.armyId;
+        if (targetDiv.armyId !== null) {
+          const a = this.armyById.get(targetDiv.armyId);
+          if (a) syncArmyBrigadeIds(a, this.divisionById, this.brigades);
+        }
+      } else {
+        const ord = (this.newDivOrdinalByTag.get(o.owner) ?? 0) + 1;
+        this.newDivOrdinalByTag.set(o.owner, ord);
+        const kind = inferDivisionKindFromTemplates([o.template]);
+        let destArmyId: number | null = null;
+        if (o.armyId !== null) {
+          const reqArmy = this.armyById.get(o.armyId);
+          if (reqArmy && reqArmy.owner === o.owner && reqArmy.divisionIds.length < MAX_ARMY_DIVISIONS) {
+            destArmyId = reqArmy.id;
+          }
+        }
+        if (destArmyId === null) {
+          destArmyId = this.armies.find((a) => a.owner === o.owner && a.divisionIds.length < MAX_ARMY_DIVISIONS)?.id ?? null;
+        }
+        const div = this.spawnDivisionInternal({
+          owner: o.owner,
+          nameZh: `新编第${ord}师`,
+          kind,
+          cadre: 'active',
+          armyId: destArmyId,
+          sourceId: 'training',
+          verified: true,
+          provinceId: deployId,
+          slots: [o.template],
+          startOrgPermille: org,
+          startStrengthPermille: str,
+        });
+        b = this.brigadeById.get(div.brigadeIds[0]!)!;
+      }
       events.push({
         owner: o.owner,
         brigadeId: b.id,
@@ -648,26 +888,53 @@ export class ArmySystem {
   }
 
   transferOrDisbandForAnnex(fromTag: string, toTag: string, absorbArmy = false): void {
+    const targetDivisions = this.divisions.filter((d) => d.owner === fromTag);
     const targetBrigades = this.brigades.filter((b) => b.owner === fromTag);
     if (absorbArmy) {
-      let destArmy = this.armies.find((a) => a.owner === toTag && a.brigadeIds.length < MAX_ARMY_BRIGADES) ?? null;
-      if (!destArmy) {
-        destArmy = this.spawnArmyInternal(toTag, '整编混成集团军', ARMY_COLORS[0]!, null);
+      const pickDestArmy = (): ArmyState => {
+        const existing = this.armies.find(
+          (a) => a.owner === toTag && a.divisionIds.length < MAX_ARMY_DIVISIONS && a.brigadeIds.length < MAX_ARMY_BRIGADES,
+        );
+        if (existing) return existing;
+        const agId = this.armyGroups.find((g) => g.owner === toTag)?.id ?? null;
+        return this.spawnArmyInternal(toTag, '整编混成集团军', ARMY_COLORS[0]!, null, agId);
+      };
+      for (const d of targetDivisions) {
+        d.owner = toTag;
+        d.armyId = null;
+        for (const bid of d.brigadeIds) {
+          const b = this.brigadeById.get(bid);
+          if (b) {
+            b.owner = toTag;
+            b.path = [];
+            b.moveTargetProvId = null;
+          }
+        }
+        this.attachDivisionToArmy(d, pickDestArmy().id);
       }
       for (const b of targetBrigades) {
-        b.owner = toTag;
-        b.armyId = destArmy.id;
-        b.path = [];
-        b.moveTargetProvId = null;
-        if (!destArmy.brigadeIds.includes(b.id)) destArmy.brigadeIds.push(b.id);
+        if (b.owner !== toTag) {
+          const destArmy = pickDestArmy();
+          b.owner = toTag;
+          b.armyId = destArmy.id;
+          b.path = [];
+          b.moveTargetProvId = null;
+          if (!destArmy.brigadeIds.includes(b.id)) destArmy.brigadeIds.push(b.id);
+        }
       }
     } else {
       for (const b of targetBrigades) this.removeBrigade(b.id);
+      for (const d of targetDivisions) this.divisionById.delete(d.id);
+      this.divisions = this.divisions.filter((d) => d.owner !== fromTag);
     }
     for (const a of this.armies.filter((x) => x.owner === fromTag)) {
       this.armyById.delete(a.id);
     }
     this.armies = this.armies.filter((x) => x.owner !== fromTag);
+    for (const ag of this.armyGroups.filter((x) => x.owner === fromTag)) {
+      this.armyGroupById.delete(ag.id);
+    }
+    this.armyGroups = this.armyGroups.filter((x) => x.owner !== fromTag);
     this.training = this.training.filter((o) => o.owner !== fromTag);
   }
 
@@ -691,6 +958,20 @@ export class ArmySystem {
   removeBrigade(id: number): BrigadeState | null {
     const b = this.brigadeById.get(id);
     if (!b) return null;
+    if (b.divisionId !== null) {
+      const d = this.divisionById.get(b.divisionId);
+      if (d) {
+        d.brigadeIds = d.brigadeIds.filter((bid) => bid !== id);
+        if (d.brigadeIds.length === 0) {
+          if (d.armyId !== null) {
+            const a = this.armyById.get(d.armyId);
+            if (a) a.divisionIds = a.divisionIds.filter((did) => did !== d.id);
+          }
+          this.divisionById.delete(d.id);
+          this.divisions = this.divisions.filter((x) => x.id !== d.id);
+        }
+      }
+    }
     if (b.armyId !== null) {
       const a = this.armyById.get(b.armyId);
       if (a) a.brigadeIds = a.brigadeIds.filter((bid) => bid !== id);
@@ -718,6 +999,18 @@ export class ArmySystem {
     return this.brigadeById.get(id);
   }
 
+  getDivision(id: number): DivisionState | undefined {
+    return this.divisionById.get(id);
+  }
+
+  getDivisionsFor(tag: string): DivisionState[] {
+    return this.divisions.filter((d) => d.owner === tag);
+  }
+
+  getAllDivisions(): readonly DivisionState[] {
+    return this.divisions;
+  }
+
   getArmy(id: number): ArmyState | undefined {
     return this.armyById.get(id);
   }
@@ -726,18 +1019,59 @@ export class ArmySystem {
     return this.armies.filter((a) => a.owner === tag);
   }
 
+  getArmyGroupsFor(tag: string): ArmyGroupState[] {
+    return this.armyGroups.filter((g) => g.owner === tag);
+  }
+
+  getAllArmyGroups(): readonly ArmyGroupState[] {
+    return this.armyGroups;
+  }
+
+  getOverseasPoolsFor(tag: string): OverseasPoolState[] {
+    return this.overseasPools.filter((p) => p.owner === tag);
+  }
+
+  getOverseasRecallsFor(tag: string): OverseasRecallOrderState[] {
+    return this.overseasRecalls.filter((r) => r.owner === tag);
+  }
+
+  isGeneralMobilized(tag: string): boolean {
+    return this.generalMobilizedTags.has(tag);
+  }
+
+  setGeneralMobilization(tag: string, enabled = true): boolean {
+    const prev = this.generalMobilizedTags.has(tag);
+    if (enabled) this.generalMobilizedTags.add(tag);
+    else this.generalMobilizedTags.delete(tag);
+    return prev !== enabled;
+  }
+
   getSnapshotFor(
     playerTag: string,
     getSpeedMod: (tag: string) => number,
     trainingTimeModPermille: number,
+    opts?: {
+      isMobilized?: (tag: string) => boolean;
+      rhinelandDemilitarized?: boolean;
+    },
   ): ArmySystemSnapshot {
+    const isMob = opts?.isMobilized ?? ((t: string) => this.generalMobilizedTags.has(t));
     return {
       playerTag,
       trainingTimeModPermille,
       playerArmySpeedModPermille: getSpeedMod(playerTag),
-      brigades: this.brigades.map((b) => toBrigadeSnap(b, getSpeedMod(b.owner))),
+      brigades: this.brigades.map((b) => {
+        const div = b.divisionId !== null ? this.divisionById.get(b.divisionId) : undefined;
+        return toBrigadeSnap(b, getSpeedMod(b.owner), getBrigadeDisplayLabelZh(b, div));
+      }),
+      divisions: this.divisions.map((d) => toDivisionSnap(d, this.brigadeById, isMob(d.owner))),
       armies: this.armies.map(toArmySnap),
+      armyGroups: this.armyGroups.map(toArmyGroupSnap),
       trainingQueue: this.training.filter((o) => o.owner === playerTag).map(toTrainingOrderSnap),
+      overseasPools: this.overseasPools.filter((p) => p.owner === playerTag).map(toOverseasPoolSnap),
+      overseasRecalls: this.overseasRecalls.filter((r) => r.owner === playerTag).map(toOverseasRecallSnap),
+      generalMobilizationActive: isMob(playerTag),
+      rhinelandDemilitarized: Boolean(opts?.rhinelandDemilitarized),
       neighborTags: getLandNeighborTags(playerTag),
       deployedManpower: this.getDeployedManpower(playerTag),
       inTrainingManpower: this.getInTrainingManpower(playerTag),
@@ -780,6 +1114,8 @@ export class ArmySystem {
       nameZh: a.nameZh,
       color: a.color,
       commanderId: a.commanderId,
+      armyGroupId: a.armyGroupId ?? null,
+      divisionIds: [...(a.divisionIds ?? [])],
       brigadeIds: [...a.brigadeIds],
       frontline: a.frontline,
       arrow: a.arrow,
@@ -801,5 +1137,13 @@ export class ArmySystem {
 
   mixHash(mix: (v: number) => void): void {
     mixArmyStateHash(mix, this.brigades, this.armies, this.training);
+    mixDivisionHierarchyHash(
+      mix,
+      this.divisions,
+      this.armyGroups,
+      this.overseasPools,
+      this.overseasRecalls,
+      this.generalMobilizedTags,
+    );
   }
 }

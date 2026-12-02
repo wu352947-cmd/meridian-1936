@@ -23,6 +23,7 @@ import {
   type OrderBreakoutPayload,
   type QueueConstructionPayload,
   type QueueTrainingPayload,
+  type ReassignDivisionPayload,
   type ReorderConstructionPayload,
   type ResolveEventOptionPayload,
   type SelectCountryPayload,
@@ -42,6 +43,7 @@ import {
   type ToggleAutoTradePayload,
   type TogglePausePayload,
   type TriggerEventDebugPayload,
+  type TriggerGeneralMobilizationPayload,
   type UnlockManualOverridePayload,
 } from './GameCommand';
 import { createSimEffectContext } from './simEffectBridge';
@@ -1089,11 +1091,11 @@ export class SimEngine {
         break;
       }
       case 'QUEUE_TRAINING': {
-        const { template, deployProvId, armyId } = cmd.payload as QueueTrainingPayload;
+        const { template, deployProvId, armyId, divisionId } = cmd.payload as QueueTrainingPayload;
         const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
         const trainMod = this.getCombinedModifiers(actor).training_time;
         const defaultArmy = armyId !== undefined ? armyId : (this.army.getArmiesFor(actor)[0]?.id ?? null);
-        if (this.army.queueTraining(actor, template, deployProvId, defaultArmy, trainMod, this.getTrainingAdapter())) {
+        if (this.army.queueTraining(actor, template, deployProvId, defaultArmy, trainMod, this.getTrainingAdapter(), divisionId ?? null)) {
           this.syncNationsFromSystems();
           this.industryRevision += 1;
           this.armyRevision += 1;
@@ -1111,9 +1113,9 @@ export class SimEngine {
         break;
       }
       case 'CREATE_ARMY': {
-        const { nameZh } = cmd.payload as CreateArmyPayload;
+        const { nameZh, armyGroupId } = cmd.payload as CreateArmyPayload;
         const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
-        this.army.createArmy(actor, nameZh);
+        this.army.createArmy(actor, nameZh, armyGroupId ?? null);
         this.armyRevision += 1;
         break;
       }
@@ -1127,6 +1129,23 @@ export class SimEngine {
         const { brigadeId, armyId } = cmd.payload as AssignBrigadeArmyPayload;
         const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
         if (this.army.assignBrigadeToArmy(actor, brigadeId, armyId)) this.armyRevision += 1;
+        break;
+      }
+      case 'REASSIGN_DIVISION': {
+        const { divisionId, armyId } = cmd.payload as ReassignDivisionPayload;
+        const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
+        if (this.army.reassignDivisionToArmy(actor, divisionId, armyId)) this.armyRevision += 1;
+        break;
+      }
+      case 'TRIGGER_GENERAL_MOBILIZATION': {
+        const { enabled } = cmd.payload as TriggerGeneralMobilizationPayload;
+        const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
+        if (this.army.setGeneralMobilization(actor, enabled ?? true)) {
+          this.armyRevision += 1;
+          if (actor === this.playerTag) {
+            this.pushDispatch('alert', '总动员令已签发：各师平时编制上限解除，补员上限提升至 100%。', actor);
+          }
+        }
         break;
       }
       case 'MARCH_BRIGADES': {
@@ -1174,11 +1193,19 @@ export class SimEngine {
         break;
       }
       case 'UNLOCK_MANUAL_OVERRIDE': {
-        const { brigadeId } = cmd.payload as UnlockManualOverridePayload;
+        const { brigadeId, divisionId } = cmd.payload as UnlockManualOverridePayload;
         const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
-        if (this.army.unlockManualOverride(actor, brigadeId)) {
-          const b = this.army.getBrigade(brigadeId);
-          const army = b && b.armyId !== null ? this.army.getArmy(b.armyId) : undefined;
+        let unlocked = false;
+        let armyIdToDispatch: number | null = null;
+        if (typeof divisionId === 'number') {
+          unlocked = this.army.unlockDivisionManualOverride(actor, divisionId);
+          armyIdToDispatch = this.army.getDivision(divisionId)?.armyId ?? null;
+        } else if (typeof brigadeId === 'number') {
+          unlocked = this.army.unlockManualOverride(actor, brigadeId);
+          armyIdToDispatch = this.army.getBrigade(brigadeId)?.armyId ?? null;
+        }
+        if (unlocked) {
+          const army = armyIdToDispatch !== null ? this.army.getArmy(armyIdToDispatch) : undefined;
           if (army?.frontline) {
             const spdMod = this.getCombinedModifiers(actor).army_speed;
             this.army.dispatchArmyFrontline(

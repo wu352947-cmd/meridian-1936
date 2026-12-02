@@ -184,7 +184,11 @@ export function stepBrigadesMovementTick(
   }
 }
 
-export function toBrigadeSnap(b: BrigadeState, speedModPermille: number): BrigadeSnap {
+export function toBrigadeSnap(
+  b: BrigadeState,
+  speedModPermille: number,
+  displayLabelZh?: string,
+): BrigadeSnap {
   const movingToProvId = b.path.length > 0 ? b.path[0]! : null;
   const moveProgressPermille =
     movingToProvId !== null && b.moveEdgeCostFixed > 0
@@ -204,6 +208,7 @@ export function toBrigadeSnap(b: BrigadeState, speedModPermille: number): Brigad
     template: b.template,
     nameZh: b.nameZh,
     provinceId: b.provinceId,
+    divisionId: b.divisionId,
     armyId: b.armyId,
     orgPermille: b.orgPermille,
     strengthPermille: b.strengthPermille,
@@ -221,6 +226,7 @@ export function toBrigadeSnap(b: BrigadeState, speedModPermille: number): Brigad
     supplyValue: b.supplyValue,
     encircled: b.encircled,
     encircledDays: b.encircledDays,
+    ...(displayLabelZh ? { displayLabelZh } : {}),
   };
 }
 
@@ -231,6 +237,8 @@ export function toArmySnap(a: ArmyState): ArmySnap {
     nameZh: a.nameZh,
     color: a.color,
     commanderId: a.commanderId,
+    armyGroupId: a.armyGroupId,
+    divisionIds: a.divisionIds.slice(),
     brigadeIds: a.brigadeIds.slice(),
     frontline: a.frontline
       ? {

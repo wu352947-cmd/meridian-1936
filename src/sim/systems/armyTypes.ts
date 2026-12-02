@@ -3,8 +3,57 @@
  * Frontlines, Offensive Arrows, and Manual Override orders. Zero DOM/PIXI.
  */
 import type { BrigadeType } from '../data/brigadeTemplates';
+import type { DivisionCadre, DivisionKind } from '../data/divisionKinds';
 import type { EquipmentType } from './industryTypes';
 import type { SupplyStatus } from './supplyTypes';
+
+export interface DivisionState {
+  id: number;
+  owner: string;
+  nameZh: string;
+  kind: DivisionKind;
+  brigadeIds: number[];
+  armyId: number | null;
+  fillCapPermille: number;
+  cadre: DivisionCadre;
+  sourceId: string;
+  verified: boolean;
+}
+
+export interface ArmyGroupState {
+  id: number;
+  owner: string;
+  nameZh: string;
+  armyIds: number[];
+}
+
+export interface OverseasDivisionStock {
+  kind: DivisionKind;
+  count: number;
+}
+
+export interface OverseasPoolState {
+  owner: string;
+  regionZh: string;
+  divisions: OverseasDivisionStock[];
+  initialTotalDivisions: number;
+  recalledCount: number;
+  manpower: number;
+  recallDays: number;
+  recallMaxPermille: number;
+  sourceId: string;
+  verified: boolean;
+}
+
+export interface OverseasRecallOrderState {
+  id: number;
+  owner: string;
+  regionZh: string;
+  kind: DivisionKind;
+  remainingDays: number;
+  totalDays: number;
+  deployProvId: number;
+}
 
 export interface BrigadeState {
   id: number;
@@ -12,6 +61,7 @@ export interface BrigadeState {
   template: BrigadeType;
   nameZh: string;
   provinceId: number;
+  divisionId: number | null;
   armyId: number | null;
   /** 0..1000 permille of template maxOrg */
   orgPermille: number;
@@ -53,6 +103,7 @@ export interface TrainingOrderState {
   template: BrigadeType;
   deployProvId: number;
   armyId: number | null;
+  divisionId?: number | null;
   /** Progress accumulated in day-permille (1 day = 1000). */
   progressDaysFixed: number;
   /** Required total days in day-permille (baseTrainDays * (1000 + training_time_mod)). */
@@ -99,6 +150,9 @@ export interface ArmyState {
   nameZh: string;
   color: string;
   commanderId: string | null;
+  armyGroupId: number | null;
+  divisionIds: number[];
+  /** Derived brigade cache (from divisionIds + any standalone brigades) for Combat A/B compatibility. */
   brigadeIds: number[];
   frontline: FrontlineOrder | null;
   arrow: OffensiveArrowOrder | null;
@@ -114,6 +168,7 @@ export interface TrainingOrderSnap {
   deployProvId: number;
   deployProvNameZh: string;
   armyId: number | null;
+  divisionId?: number | null;
   progressPermille: number;
   remainingDays: number;
   totalDays: number;
@@ -128,6 +183,7 @@ export interface BrigadeSnap {
   template: BrigadeType;
   nameZh: string;
   provinceId: number;
+  divisionId: number | null;
   armyId: number | null;
   orgPermille: number;
   strengthPermille: number;
@@ -145,6 +201,59 @@ export interface BrigadeSnap {
   supplyValue: number;
   encircled: boolean;
   encircledDays: number;
+  /** Optional display label (e.g. '骑兵' for CAV_DIV/CAV_BDE INF brigades in S1). */
+  displayLabelZh?: string;
+}
+
+export interface DivisionSnap {
+  id: number;
+  owner: string;
+  nameZh: string;
+  kind: DivisionKind;
+  brigadeIds: number[];
+  armyId: number | null;
+  fillCapPermille: number;
+  effectiveFillCapPermille: number;
+  cadre: DivisionCadre;
+  sourceId: string;
+  verified: boolean;
+  provinceId: number | null;
+  avgStrengthPermille: number;
+  avgOrgPermille: number;
+  manualOverride: boolean;
+}
+
+export interface ArmyGroupSnap {
+  id: number;
+  owner: string;
+  nameZh: string;
+  armyIds: number[];
+}
+
+export interface OverseasPoolSnap {
+  owner: string;
+  regionZh: string;
+  divisions: OverseasDivisionStock[];
+  initialTotalDivisions: number;
+  recalledCount: number;
+  maxRecallable: number;
+  remainingRecallable: number;
+  manpower: number;
+  recallDays: number;
+  recallMaxPermille: number;
+  sourceId: string;
+  verified: boolean;
+}
+
+export interface OverseasRecallOrderSnap {
+  id: number;
+  owner: string;
+  regionZh: string;
+  kind: DivisionKind;
+  remainingDays: number;
+  totalDays: number;
+  deployProvId: number;
+  deployProvNameZh: string;
 }
 
 export interface ArmySnap {
@@ -153,6 +262,8 @@ export interface ArmySnap {
   nameZh: string;
   color: string;
   commanderId: string | null;
+  armyGroupId: number | null;
+  divisionIds: number[];
   brigadeIds: number[];
   frontline: FrontlineOrder | null;
   arrow: OffensiveArrowOrder | null;
@@ -168,10 +279,21 @@ export interface ArmySystemSnapshot {
   playerArmySpeedModPermille: number;
   /** All deployed brigades across Europe (rendered on map). */
   brigades: BrigadeSnap[];
+  /** All deployed division-level units across Europe (Sandbox Batch S1). */
+  divisions: DivisionSnap[];
   /** All armies (rendered for LOD 0 badges & frontlines/arrows). */
   armies: ArmySnap[];
+  /** All army groups (Sandbox Batch S1). */
+  armyGroups: ArmyGroupSnap[];
   /** Player's active training queue. */
   trainingQueue: TrainingOrderSnap[];
+  /** Player's overseas / Far East accounts & active recall countdowns. */
+  overseasPools: OverseasPoolSnap[];
+  overseasRecalls: OverseasRecallOrderSnap[];
+  /** True when player is at war or has activated general mobilization (fill cap = 1000). */
+  generalMobilizationActive: boolean;
+  /** True when GER Rhineland DMZ still restricts peacetime entry. */
+  rhinelandDemilitarized: boolean;
   /** Player's land-border neighbor tags for quick frontline binding. */
   neighborTags: string[];
   /** Player's deployed manpower & in-training manpower. */
