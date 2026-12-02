@@ -462,3 +462,93 @@ export function findAvoidedHoverCardPos(input: HoverCardPlacementInput): { left:
   }
   return { left: Math.round(bestLeft), top: Math.round(bestTop) };
 }
+
+const ARROW_MID_PILL_STYLE = new TextStyle({
+  fontFamily: 'MeridianSans, "Noto Sans SC", sans-serif',
+  fontSize: 11.5,
+  fontWeight: '700',
+  fill: '#FAF2DF',
+});
+
+/**
+ * Place a single compact horizontal midpoint pill tag along an offensive arrow
+ * (Combat Batch B: "<ArmyShort> · 推进/坚守") with bounding-box avoidance against counters/seals/HUD.
+ */
+export function tryPlaceArrowMidLabel(
+  parent: Container,
+  rawPts: readonly Pt[],
+  labelText: string,
+  accentColor: number,
+  view: LabelViewTransform,
+  placedBoxes: ScreenBox[],
+): boolean {
+  if (view.zoom < 0.72 || rawPts.length < 2 || !labelText) return false;
+  const cum: number[] = [0];
+  for (let i = 1; i < rawPts.length; i++) {
+    cum.push(cum[i - 1]! + Math.hypot(rawPts[i]![0] - rawPts[i - 1]![0], rawPts[i]![1] - rawPts[i - 1]![1]));
+  }
+  const total = cum[cum.length - 1]!;
+  if (total < 12) return false;
+
+  // Estimate pill screen width & height cleanly
+  let textW = 0;
+  for (const ch of Array.from(labelText)) textW += glyphAdvancePx(ch, 11.5);
+  const pillW = Math.round(textW + 18);
+  const pillH = 20;
+  const halfW = pillW * 0.5;
+  const halfH = pillH * 0.5;
+  const toSx = (wx: number) => (wx - view.minX) * view.zoom;
+  const toSy = (wy: number) => (wy - view.minY) * view.zoom;
+
+  const fracs = [0.5, 0.43, 0.57, 0.35, 0.65, 0.27, 0.73];
+  const normalOffsPx = [0, -18, 18, -32, 32, -46, 46];
+
+  let best: { wx: number; wy: number; box: ScreenBox; cost: number } | null = null;
+  for (const f of fracs) {
+    const d = total * f;
+    const pt = samplePtAt(rawPts, cum, d);
+    const pA = samplePtAt(rawPts, cum, Math.max(0, d - 6));
+    const pB = samplePtAt(rawPts, cum, Math.min(total, d + 6));
+    const dx = pB[0] - pA[0], dy = pB[1] - pA[1];
+    const dl = Math.max(0.01, Math.hypot(dx, dy));
+    const nx = -dy / dl, ny = dx / dl;
+
+    for (const offPx of normalOffsPx) {
+      const wx = pt[0] + (nx * offPx) / view.zoom;
+      const wy = pt[1] + (ny * offPx) / view.zoom;
+      const sx = toSx(wx);
+      const sy = toSy(wy);
+      const box: ScreenBox = [sx - halfW, sy - halfH, sx + halfW, sy + halfH];
+      let cost = Math.abs(f - 0.5) * 90 + Math.abs(offPx) * 1.1;
+      if (!inHudSafe(box, view.vw, view.vh)) cost += 30000;
+      for (const pb of placedBoxes) {
+        const area = screenBoxOverlapArea(box, pb, 5);
+        if (area > 0) cost += 100000 + area * 120;
+      }
+      if (!best || cost < best.cost) best = { wx, wy, box, cost };
+    }
+  }
+  if (!best || best.cost >= 90000) return false;
+
+  const inv = 1 / view.zoom;
+  const cont = new Container();
+  cont.position.set(best.wx, best.wy);
+  cont.scale.set(inv);
+
+  const bg = new Graphics();
+  bg.roundRect(-halfW + 1, -halfH + 1.5, pillW, pillH, 4).fill({ color: 0x0e0a08, alpha: 0.52 });
+  bg.roundRect(-halfW, -halfH, pillW, pillH, 4)
+    .fill({ color: 0x1e1712, alpha: 0.94 })
+    .stroke({ width: 1.2, color: 0x9b7e4f, alpha: 0.9 });
+  bg.roundRect(-halfW + 2.5, -halfH + 3, 3.2, pillH - 6, 1.5).fill({ color: accentColor, alpha: 0.98 });
+
+  const txt = new Text({ text: labelText, style: ARROW_MID_PILL_STYLE });
+  txt.resolution = 2;
+  txt.anchor.set(0.5, 0.5);
+  txt.position.set(2.5, 0);
+
+  cont.addChild(bg, txt);
+  parent.addChild(cont);
+  placedBoxes.push([best.box[0] - 3, best.box[1] - 3, best.box[2] + 3, best.box[3] + 3]);
+  return true;
+}

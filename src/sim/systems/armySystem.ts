@@ -28,8 +28,15 @@ import {
   buildFrontlineOrder,
   buildOffensiveArrowOrder,
   computeFrontlineAssignments,
+  extractSingleFrontlineChain,
   type ControllerResolver,
 } from './armyOrderSystem';
+import {
+  migrateArmySaveState,
+  SAVE_SCHEMA_VERSION,
+  type LegacySavePayload,
+  type MigratedSavePayload,
+} from '../core/SaveMigration';
 import type { ArmyState, ArmySystemSnapshot, BrigadeState, TrainingOrderState } from './armyTypes';
 import {
   advanceTrainingOrdersDaily,
@@ -280,9 +287,22 @@ export class ArmySystem {
     if (!army || army.owner !== owner) return false;
     const fl = buildFrontlineOrder(owner, targetTag, getController);
     if (!fl) return false;
-    army.frontline = fl;
+    const prefProvs = new Set<number>();
+    for (const bid of army.brigadeIds) {
+      const b = this.brigadeById.get(bid);
+      if (b) prefProvs.add(b.provinceId);
+    }
+    army.frontline = extractSingleFrontlineChain(fl, prefProvs);
     if (army.arrow && army.arrow.targetTag !== targetTag) army.arrow = null;
-    this.dispatchArmyFrontline(army, speedModPermille, getController);
+    const sameTargetArmies = this.armies.filter(
+      (a) => a.owner === owner && a.frontline?.targetTag === targetTag,
+    );
+    if (sameTargetArmies.length > 1) {
+      this.refreshFrontlines(getController ?? ((id) => getSimProvince(id)?.owner ?? ''));
+      for (const a of sameTargetArmies) this.dispatchArmyFrontline(a, speedModPermille, getController);
+    } else {
+      this.dispatchArmyFrontline(army, speedModPermille, getController);
+    }
     return true;
   }
 
@@ -352,7 +372,12 @@ export class ArmySystem {
       const full = buildFrontlineOrder(sample.owner, sample.frontline!.targetTag, getController);
       if (!full) continue;
       if (armyList.length === 1) {
-        sample.frontline = full;
+        const pref = new Set<number>();
+        for (const bid of sample.brigadeIds) {
+          const b = this.brigadeById.get(bid);
+          if (b) pref.add(b.provinceId);
+        }
+        sample.frontline = extractSingleFrontlineChain(full, pref);
         continue;
       }
       // Partition border provinces cleanly by nearest army brigade centroid (no duplicate stacked lines)
@@ -381,11 +406,19 @@ export class ArmySystem {
         const set = assignedByArmy[i]!;
         const fIds = full.friendlyProvIds.filter((id) => set.has(id));
         if (fIds.length > 0) {
-          armyList[i]!.frontline = {
-            targetTag: full.targetTag,
-            friendlyProvIds: fIds,
-            borderPairs: full.borderPairs.filter((bp) => set.has(bp.friendlyProvId)),
-          };
+          const pref = new Set<number>();
+          for (const bid of armyList[i]!.brigadeIds) {
+            const b = this.brigadeById.get(bid);
+            if (b) pref.add(b.provinceId);
+          }
+          armyList[i]!.frontline = extractSingleFrontlineChain(
+            {
+              targetTag: full.targetTag,
+              friendlyProvIds: fIds,
+              borderPairs: full.borderPairs.filter((bp) => set.has(bp.friendlyProvId)),
+            },
+            pref,
+          );
         }
       }
     }
@@ -498,7 +531,7 @@ export class ArmySystem {
     const fl = buildFrontlineOrder('GER', 'POL');
     if (!fl) return;
 
-    const southSet = new Set([245, 235, 247]);
+    const southSet = new Set([248, 222, 245, 235, 247]);
     const southProvs = fl.friendlyProvIds.filter((id) => southSet.has(id));
     const northProvs = fl.friendlyProvIds.filter((id) => !southSet.has(id));
     const useSplit = gerArmies.length >= 2 && gerArmies[1]!.brigadeIds.length > 8 && southProvs.length > 0 && northProvs.length > 0;
@@ -695,6 +728,60 @@ export class ArmySystem {
       deployedManpower: this.getDeployedManpower(playerTag),
       inTrainingManpower: this.getInTrainingManpower(playerTag),
     };
+  }
+
+  exportSaveState(): MigratedSavePayload {
+    return migrateArmySaveState({
+      version: SAVE_SCHEMA_VERSION,
+      armies: this.armies.map((a) => ({
+        ...a,
+        brigadeIds: [...a.brigadeIds],
+        frontline: a.frontline
+          ? {
+              targetTag: a.frontline.targetTag,
+              friendlyProvIds: [...a.frontline.friendlyProvIds],
+              borderPairs: a.frontline.borderPairs.map((bp) => ({ ...bp })),
+            }
+          : null,
+        arrow: a.arrow ? { ...a.arrow, waypointProvIds: [...a.arrow.waypointProvIds] } : null,
+      })),
+      brigades: this.brigades.map((b) => ({ ...b, path: [...b.path] })),
+    });
+  }
+
+  importSaveState(raw: LegacySavePayload): MigratedSavePayload {
+    const migrated = migrateArmySaveState(raw);
+    this.brigades = migrated.brigades.map((b) => ({ ...b, path: [...b.path] }));
+    this.brigadeById.clear();
+    let maxBrigId = 0;
+    for (const b of this.brigades) {
+      this.brigadeById.set(b.id, b);
+      if (b.id > maxBrigId) maxBrigId = b.id;
+    }
+    this.nextBrigadeId = Math.max(this.nextBrigadeId, maxBrigId + 1);
+
+    this.armies = migrated.armies.map((a) => ({
+      id: a.id,
+      owner: a.owner,
+      nameZh: a.nameZh,
+      color: a.color,
+      commanderId: a.commanderId,
+      brigadeIds: [...a.brigadeIds],
+      frontline: a.frontline,
+      arrow: a.arrow,
+      motorizedSupply: a.motorizedSupply,
+    }));
+    this.armyById.clear();
+    let maxArmyId = 0;
+    let maxArrowId = 0;
+    for (const a of this.armies) {
+      this.armyById.set(a.id, a);
+      if (a.id > maxArmyId) maxArmyId = a.id;
+      if (a.arrow && a.arrow.id > maxArrowId) maxArrowId = a.arrow.id;
+    }
+    this.nextArmyId = Math.max(this.nextArmyId, maxArmyId + 1);
+    this.nextArrowId = Math.max(this.nextArrowId, maxArrowId + 1);
+    return migrated;
   }
 
   mixHash(mix: (v: number) => void): void {

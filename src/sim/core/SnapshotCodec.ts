@@ -6,8 +6,8 @@ import type { SimSpeed } from './ClockCalendar';
 import { REGIME_BY_CODE, REGIME_CODE, type RegimeType } from '../data/nations1936Core';
 
 export const SNAPSHOT_BYTES = 32768; // 32 KB double-buffer frame
-export const SNAPSHOT_MAGIC = 0x4d333602; // "M36\x02"
-export const SNAPSHOT_VERSION = 2;
+export const SNAPSHOT_MAGIC = 0x4d333603; // "M36\x03"
+export const SNAPSHOT_VERSION = 3;
 
 const HEADER_WORDS = 16; // 64 bytes
 const NATION_STRIDE = 16; // 16 Int32 = 64 bytes per nation

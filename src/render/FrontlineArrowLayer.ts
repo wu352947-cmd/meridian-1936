@@ -3,6 +3,7 @@
  * (teeth facing enemy), snapped cubic Bezier arrows, target pencil hatching, and curved WenKai labels.
  */
 import { Container, Graphics } from 'pixi.js';
+import { shortenArmyNameZh } from '../sim/systems/armyOrderSystem';
 import type { ArmySnap, BrigadeSnap } from '../sim/systems/armyTypes';
 import type { EuropeMapMeta, ProvinceRecord } from '../types/map';
 import type { DecodedArc } from './BorderMeshBuilder';
@@ -18,8 +19,7 @@ import {
 } from './frontlineGeometry';
 import {
   drawPolygonPencilHatch,
-  tryPlaceArrowLabel,
-  tryPlaceFrontlineLabel,
+  tryPlaceArrowMidLabel,
   type LabelViewTransform,
   type ScreenBox,
 } from './FrontlineLabelHelper';
@@ -177,21 +177,23 @@ export class FrontlineArrowLayer {
 
     const s = 1 / Math.pow(Math.max(0.65, this.zoom), 0.52);
     const offsetPx = 3.2 * s;
-    const toothStep = 10.5 * s;
-    const toothDepth = 5.8 * s;
+    const toothStep = 11.2 * s;
+    const toothDepth = 5.6 * s;
+    const claimedArcs = new Set<DecodedArc>();
 
     for (const army of this.armies) {
       if (!army.frontline || army.owner !== this.playerTag) continue;
       const color = hexToNum(army.color);
       const hi = army.id === this.selectedArmyId;
-      const baseW = (hi ? 4.8 : 3.6) * s;
+      const inkW = (hi ? 5.2 : 4.2) * s;
       const provSet = new Set(army.frontline.friendlyProvIds);
-      const filteredArcs = this.pocketProvIds.size > 0
-        ? this.arcs.filter((a) => {
-            for (const pid of a.provIds) if (this.pocketProvIds.has(pid)) return false;
-            return true;
-          })
-        : this.arcs;
+      const filteredArcs = this.arcs.filter((a) => {
+        if (claimedArcs.has(a)) return false;
+        if (this.pocketProvIds.size > 0) {
+          for (const pid of a.provIds) if (this.pocketProvIds.has(pid)) return false;
+        }
+        return true;
+      });
       const chains = stitchFrontlineArcs(
         filteredArcs,
         army.owner,
@@ -200,50 +202,79 @@ export class FrontlineArrowLayer {
         this.sampleController,
         this.getProvController,
       );
+      if (chains.length === 0) continue;
 
-      const allSamples: OffsetSample[] = [];
-      const chainSamples: OffsetSample[][] = [];
-      for (const chain of chains) {
-        const samples = buildOffsetFrontlineSamples(chain, offsetPx, Math.max(2.6, 4.2 * s));
-        if (samples.length < 2) continue;
-        allSamples.push(...samples);
-        chainSamples.push(samples);
-
-        // 1. Bold double-layer ink backing + mineral army color ribbon
-        const trace = () => {
-          this.frontG.moveTo(samples[0]!.x, samples[0]!.y);
-          for (let i = 1; i < samples.length; i++) this.frontG.lineTo(samples[i]!.x, samples[i]!.y);
-        };
-        if (hi) {
-          trace();
-          this.frontG.stroke({ width: baseW + 5.8 * s, color: 0xf2cf78, alpha: 0.55, cap: 'round', join: 'round' });
+      // Single continuous frontline band per army: keep only the primary longest chain
+      let bestChain = chains[0]!;
+      let bestLen = -1;
+      for (const ch of chains) {
+        let len = 0;
+        for (let i = 1; i < ch.points.length; i++) {
+          len += Math.hypot(ch.points[i]![0] - ch.points[i - 1]![0], ch.points[i]![1] - ch.points[i - 1]![1]);
         }
-        trace();
-        this.frontG.stroke({ width: baseW + 2.8 * s, color: 0x1a1511, alpha: 0.86, cap: 'round', join: 'round' });
-        trace();
-        this.frontG.stroke({ width: baseW, color, alpha: 0.98, cap: 'round', join: 'round' });
-        trace();
-        this.frontG.stroke({ width: 0.9 * s, color: 0xf7ecd4, alpha: hi ? 0.72 : 0.42, cap: 'round', join: 'round' });
-
-        // 2. Serrated teeth facing STRICTLY TOWARD ENEMY (-cur.nx, -cur.ny)
-        let nextTooth = toothStep * 0.5;
-        for (let i = 1; i < samples.length - 1; i++) {
-          const cur = samples[i]!;
-          if (cur.dist < nextTooth) continue;
-          nextTooth += toothStep;
-          const prev = samples[i - 1]!, next = samples[i + 1]!;
-          const tx = next.x - prev.x, ty = next.y - prev.y;
-          const tl = Math.max(0.01, Math.hypot(tx, ty));
-          const ux = tx / tl, uy = ty / tl;
-          const hw = 3.1 * s;
-          const tipX = cur.x - cur.nx * toothDepth;
-          const tipY = cur.y - cur.ny * toothDepth;
-          this.frontG.poly([cur.x - ux * hw, cur.y - uy * hw, tipX, tipY, cur.x + ux * hw, cur.y + uy * hw]);
-          this.frontG.fill({ color, alpha: 0.96 }).stroke({ width: 0.9 * s, color: 0x1a1511, alpha: 0.84, join: 'round' });
+        if (len > bestLen) {
+          bestLen = len;
+          bestChain = ch;
         }
       }
-      this.frontSamplesByArmy.set(army.id, allSamples);
-      this.frontChainSamplesByArmy.set(army.id, chainSamples);
+      // Claim matching arcs so no second army can ever draw a duplicate multi-colored band over it
+      for (const a of filteredArcs) {
+        let hasFriendly = false;
+        let hasEnemy = false;
+        for (const pid of a.provIds) {
+          const ctrl = this.getProvController(pid);
+          if (ctrl === army.owner && provSet.has(pid)) hasFriendly = true;
+          else if (ctrl === army.frontline.targetTag) hasEnemy = true;
+        }
+        if (hasFriendly && hasEnemy) claimedArcs.add(a);
+      }
+
+      const samples = buildOffsetFrontlineSamples(bestChain, offsetPx, Math.max(2.6, 4.2 * s));
+      if (samples.length < 2) continue;
+
+      const traceInk = () => {
+        this.frontG.moveTo(samples[0]!.x, samples[0]!.y);
+        for (let i = 1; i < samples.length; i++) this.frontG.lineTo(samples[i]!.x, samples[i]!.y);
+      };
+      const trimOff = 2.4 * s;
+      const traceArmyTrim = () => {
+        this.frontG.moveTo(samples[0]!.x + samples[0]!.nx * trimOff, samples[0]!.y + samples[0]!.ny * trimOff);
+        for (let i = 1; i < samples.length; i++) {
+          this.frontG.lineTo(samples[i]!.x + samples[i]!.nx * trimOff, samples[i]!.y + samples[i]!.ny * trimOff);
+        }
+      };
+
+      // 1. Unified bold staff-ink band + thin army-color trim on friendly side (no multi-color stacked bands)
+      if (hi) {
+        traceInk();
+        this.frontG.stroke({ width: inkW + 5.2 * s, color: 0xf2cf78, alpha: 0.50, cap: 'round', join: 'round' });
+      }
+      traceInk();
+      this.frontG.stroke({ width: inkW + 2.2 * s, color: 0xf5ebd2, alpha: 0.45, cap: 'round', join: 'round' });
+      traceInk();
+      this.frontG.stroke({ width: inkW, color: 0x1c1612, alpha: 0.94, cap: 'round', join: 'round' });
+      traceArmyTrim();
+      this.frontG.stroke({ width: (hi ? 2.4 : 1.7) * s, color, alpha: 0.96, cap: 'round', join: 'round' });
+
+      // 2. Serrated ink teeth facing STRICTLY TOWARD ENEMY (-cur.nx, -cur.ny)
+      let nextTooth = toothStep * 0.5;
+      for (let i = 1; i < samples.length - 1; i++) {
+        const cur = samples[i]!;
+        if (cur.dist < nextTooth) continue;
+        nextTooth += toothStep;
+        const prev = samples[i - 1]!, next = samples[i + 1]!;
+        const tx = next.x - prev.x, ty = next.y - prev.y;
+        const tl = Math.max(0.01, Math.hypot(tx, ty));
+        const ux = tx / tl, uy = ty / tl;
+        const hw = 3.0 * s;
+        const tipX = cur.x - cur.nx * toothDepth;
+        const tipY = cur.y - cur.ny * toothDepth;
+        this.frontG.poly([cur.x - ux * hw, cur.y - uy * hw, tipX, tipY, cur.x + ux * hw, cur.y + uy * hw]);
+        this.frontG.fill({ color: 0x1c1612, alpha: 0.94 }).stroke({ width: 0.85 * s, color, alpha: 0.85, join: 'round' });
+      }
+
+      this.frontSamplesByArmy.set(army.id, samples);
+      this.frontChainSamplesByArmy.set(army.id, [samples]);
     }
   }
 
@@ -347,27 +378,19 @@ export class FrontlineArrowLayer {
   }
 
   private redrawLabels(): void {
-    this.labelGroup.removeChildren().forEach((c) => c.destroy());
-    if (!this.view || this.zoom < 1.05) return;
+    this.labelGroup.removeChildren().forEach((c) => c.destroy({ children: true }));
+    if (!this.view || this.zoom < 0.72) return;
     const placed: ScreenBox[] = [...this.avoidBoxes];
 
-    // Pass 1: Frontline labels first so every visible army frontline gets at least one crisp WenKai label
-    for (const army of this.armies) {
-      if (!army.frontline || army.owner !== this.playerTag) continue;
-      const chainSamples = this.frontChainSamplesByArmy.get(army.id) ?? [];
-      const text = `${army.nameZh} · ${army.brigadeIds.length}旅`;
-      tryPlaceFrontlineLabel(this.labelGroup, chainSamples, text, this.view, placed);
-    }
-
-    // Pass 2: Offensive arrow labels (light text on shaft, ink-on-parchment beside shaft if occluded)
+    // Combat Batch B: no curved slanted frontline labels; one compact midpoint tag per arrow
     for (const army of this.armies) {
       if (!army.arrow || army.owner !== this.playerTag) continue;
       const arrowPts = this.arrowSamplesByArmy.get(army.id);
       if (!arrowPts) continue;
-      const tgtName = this.provById.get(army.arrow.targetProvId)?.nameZh ?? '';
-      if (!tgtName) continue;
-      const arrowText = army.arrow.active ? `攻势 → ${tgtName}` : `待命 → ${tgtName}`;
-      tryPlaceArrowLabel(this.labelGroup, arrowPts, arrowText, this.view, placed);
+      const shortName = shortenArmyNameZh(army.nameZh);
+      const postureZh = army.arrow.active ? '推进' : '坚守';
+      const labelText = `${shortName} · ${postureZh}`;
+      tryPlaceArrowMidLabel(this.labelGroup, arrowPts, labelText, hexToNum(army.color), this.view, placed);
     }
   }
 }

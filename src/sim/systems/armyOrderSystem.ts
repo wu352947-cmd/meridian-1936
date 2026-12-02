@@ -68,6 +68,157 @@ export function buildFrontlineOrder(
   return { targetTag, friendlyProvIds: ordered, borderPairs };
 }
 
+/** Order a set of friendly border province IDs along contiguous adjacency chains (deterministic). */
+function orderBorderProvChain(provSet: ReadonlySet<number>): number[] {
+  const remaining = new Set<number>(provSet);
+  const ordered: number[] = [];
+  while (remaining.size > 0) {
+    const cands = [...remaining].map((id) => {
+      const p = getSimProvince(id);
+      const deg = p ? p.neighbors.filter((n) => remaining.has(n)).length : 0;
+      return { id, deg, cy: p?.cy ?? 0, cx: p?.cx ?? 0 };
+    });
+    cands.sort((a, b) => (a.deg <= 1 ? 0 : 1) - (b.deg <= 1 ? 0 : 1) || a.cy - b.cy || a.cx - b.cx || a.id - b.id);
+    let cur: number | undefined = cands[0]!.id;
+    while (cur !== undefined) {
+      remaining.delete(cur);
+      ordered.push(cur);
+      const curProv = getSimProvince(cur);
+      if (!curProv) break;
+      const nexts = curProv.neighbors
+        .filter((n) => remaining.has(n))
+        .sort((a, b) => {
+          const pa = getSimProvince(a)!;
+          const pb = getSimProvince(b)!;
+          return pa.cy - pb.cy || pa.cx - pb.cx || a - b;
+        });
+      cur = nexts[0];
+    }
+  }
+  return ordered;
+}
+
+/** Split a frontline's friendly provinces into contiguous overland-adjacent chains. */
+export function splitFrontlineComponents(provIds: readonly number[]): number[][] {
+  const set = new Set<number>(provIds);
+  const visited = new Set<number>();
+  const comps: number[][] = [];
+  const sorted = [...set].sort((a, b) => a - b);
+  for (const start of sorted) {
+    if (visited.has(start)) continue;
+    const compSet = new Set<number>([start]);
+    visited.add(start);
+    const q = [start];
+    while (q.length > 0) {
+      const cur = getSimProvince(q.shift()!);
+      if (!cur) continue;
+      for (const nb of cur.neighbors) {
+        if (set.has(nb) && !visited.has(nb)) {
+          visited.add(nb);
+          compSet.add(nb);
+          q.push(nb);
+        }
+      }
+    }
+    comps.push(orderBorderProvChain(compSet));
+  }
+  return comps;
+}
+
+/**
+ * Enforce single continuous frontline per army (Combat Batch B): if border spans disconnected
+ * exclaves/segments, pick the single primary contiguous chain (preferring army's live brigades).
+ */
+export function extractSingleFrontlineChain(
+  fl: FrontlineOrder,
+  preferredProvIds?: ReadonlySet<number>,
+): FrontlineOrder {
+  const comps = splitFrontlineComponents(fl.friendlyProvIds);
+  if (comps.length <= 1) {
+    const ordered = comps[0] ?? [];
+    const keep = new Set(ordered);
+    return {
+      targetTag: fl.targetTag,
+      friendlyProvIds: ordered,
+      borderPairs: fl.borderPairs
+        .filter((bp) => keep.has(bp.friendlyProvId))
+        .sort((a, b) => a.friendlyProvId - b.friendlyProvId || a.enemyProvId - b.enemyProvId),
+    };
+  }
+  const scored = comps.map((c) => {
+    const cSet = new Set(c);
+    let prefHits = 0;
+    if (preferredProvIds) {
+      for (const pid of c) if (preferredProvIds.has(pid)) prefHits += 1;
+    }
+    let pairCount = 0;
+    for (const bp of fl.borderPairs) if (cSet.has(bp.friendlyProvId)) pairCount += 1;
+    const minId = Math.min(...c);
+    return { c, cSet, prefHits, pairCount, minId };
+  });
+  scored.sort(
+    (a, b) =>
+      b.prefHits - a.prefHits ||
+      b.pairCount - a.pairCount ||
+      b.c.length - a.c.length ||
+      a.minId - b.minId,
+  );
+  const best = scored[0]!;
+  return {
+    targetTag: fl.targetTag,
+    friendlyProvIds: best.c,
+    borderPairs: fl.borderPairs
+      .filter((bp) => best.cSet.has(bp.friendlyProvId))
+      .sort((a, b) => a.friendlyProvId - b.friendlyProvId || a.enemyProvId - b.enemyProvId),
+  };
+}
+
+/** Merge legacy multi-segment frontlines of an army into a single deduplicated frontline order. */
+export function mergeLegacyFrontlines(
+  segments: readonly FrontlineOrder[],
+  preferredProvIds?: ReadonlySet<number>,
+): FrontlineOrder | null {
+  if (segments.length === 0) return null;
+  // Group by targetTag and select dominant targetTag (most friendly provinces, tie-break alphabetically)
+  const byTarget = new Map<string, { provs: Set<number>; pairs: Map<string, FrontlineBorderPair> }>();
+  for (const seg of segments) {
+    if (!seg || !seg.targetTag) continue;
+    let bucket = byTarget.get(seg.targetTag);
+    if (!bucket) {
+      bucket = { provs: new Set<number>(), pairs: new Map<string, FrontlineBorderPair>() };
+      byTarget.set(seg.targetTag, bucket);
+    }
+    for (const pid of seg.friendlyProvIds) bucket.provs.add(pid);
+    for (const bp of seg.borderPairs) {
+      bucket.provs.add(bp.friendlyProvId);
+      bucket.pairs.set(`${bp.friendlyProvId}:${bp.enemyProvId}`, {
+        friendlyProvId: bp.friendlyProvId,
+        enemyProvId: bp.enemyProvId,
+      });
+    }
+  }
+  if (byTarget.size === 0) return null;
+  const ranked = [...byTarget.entries()].sort(
+    (a, b) => b[1].provs.size - a[1].provs.size || a[0].localeCompare(b[0]),
+  );
+  const [targetTag, best] = ranked[0]!;
+  if (best.provs.size === 0) return null;
+  const merged: FrontlineOrder = {
+    targetTag,
+    friendlyProvIds: orderBorderProvChain(best.provs),
+    borderPairs: [...best.pairs.values()].sort(
+      (a, b) => a.friendlyProvId - b.friendlyProvId || a.enemyProvId - b.enemyProvId,
+    ),
+  };
+  return extractSingleFrontlineChain(merged, preferredProvIds);
+}
+
+/** Short army label for compact midpoint arrow tags (e.g. "第1东方集团军" -> "第1东方"). */
+export function shortenArmyNameZh(nameZh: string): string {
+  const trimmed = nameZh.trim().replace(/(野战)?(集团军|方面军|集群|军团|先锋)$/, '');
+  return trimmed.length > 0 ? trimmed.slice(0, 6) : nameZh.slice(0, 6);
+}
+
 /** Partition owner's provinces into overland-connected components using live controllers. */
 function getFriendlyComponentMap(
   ownerTag: string,

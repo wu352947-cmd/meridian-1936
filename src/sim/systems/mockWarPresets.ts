@@ -8,8 +8,8 @@ import { buildFrontlineOrder } from './armyOrderSystem';
 import type { BrigadeState } from './armyTypes';
 import type { LandCombatSystem } from './landCombatSystem';
 
-const NORTH_GER_FRONT = [222, 248, 253, 251, 250, 252];
-const SOUTH_GER_FRONT = [245, 235, 247];
+const WEST_MAIN_GER_FRONT = [222, 248, 245, 235, 247];
+const EAST_PRUSSIA_GER_FRONT = [253, 251, 250, 252];
 const POL_BORDER_PROVS = [388, 390, 404, 415, 417, 407, 383, 397];
 const POL_RESERVE_PROVS = [389, 408, 403, 384, 382, 416];
 
@@ -62,28 +62,29 @@ export function applyMockWarPreset(
   }
 
   const fullFl = buildFrontlineOrder('GER', 'POL', combat.getController);
-  const southSet = new Set(SOUTH_GER_FRONT);
+  const eastPrussiaSet = new Set(EAST_PRUSSIA_GER_FRONT);
   if (fullFl) {
+    // Each army holds a single contiguous frontier (Mainland West vs East Prussia exclave)
     northArmy.frontline = {
       targetTag: 'POL',
-      friendlyProvIds: fullFl.friendlyProvIds.filter((id) => !southSet.has(id)),
-      borderPairs: fullFl.borderPairs.filter((p) => !southSet.has(p.friendlyProvId)),
+      friendlyProvIds: fullFl.friendlyProvIds.filter((id) => !eastPrussiaSet.has(id)),
+      borderPairs: fullFl.borderPairs.filter((p) => !eastPrussiaSet.has(p.friendlyProvId)),
     };
     southArmy.frontline = {
       targetTag: 'POL',
-      friendlyProvIds: fullFl.friendlyProvIds.filter((id) => southSet.has(id)),
-      borderPairs: fullFl.borderPairs.filter((p) => southSet.has(p.friendlyProvId)),
+      friendlyProvIds: fullFl.friendlyProvIds.filter((id) => eastPrussiaSet.has(id)),
+      borderPairs: fullFl.borderPairs.filter((p) => eastPrussiaSet.has(p.friendlyProvId)),
     };
   }
 
   // Deploy GER armies along the entire contact line with initial planning bonus
   northArmy.brigadeIds.forEach((bid, idx) => {
     const b = army.getBrigade(bid);
-    if (b) resetBrigPosition(b, NORTH_GER_FRONT[idx % NORTH_GER_FRONT.length]!, 150, 60);
+    if (b) resetBrigPosition(b, WEST_MAIN_GER_FRONT[idx % WEST_MAIN_GER_FRONT.length]!, 180, 60);
   });
   southArmy.brigadeIds.forEach((bid, idx) => {
     const b = army.getBrigade(bid);
-    if (b) resetBrigPosition(b, SOUTH_GER_FRONT[idx % SOUTH_GER_FRONT.length]!, 180, 60);
+    if (b) resetBrigPosition(b, EAST_PRUSSIA_GER_FRONT[idx % EAST_PRUSSIA_GER_FRONT.length]!, 150, 60);
   });
 
   // Deploy POL armies on border & reserve lines with initial entrenchment
@@ -110,8 +111,8 @@ export function applyMockWarPreset(
   // Set pincer offensive arrows toward Warsaw (384)
   const warsaw = getCapitalProvince('POL');
   if (warsaw) {
-    army.setOffensiveArrow('GER', northArmy.id, 250, warsaw.id, 28, -8, combat.getController);
-    army.setOffensiveArrow('GER', southArmy.id, 235, warsaw.id, -16, 22, combat.getController);
+    army.setOffensiveArrow('GER', northArmy.id, 235, warsaw.id, -16, 22, combat.getController);
+    army.setOffensiveArrow('GER', southArmy.id, 250, warsaw.id, 28, -8, combat.getController);
   }
   if (key === 'GER_POL_HOLD') {
     if (northArmy.arrow) northArmy.arrow.active = false;
@@ -125,7 +126,7 @@ export function applyMockWarPreset(
     }
     // Position GER pincer forces on the ring provinces
     const ringProvs = [388, 408, 403, 404, 245, 235];
-    southArmy.brigadeIds.forEach((bid, idx) => {
+    northArmy.brigadeIds.forEach((bid, idx) => {
       const b = army.getBrigade(bid);
       if (b) resetBrigPosition(b, ringProvs[idx % ringProvs.length]!, 150, 60);
     });
