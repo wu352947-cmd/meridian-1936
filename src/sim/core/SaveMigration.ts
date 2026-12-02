@@ -1,13 +1,24 @@
 /**
- * Versioned Save-State Schema & Legacy Migration (Combat Batch B).
- * Migrates v1 saves containing multi-segment `frontlines[]` / multi-arrow `arrows[]`
- * per army into v2 single-frontline, single-arrow, advance/hold-posture format.
+ * Versioned Save-State Schema & Legacy Migration (Combat Batch B -> Sandbox Batch S1 v3).
+ * - v1 -> v2: merges multi-segment frontlines[] / multi-arrow arrows[] into single frontline/arrow/posture.
+ * - v1/v2 -> v3: pairs legacy brigades per army (same template preferred) into divisions with
+ *   fillCapPermille = 1000 (never downgrading old saves) and creates 1 ArmyGroup per nation.
  * Pure TypeScript — zero DOM/PIXI dependencies.
  */
-import type { ArmyState, BrigadeState, FrontlineOrder, OffensiveArrowOrder } from '../systems/armyTypes';
+import { DIVISION_KIND_SPECS, inferDivisionKindFromTemplates } from '../data/divisionKinds';
+import type {
+  ArmyGroupState,
+  ArmyState,
+  BrigadeState,
+  DivisionState,
+  FrontlineOrder,
+  OffensiveArrowOrder,
+  OverseasPoolState,
+  OverseasRecallOrderState,
+} from '../systems/armyTypes';
 import { mergeLegacyFrontlines } from '../systems/armyOrderSystem';
 
-export const SAVE_SCHEMA_VERSION = 2;
+export const SAVE_SCHEMA_VERSION = 3;
 
 export type ArmyPostureCompat = 'advance' | 'hold';
 
@@ -17,12 +28,12 @@ export interface LegacyArmySaveRecord {
   nameZh: string;
   color: string;
   commanderId: string | null;
+  armyGroupId?: number | null;
+  divisionIds?: number[];
   brigadeIds: number[];
   frontline?: FrontlineOrder | null;
-  /** Legacy v1 multi-segment sub-frontlines belonging to a single army. */
   frontlines?: FrontlineOrder[];
   arrow?: OffensiveArrowOrder | null;
-  /** Legacy v1 multi-arrow array. */
   arrows?: OffensiveArrowOrder[];
   motorizedSupply?: boolean;
   posture?: ArmyPostureCompat;
@@ -31,7 +42,12 @@ export interface LegacyArmySaveRecord {
 export interface LegacySavePayload {
   version: number;
   armies: LegacyArmySaveRecord[];
-  brigades: BrigadeState[];
+  brigades: Array<Omit<BrigadeState, 'divisionId'> & { divisionId?: number | null }>;
+  divisions?: DivisionState[];
+  armyGroups?: ArmyGroupState[];
+  overseasPools?: OverseasPoolState[];
+  overseasRecalls?: OverseasRecallOrderState[];
+  generalMobilizedTags?: string[];
 }
 
 export interface MigratedArmyRecord extends ArmyState {
@@ -42,6 +58,11 @@ export interface MigratedSavePayload {
   version: number;
   armies: MigratedArmyRecord[];
   brigades: BrigadeState[];
+  divisions: DivisionState[];
+  armyGroups: ArmyGroupState[];
+  overseasPools: OverseasPoolState[];
+  overseasRecalls: OverseasRecallOrderState[];
+  generalMobilizedTags: string[];
   migratedFromVersion: number;
 }
 
@@ -55,10 +76,42 @@ function pickSingleArrow(rec: LegacyArmySaveRecord): OffensiveArrowOrder | null 
   return null;
 }
 
-/**
- * Migrate any legacy (v1) or current (v2) army save state to SAVE_SCHEMA_VERSION.
- * Merges legacy multi-segment frontlines of each army into a single continuous frontline.
- */
+function pairBrigadesIntoDivisions(
+  list: BrigadeState[],
+  owner: string,
+  armyId: number | null,
+  nextDivId: () => number,
+  ordByOwnerKind: Map<string, number>,
+): DivisionState[] {
+  const remaining = [...list].sort((a, b) => a.id - b.id);
+  const out: DivisionState[] = [];
+  while (remaining.length > 0) {
+    const first = remaining.shift()!;
+    let partnerIdx = remaining.findIndex((b) => b.template === first.template);
+    if (partnerIdx < 0 && remaining.length > 0) partnerIdx = 0;
+    const pair = partnerIdx >= 0 ? [first, remaining.splice(partnerIdx, 1)[0]!] : [first];
+    const kind = inferDivisionKindFromTemplates(pair.map((b) => b.template));
+    const ok = `${owner}:${kind}`;
+    const ord = (ordByOwnerKind.get(ok) ?? 0) + 1;
+    ordByOwnerKind.set(ok, ord);
+    const divId = nextDivId();
+    for (const b of pair) b.divisionId = divId;
+    out.push({
+      id: divId,
+      owner,
+      nameZh: `第${ord}${DIVISION_KIND_SPECS[kind].unitSuffixZh}`,
+      kind,
+      brigadeIds: pair.map((b) => b.id),
+      armyId,
+      fillCapPermille: 1000, // legacy save preserves 100% fill cap
+      cadre: 'active',
+      sourceId: 'migrated_legacy',
+      verified: false,
+    });
+  }
+  return out;
+}
+
 export function migrateArmySaveState(raw: LegacySavePayload): MigratedSavePayload {
   const fromVer = Number.isFinite(raw.version) ? raw.version : 1;
   const brigById = new Map<number, BrigadeState>();
@@ -80,24 +133,18 @@ export function migrateArmySaveState(raw: LegacySavePayload): MigratedSavePayloa
       const b = brigById.get(bid);
       if (b) prefProvs.add(b.provinceId);
     }
-
     const segments: FrontlineOrder[] = [];
     if (rec.frontline) segments.push(rec.frontline);
     if (Array.isArray(rec.frontlines)) {
-      for (const seg of rec.frontlines) {
-        if (seg) segments.push(seg);
-      }
+      for (const seg of rec.frontlines) if (seg) segments.push(seg);
     }
-
     const singleFrontline =
       segments.length > 0 ? mergeLegacyFrontlines(segments, prefProvs.size > 0 ? prefProvs : undefined) : null;
     const singleArrow = pickSingleArrow(rec);
     const posture: ArmyPostureCompat =
       rec.posture === 'advance' || rec.posture === 'hold'
         ? rec.posture
-        : singleArrow?.active
-          ? 'advance'
-          : 'hold';
+        : singleArrow?.active ? 'advance' : 'hold';
 
     return {
       id: rec.id,
@@ -105,8 +152,8 @@ export function migrateArmySaveState(raw: LegacySavePayload): MigratedSavePayloa
       nameZh: rec.nameZh,
       color: rec.color,
       commanderId: rec.commanderId ?? null,
-      armyGroupId: null,
-      divisionIds: [],
+      armyGroupId: typeof rec.armyGroupId === 'number' ? rec.armyGroupId : null,
+      divisionIds: Array.isArray(rec.divisionIds) ? [...rec.divisionIds] : [],
       brigadeIds: [...rec.brigadeIds],
       frontline: singleFrontline,
       arrow: singleArrow,
@@ -115,10 +162,74 @@ export function migrateArmySaveState(raw: LegacySavePayload): MigratedSavePayloa
     };
   });
 
+  const hasV3Hierarchy = fromVer >= 3 && Array.isArray(raw.divisions) && Array.isArray(raw.armyGroups);
+  let divisions: DivisionState[] = [];
+  let armyGroups: ArmyGroupState[] = [];
+
+  if (hasV3Hierarchy) {
+    divisions = raw.divisions!.map((d) => ({ ...d, brigadeIds: [...d.brigadeIds] }));
+    armyGroups = raw.armyGroups!.map((g) => ({ ...g, armyIds: [...g.armyIds] }));
+    for (const d of divisions) {
+      for (const bid of d.brigadeIds) {
+        const b = brigById.get(bid);
+        if (b) b.divisionId = d.id;
+      }
+    }
+  } else {
+    let divIdSeq = 1;
+    const nextDivId = () => divIdSeq++;
+    const ordByOwnerKind = new Map<string, number>();
+    const assignedBrigIds = new Set<number>();
+    const armiesByOwner = new Map<string, MigratedArmyRecord[]>();
+
+    for (const army of armies) {
+      const list = armiesByOwner.get(army.owner) ?? [];
+      list.push(army);
+      armiesByOwner.set(army.owner, list);
+      const members: BrigadeState[] = [];
+      for (const bid of army.brigadeIds) {
+        const b = brigById.get(bid);
+        if (b && !assignedBrigIds.has(b.id)) {
+          assignedBrigIds.add(b.id);
+          members.push(b);
+        }
+      }
+      const created = pairBrigadesIntoDivisions(members, army.owner, army.id, nextDivId, ordByOwnerKind);
+      army.divisionIds = created.map((d) => d.id);
+      divisions.push(...created);
+    }
+
+    // Also pair any standalone unassigned brigades by owner so ALL brigades get a divisionId
+    const unassignedByOwner = new Map<string, BrigadeState[]>();
+    for (const b of brigades) {
+      if (assignedBrigIds.has(b.id)) continue;
+      const arr = unassignedByOwner.get(b.owner) ?? [];
+      arr.push(b);
+      unassignedByOwner.set(b.owner, arr);
+    }
+    for (const [owner, list] of unassignedByOwner.entries()) {
+      divisions.push(...pairBrigadesIntoDivisions(list, owner, null, nextDivId, ordByOwnerKind));
+    }
+
+    let agIdSeq = 1;
+    for (const [owner, ownArmies] of armiesByOwner.entries()) {
+      const agId = agIdSeq++;
+      armyGroups.push({ id: agId, owner, nameZh: '第1集团军群司令部', armyIds: ownArmies.map((a) => a.id) });
+      for (const a of ownArmies) a.armyGroupId = agId;
+    }
+  }
+
   return {
     version: SAVE_SCHEMA_VERSION,
     armies,
     brigades,
+    divisions,
+    armyGroups,
+    overseasPools: Array.isArray(raw.overseasPools)
+      ? raw.overseasPools.map((p) => ({ ...p, divisions: p.divisions.map((s) => ({ ...s })) }))
+      : [],
+    overseasRecalls: Array.isArray(raw.overseasRecalls) ? raw.overseasRecalls.map((r) => ({ ...r })) : [],
+    generalMobilizedTags: Array.isArray(raw.generalMobilizedTags) ? [...raw.generalMobilizedTags] : [],
     migratedFromVersion: fromVer,
   };
 }

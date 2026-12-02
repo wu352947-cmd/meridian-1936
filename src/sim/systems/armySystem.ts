@@ -1243,6 +1243,7 @@ export class ArmySystem {
       version: SAVE_SCHEMA_VERSION,
       armies: this.armies.map((a) => ({
         ...a,
+        divisionIds: [...a.divisionIds],
         brigadeIds: [...a.brigadeIds],
         frontline: a.frontline
           ? {
@@ -1254,6 +1255,11 @@ export class ArmySystem {
         arrow: a.arrow ? { ...a.arrow, waypointProvIds: [...a.arrow.waypointProvIds] } : null,
       })),
       brigades: this.brigades.map((b) => ({ ...b, path: [...b.path] })),
+      divisions: this.divisions.map((d) => ({ ...d, brigadeIds: [...d.brigadeIds] })),
+      armyGroups: this.armyGroups.map((g) => ({ ...g, armyIds: [...g.armyIds] })),
+      overseasPools: this.overseasPools.map((p) => ({ ...p, divisions: p.divisions.map((s) => ({ ...s })) })),
+      overseasRecalls: this.overseasRecalls.map((r) => ({ ...r })),
+      generalMobilizedTags: [...this.generalMobilizedTags].sort(),
     });
   }
 
@@ -1267,6 +1273,24 @@ export class ArmySystem {
       if (b.id > maxBrigId) maxBrigId = b.id;
     }
     this.nextBrigadeId = Math.max(this.nextBrigadeId, maxBrigId + 1);
+
+    this.divisions = migrated.divisions.map((d) => ({ ...d, brigadeIds: [...d.brigadeIds] }));
+    this.divisionById.clear();
+    let maxDivId = 0;
+    for (const d of this.divisions) {
+      this.divisionById.set(d.id, d);
+      if (d.id > maxDivId) maxDivId = d.id;
+    }
+    this.nextDivisionId = Math.max(this.nextDivisionId, maxDivId + 1);
+
+    this.armyGroups = migrated.armyGroups.map((g) => ({ ...g, armyIds: [...g.armyIds] }));
+    this.armyGroupById.clear();
+    let maxAgId = 0;
+    for (const g of this.armyGroups) {
+      this.armyGroupById.set(g.id, g);
+      if (g.id > maxAgId) maxAgId = g.id;
+    }
+    this.nextArmyGroupId = Math.max(this.nextArmyGroupId, maxAgId + 1);
 
     this.armies = migrated.armies.map((a) => ({
       id: a.id,
@@ -1287,11 +1311,22 @@ export class ArmySystem {
     let maxArrowId = 0;
     for (const a of this.armies) {
       this.armyById.set(a.id, a);
+      syncArmyBrigadeIds(a, this.divisionById, this.brigades);
       if (a.id > maxArmyId) maxArmyId = a.id;
       if (a.arrow && a.arrow.id > maxArrowId) maxArrowId = a.arrow.id;
     }
     this.nextArmyId = Math.max(this.nextArmyId, maxArmyId + 1);
     this.nextArrowId = Math.max(this.nextArrowId, maxArrowId + 1);
+
+    this.overseasPools = migrated.overseasPools.map((p) => ({
+      ...p,
+      divisions: p.divisions.map((s) => ({ ...s })),
+    }));
+    this.overseasRecalls = migrated.overseasRecalls.map((r) => ({ ...r }));
+    let maxRecallId = 0;
+    for (const r of this.overseasRecalls) if (r.id > maxRecallId) maxRecallId = r.id;
+    this.nextRecallId = Math.max(this.nextRecallId, maxRecallId + 1);
+    this.generalMobilizedTags = new Set(migrated.generalMobilizedTags);
     return migrated;
   }
 
