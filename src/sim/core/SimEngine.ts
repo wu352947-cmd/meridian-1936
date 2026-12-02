@@ -186,6 +186,7 @@ export class SimEngine {
         clearWarPairInLedger(this.diplomacy, a, b);
         this.diplomacyRevision += 1;
       },
+      isRhinelandDemilitarized: () => this.isRhinelandDemilitarized(),
       governance: this.governance,
       manpower: this.manpower,
       tech: this.tech,
@@ -757,6 +758,11 @@ export class SimEngine {
         this.pushDispatch('info', `国家方略签批完成：《${ev.titleZh}》`, ev.tag);
       }
     }
+    // Sandbox S1: daily peacetime/wartime fillCap reinforcement before same-day expansion spawns
+    this.army.stepDailyReinforcement(
+      (tag) => this.isNationMobilized(tag),
+      (tag) => this.manpower.getAvailableManpower(tag),
+    );
     this.events.stepDaily(this.buildEventAdapter());
     stepDailyDiplomacyBridge(this.buildDiplomacyHost());
     this.directiveRevision += 1;
@@ -764,13 +770,9 @@ export class SimEngine {
 
     // Batch 03 daily industrial production, construction & auto-trade settlement
     const completed = this.industry.stepDaily(this.getCohesionMap());
-    // Batch 05 + Sandbox S1 daily brigade training, overseas recalls & peacetime/wartime fillCap reinforcement
+    // Batch 05 + Sandbox S1 daily brigade training & overseas recalls
     const deployedEvents = this.army.stepDaily((tag) => this.getCombinedModifiers(tag).training_time);
     const recalledEvents = this.army.stepDailyOverseasRecalls();
-    this.army.stepDailyReinforcement(
-      (tag) => this.isNationMobilized(tag),
-      (tag) => this.manpower.getAvailableManpower(tag),
-    );
     // Batch 06 + Combat Batch B daily encircled pocket pressure, countdown & surrender wipeout
     this.combat.stepDailyEncirclement(this.tick, this.army, {
       getModifiers: (tag) => this.getCombinedModifiers(tag),

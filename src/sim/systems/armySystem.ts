@@ -988,6 +988,46 @@ export class ArmySystem {
     return this.spawnBrigadeInternal(owner, template, provinceId, armyId, orgPermille, strengthPermille);
   }
 
+  spawnExpansionDivision(opts: {
+    owner: string;
+    nameZh: string;
+    kind: DivisionKind;
+    cadre: DivisionCadre;
+    fillCapPermille?: number;
+    startStrengthPermille?: number;
+    provinceId: number;
+    armyNameZh?: string;
+    sourceId: string;
+    verified: boolean;
+  }): DivisionState {
+    let destArmy =
+      this.armies.find((a) => a.owner === opts.owner && a.divisionIds.length < MAX_ARMY_DIVISIONS) ?? null;
+    if (!destArmy) {
+      const ownArmies = this.armies.filter((a) => a.owner === opts.owner);
+      const agId = this.armyGroups.find((g) => g.owner === opts.owner)?.id ?? null;
+      destArmy = this.spawnArmyInternal(
+        opts.owner,
+        opts.armyNameZh ?? `第${ownArmies.length + 1}扩编集团军`,
+        ARMY_COLORS[ownArmies.length % ARMY_COLORS.length]!,
+        null,
+        agId,
+      );
+    }
+    return this.spawnDivisionInternal({
+      owner: opts.owner,
+      nameZh: opts.nameZh,
+      kind: opts.kind,
+      cadre: opts.cadre,
+      fillCapPermille: opts.fillCapPermille,
+      startStrengthPermille: opts.startStrengthPermille,
+      startOrgPermille: opts.cadre === 'cadre' ? 750 : 1000,
+      armyId: destArmy.id,
+      sourceId: opts.sourceId,
+      verified: opts.verified,
+      provinceId: opts.provinceId,
+    });
+  }
+
   spawnEventBrigade(
     owner: string,
     template: BrigadeType,

@@ -112,6 +112,8 @@ export function formatEffectPreviewZh(eff: EffectAction, actorTag?: string): Eff
       return { text: `加固 ${eff.provinceIds.length} 处边境要塞至 ${eff.level} 级`, tone: 'pos' };
     case 'TRIGGER_EVENT':
       return { text: `触发后续加急电报链`, tone: 'neutral' };
+    case 'SPAWN_EXPANSION_DIVISIONS':
+      return { text: `${tgt}扩编新组建 ${eff.divisions.length} 个师级作战单位`, tone: 'pos' };
   }
 }
 

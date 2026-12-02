@@ -5,6 +5,7 @@
  */
 import { dateStringToTick } from '../core/ClockCalendar';
 import type { BrigadeType } from '../data/brigadeTemplates';
+import type { DivisionCadre, DivisionKind } from '../data/divisionKinds';
 import type { TechBranchId } from '../data/techTree1936';
 import type { ConditionExpr, EffectAction } from '../schema/directiveEventSchema';
 import type { GovernanceLawId, GovernanceSlot } from './governanceTypes';
@@ -61,6 +62,20 @@ export interface EffectWorldContext {
   }): void;
   setFort(provinceIds: readonly number[], level: number): void;
   triggerEvent(eventId: string, targetTag?: string): void;
+  spawnExpansionDivisions?(
+    targetTag: string,
+    divisions: readonly {
+      nameZh: string;
+      kind: DivisionKind;
+      cadre: DivisionCadre;
+      fillCapPermille?: number;
+      startStrengthPermille?: number;
+      provinceId?: number;
+      armyNameZh?: string;
+      sourceId: string;
+      verified: boolean;
+    }[],
+  ): void;
 }
 
 export function evaluateCondition(expr: ConditionExpr, actorTag: string, ctx: EffectWorldContext): boolean {
@@ -185,6 +200,9 @@ export function executeEffects(effects: readonly EffectAction[], actorTag: strin
         break;
       case 'TRIGGER_EVENT':
         ctx.triggerEvent(eff.eventId, eff.targetTag);
+        break;
+      case 'SPAWN_EXPANSION_DIVISIONS':
+        ctx.spawnExpansionDivisions?.(tgt, eff.divisions);
         break;
     }
   }

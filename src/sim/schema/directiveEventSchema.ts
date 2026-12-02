@@ -4,6 +4,7 @@
  * Pure TypeScript — zero DOM/PIXI references.
  */
 import type { BrigadeType } from '../data/brigadeTemplates';
+import type { DivisionCadre, DivisionKind } from '../data/divisionKinds';
 import type { GovernanceLawId, GovernanceSlot } from '../systems/governanceTypes';
 import type { BuildingType, EquipmentType } from '../systems/industryTypes';
 import type { ModifierKey } from '../systems/modifierTypes';
@@ -72,7 +73,22 @@ export type EffectAction =
       doctrineBonusPermille?: number;
     }
   | { type: 'SET_FORT'; provinceIds: readonly number[]; level: number }
-  | { type: 'TRIGGER_EVENT'; eventId: string; targetTag?: string };
+  | { type: 'TRIGGER_EVENT'; eventId: string; targetTag?: string }
+  | {
+      type: 'SPAWN_EXPANSION_DIVISIONS';
+      targetTag?: string;
+      divisions: readonly {
+        nameZh: string;
+        kind: DivisionKind;
+        cadre: DivisionCadre;
+        fillCapPermille?: number;
+        startStrengthPermille?: number;
+        provinceId?: number;
+        armyNameZh?: string;
+        sourceId: string;
+        verified: boolean;
+      }[];
+    };
 
 export const REGISTERED_EFFECT_TYPES: ReadonlySet<EffectAction['type']> = new Set<EffectAction['type']>([
   'ADD_MODIFIER',
@@ -96,6 +112,7 @@ export const REGISTERED_EFFECT_TYPES: ReadonlySet<EffectAction['type']> = new Se
   'SPAWN_VOLUNTEER_BRIGADE',
   'SET_FORT',
   'TRIGGER_EVENT',
+  'SPAWN_EXPANSION_DIVISIONS',
 ]);
 
 export type DirectiveBranchId = 'economy' | 'military' | 'diplomacy';
@@ -159,6 +176,8 @@ export interface DispatchEventDef {
   locationZh: string;
   targetTag: string;
   isMajorDecision: boolean;
+  /** When true, historical 1-option OOB expansion executes immediately on date trigger (even during ?date= skip). */
+  autoExecuteOnFire?: boolean;
   stampZh: string;
   bodyZh: string;
   trigger: DispatchTriggerDef;

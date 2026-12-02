@@ -8,7 +8,21 @@
 import { dateStringToTick, formatDateIso } from '../core/ClockCalendar';
 import type { SeededRng } from '../core/SeededRng';
 import { DISPATCH_EVENTS_1936, getDispatchEventDef } from '../data/events1936';
+import { OOB_EXPANSION_EVENTS_1936 } from '../data/oob1936/expansionEvents1936';
 import type { DispatchEventDef, DispatchOptionDef } from '../schema/directiveEventSchema';
+
+const ALL_ENGINE_EVENTS: readonly DispatchEventDef[] = [
+  ...DISPATCH_EVENTS_1936,
+  ...OOB_EXPANSION_EVENTS_1936,
+];
+
+const EXPANSION_EVENT_BY_ID = new Map<string, DispatchEventDef>(
+  OOB_EXPANSION_EVENTS_1936.map((e) => [e.id, e]),
+);
+
+function findEventDef(id: string): DispatchEventDef | null {
+  return getDispatchEventDef(id) ?? EXPANSION_EVENT_BY_ID.get(id) ?? null;
+}
 import { evaluateCondition, executeEffects, type EffectWorldContext } from './effectRunner';
 import type { ActiveDispatchModalSnap, EventEngineSnapshot, ResolvedEventRecord } from './eventTypes';
 
@@ -54,7 +68,7 @@ export class EventEngine {
 
   /** Trigger any event immediately for player modal inspection (used by ?triggerEvent=). */
   triggerImmediateForModal(eventId: string, tick: number, overrideTargetTag?: string): boolean {
-    const def = getDispatchEventDef(eventId);
+    const def = findEventDef(eventId);
     if (!def) return false;
     const targetTag = overrideTargetTag ?? def.targetTag;
     this.fired.add(def.id);
@@ -67,8 +81,8 @@ export class EventEngine {
     // 1. Drain events triggered directly by directives / prior event chains
     this.drainTriggeredQueue(adapter);
 
-    // 2. Evaluate declarative triggers across all 28 events in deterministic order
-    for (const def of DISPATCH_EVENTS_1936) {
+    // 2. Evaluate declarative triggers across all crisis + OOB expansion events in deterministic order
+    for (const def of ALL_ENGINE_EVENTS) {
       if (def.trigger.fireOnce && this.fired.has(def.id)) continue;
       if (def.trigger.manualOnly) continue;
       if (!this.matchesTrigger(def, adapter)) continue;
@@ -94,7 +108,7 @@ export class EventEngine {
     let guard = 0;
     while (this.queuedTriggers.length > 0 && guard++ < 16) {
       const next = this.queuedTriggers.shift()!;
-      const def = getDispatchEventDef(next.eventId);
+      const def = findEventDef(next.eventId);
       if (!def) continue;
       if (def.trigger.fireOnce && this.fired.has(def.id)) continue;
       const effTarget = next.targetTag ?? this.resolveEffectiveTarget(def, adapter.playerTag);
@@ -137,6 +151,11 @@ export class EventEngine {
   private fireEvent(def: DispatchEventDef, actorTag: string, adapter: EventStepAdapter): void {
     this.fired.add(def.id);
     const snap = this.buildModalSnap(def, actorTag, adapter.tick);
+
+    if (def.autoExecuteOnFire && def.options[0]) {
+      this.applyOption(def.id, def.title, actorTag, def.options[0], adapter);
+      return;
+    }
 
     if (actorTag === adapter.playerTag) {
       if (adapter.autoResolvePlayerEventsSilently) {
@@ -233,7 +252,7 @@ export class EventEngine {
    */
   archivePreDateEvents(targetTick: number): void {
     this.pendingQueue = [];
-    for (const def of DISPATCH_EVENTS_1936) {
+    for (const def of ALL_ENGINE_EVENTS) {
       if (!def.trigger.fireOnce || def.trigger.manualOnly) continue;
       if (this.fired.has(def.id)) continue;
       if (!def.trigger.minDate) continue;

@@ -7,6 +7,7 @@ import { TICKS_PER_DAY } from './ClockCalendar';
 import { clampInt, FIXED_SCALE } from './FixedMath';
 import type { SimNationSnapshot } from './SnapshotCodec';
 import { getDynamicNationProfile } from '../data/dynamicNations1936';
+import { RHINELAND_DMZ_PROVINCE_IDS } from '../data/oob1936';
 import { getCapitalProvince, SIM_PROVINCES } from '../data/provinces1936';
 import type { ArmySystem } from '../systems/armySystem';
 import type { DirectiveSystem } from '../systems/directiveSystem';
@@ -31,6 +32,7 @@ export interface SimBridgeHost {
   onTerritoryChanged: () => void;
   onWarOpened?: (attackerTag: string, defenderTag: string) => void;
   onWarClosed?: (tagA: string, tagB: string) => void;
+  isRhinelandDemilitarized?: () => boolean;
   governance: GovernanceSystem;
   manpower: ManpowerSystem;
   tech: TechSystem;
@@ -272,6 +274,35 @@ export function createSimEffectContext(host: SimBridgeHost): EffectWorldContext 
     },
     triggerEvent: (eventId, targetTag) => {
       host.events.queueTriggeredEvent(eventId, targetTag);
+    },
+    spawnExpansionDivisions: (targetTag, divisions) => {
+      const dmzActive = targetTag === 'GER' && Boolean(host.isRhinelandDemilitarized?.());
+      const owned = host.politics.getOwnedProvinceIds(targetTag);
+      const fallbackProv =
+        getCapitalProvince(targetTag)?.id ??
+        owned.find((pid) => !(dmzActive && RHINELAND_DMZ_PROVINCE_IDS.has(pid))) ??
+        owned[0] ??
+        1;
+      for (const d of divisions) {
+        const requested = d.provinceId;
+        const okReq =
+          typeof requested === 'number' &&
+          host.politics.getOwner(requested) === targetTag &&
+          !(dmzActive && RHINELAND_DMZ_PROVINCE_IDS.has(requested));
+        host.army.spawnExpansionDivision({
+          owner: targetTag,
+          nameZh: d.nameZh,
+          kind: d.kind,
+          cadre: d.cadre,
+          fillCapPermille: d.fillCapPermille,
+          startStrengthPermille: d.startStrengthPermille,
+          provinceId: okReq ? requested! : fallbackProv,
+          armyNameZh: d.armyNameZh,
+          sourceId: d.sourceId,
+          verified: d.verified,
+        });
+      }
+      host.onTerritoryChanged();
     },
   };
 }
