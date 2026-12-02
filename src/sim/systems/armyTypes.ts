@@ -160,6 +160,11 @@ export interface ArmyState {
   posture: ArmyPosture;
   /** Whether motorized supply trucks (-3 supply impedance) are enabled for this army. */
   motorizedSupply: boolean;
+  /** Worker-side pre-aggregated display fields (Sandbox S2). */
+  medoidProvId?: number;
+  avgOrgPermille?: number;
+  avgStrengthPermille?: number;
+  supplyStatus?: SupplyStatus;
 }
 
 export interface TrainingOrderSnap {
@@ -221,6 +226,13 @@ export interface DivisionSnap {
   avgStrengthPermille: number;
   avgOrgPermille: number;
   manualOverride: boolean;
+  /** Worker-side pre-aggregated display fields (Sandbox S2). */
+  leadTemplate?: BrigadeType;
+  supplyStatus?: SupplyStatus;
+  inCombat?: boolean;
+  encircled?: boolean;
+  marchEtaDays?: number;
+  marchProgressPermille?: number;
 }
 
 export interface ArmyGroupSnap {
@@ -228,6 +240,15 @@ export interface ArmyGroupSnap {
   owner: string;
   nameZh: string;
   armyIds: number[];
+  /** Worker-side pre-aggregated display fields (Sandbox S2). */
+  medoidProvId?: number;
+  divisionCount?: number;
+  brigadeCount?: number;
+  avgOrgPermille?: number;
+  avgStrengthPermille?: number;
+  supplyStatus?: SupplyStatus;
+  posture?: ArmyPosture;
+  color?: string;
 }
 
 export interface OverseasPoolSnap {
@@ -270,6 +291,11 @@ export interface ArmySnap {
   posture: ArmyPosture;
   /** Whether motorized supply trucks (-3 supply impedance) are enabled for this army. */
   motorizedSupply: boolean;
+  /** Worker-side pre-aggregated display fields (Sandbox S2). */
+  medoidProvId?: number;
+  avgOrgPermille?: number;
+  avgStrengthPermille?: number;
+  supplyStatus?: SupplyStatus;
 }
 
 export interface ArmySystemSnapshot {

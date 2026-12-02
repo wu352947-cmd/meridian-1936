@@ -1551,6 +1551,7 @@ export class SimEngine {
   }
 
   getSnapshot(): WorldSnapshot {
+    const aggs = this.army.getWorkerUnitAggregates((t) => this.getCombinedModifiers(t).army_speed);
     return {
       tick: this.tick,
       speed: this.speed,
@@ -1562,6 +1563,10 @@ export class SimEngine {
       seqNo: this.seqNo,
       nations: this.nations,
       supplyByProv: this.supply.supplyByProv,
+      brigadeRecords: aggs.brigadeRecords,
+      divisionAggs: aggs.divisionAggs,
+      armyAggs: aggs.armyAggs,
+      armyGroupAggs: aggs.armyGroupAggs,
     };
   }
 

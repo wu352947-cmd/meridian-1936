@@ -57,6 +57,7 @@ export class SimClient {
   private tagOrder: string[] = [...PLAYABLE_TAG_LIST];
   private currentTick = 0;
   private currentTag = 'GER';
+  private lastSnapshotBytes = 0;
   private readyResolve: (() => void) | null = null;
   private snapshotWaiters: Array<() => void> = [];
   readonly ready: Promise<void>;
@@ -80,6 +81,7 @@ export class SimClient {
       }
       if (msg.type === 'SNAPSHOT') {
         if (msg.tagOrder) this.tagOrder = msg.tagOrder;
+        this.lastSnapshotBytes = msg.snapshotBytes ?? msg.buffer.byteLength;
         const snap = decodeSnapshot(msg.buffer, this.tagOrder);
         this.currentTick = snap.tick;
         this.currentTag = snap.playerTag;
@@ -350,6 +352,10 @@ export class SimClient {
   stepOnce(): void {
     const msg: MainToWorkerMessage = { type: 'STEP_ONCE' };
     this.worker.postMessage(msg);
+  }
+
+  getLastSnapshotBytes(): number {
+    return this.lastSnapshotBytes;
   }
 
   dispose(): void {

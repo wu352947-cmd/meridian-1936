@@ -5,7 +5,12 @@
  */
 import { SPEED_INTERVAL_MS } from './core/ClockCalendar';
 import { SimEngine } from './core/SimEngine';
-import { encodeSnapshot, SNAPSHOT_BYTES } from './core/SnapshotCodec';
+import {
+  calcSnapshotBytes,
+  encodeSnapshot,
+  SNAPSHOT_MIN_BYTES,
+  SNAPSHOT_PAGE_BYTES,
+} from './core/SnapshotCodec';
 import { PLAYABLE_TAG_LIST } from './data/nations1936';
 import type { MainToWorkerMessage, WorkerToMainMessage } from './workerProtocol';
 
@@ -17,10 +22,23 @@ interface WorkerScopeMinimal {
 const scope = self as unknown as WorkerScopeMinimal;
 
 const engine = new SimEngine(19360101, 'GER');
+let bufferHighWaterBytes = SNAPSHOT_MIN_BYTES;
 const bufferPool: ArrayBuffer[] = [
-  new ArrayBuffer(SNAPSHOT_BYTES),
-  new ArrayBuffer(SNAPSHOT_BYTES),
+  new ArrayBuffer(SNAPSHOT_MIN_BYTES),
+  new ArrayBuffer(SNAPSHOT_MIN_BYTES),
 ];
+
+function acquireSnapshotBuffer(requiredBytes: number): ArrayBuffer {
+  if (requiredBytes > bufferHighWaterBytes) {
+    bufferHighWaterBytes =
+      Math.ceil((requiredBytes + SNAPSHOT_PAGE_BYTES * 2) / SNAPSHOT_PAGE_BYTES) * SNAPSHOT_PAGE_BYTES;
+  }
+  while (bufferPool.length > 0) {
+    const candidate = bufferPool.pop()!;
+    if (candidate.byteLength >= requiredBytes) return candidate;
+  }
+  return new ArrayBuffer(Math.max(requiredBytes, bufferHighWaterBytes));
+}
 
 let timerHandle: ReturnType<typeof setTimeout> | null = null;
 let lastDispatchId = 0;
@@ -52,9 +70,11 @@ function scheduleNextTick(): void {
 }
 
 function emitSnapshot(forceFull = false, initDone = false): void {
-  const buf = bufferPool.pop() ?? new ArrayBuffer(SNAPSHOT_BYTES);
   const snap = engine.getSnapshot();
+  const requiredBytes = calcSnapshotBytes(snap);
+  const buf = acquireSnapshotBuffer(requiredBytes);
   encodeSnapshot(snap, buf);
+  const snapshotBytes = buf.byteLength;
 
   const dispatches = engine.getDispatches();
   const topId = dispatches[0]?.id ?? 0;
@@ -85,6 +105,7 @@ function emitSnapshot(forceFull = false, initDone = false): void {
     {
       type: 'SNAPSHOT',
       buffer: buf,
+      snapshotBytes,
       ...(initDone ? { initDone: true } : {}),
       ...(sendTags ? { tagOrder } : {}),
       ...(sendDispatches ? { dispatches } : {}),
@@ -146,7 +167,11 @@ scope.onmessage = (ev) => {
       break;
 
     case 'RETURN_BUFFER':
-      if (msg.buffer instanceof ArrayBuffer && msg.buffer.byteLength >= SNAPSHOT_BYTES && bufferPool.length < 3) {
+      if (
+        msg.buffer instanceof ArrayBuffer &&
+        msg.buffer.byteLength >= bufferHighWaterBytes &&
+        bufferPool.length < 3
+      ) {
         bufferPool.push(msg.buffer);
       }
       break;

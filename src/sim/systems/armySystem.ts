@@ -69,6 +69,7 @@ import {
   stepBrigadeReinforcementDaily,
   type RecalledDivisionEvent,
 } from './overseasAndReinforce';
+import { buildWorkerUnitAggregates, type WorkerAggregateBundle } from './workerAggregates';
 import {
   advanceTrainingOrdersDaily,
   createTrainingOrder,
@@ -1235,6 +1236,18 @@ export class ArmySystem {
     return prev !== enabled;
   }
 
+  getWorkerUnitAggregates(getSpeedMod: (tag: string) => number): WorkerAggregateBundle {
+    return buildWorkerUnitAggregates(
+      this.brigades,
+      this.brigadeById,
+      this.divisions,
+      this.armies,
+      this.armyById,
+      this.armyGroups,
+      (tag, aid) => this.getArmySpeedMod(tag, aid, getSpeedMod(tag)),
+    );
+  }
+
   getSnapshotFor(
     playerTag: string,
     getSpeedMod: (tag: string) => number,
@@ -1245,6 +1258,10 @@ export class ArmySystem {
     },
   ): ArmySystemSnapshot {
     const isMob = opts?.isMobilized ?? ((t: string) => this.generalMobilizedTags.has(t));
+    const aggs = this.getWorkerUnitAggregates(getSpeedMod);
+    const divAggById = new Map(aggs.divisionAggs.map((d) => [d.id, d]));
+    const armyAggById = new Map(aggs.armyAggs.map((a) => [a.id, a]));
+    const agAggById = new Map(aggs.armyGroupAggs.map((g) => [g.id, g]));
     return {
       playerTag,
       trainingTimeModPermille,
@@ -1253,9 +1270,45 @@ export class ArmySystem {
         const div = b.divisionId !== null ? this.divisionById.get(b.divisionId) : undefined;
         return toBrigadeSnap(b, getSpeedMod(b.owner), getBrigadeDisplayLabelZh(b, div));
       }),
-      divisions: this.divisions.map((d) => toDivisionSnap(d, this.brigadeById, isMob(d.owner))),
-      armies: this.armies.map(toArmySnap),
-      armyGroups: this.armyGroups.map(toArmyGroupSnap),
+      divisions: this.divisions.map((d) => {
+        const snap = toDivisionSnap(d, this.brigadeById, isMob(d.owner));
+        const agg = divAggById.get(d.id);
+        if (agg) {
+          snap.leadTemplate = agg.leadTemplate;
+          snap.supplyStatus = agg.supplyStatus;
+          snap.inCombat = agg.inCombat;
+          snap.encircled = agg.encircled;
+          snap.marchEtaDays = agg.marchEtaDays;
+          snap.marchProgressPermille = agg.marchProgressPermille;
+        }
+        return snap;
+      }),
+      armies: this.armies.map((a) => {
+        const snap = toArmySnap(a);
+        const agg = armyAggById.get(a.id);
+        if (agg) {
+          snap.medoidProvId = agg.medoidProvId;
+          snap.avgOrgPermille = agg.avgOrgPermille;
+          snap.avgStrengthPermille = agg.avgStrengthPermille;
+          snap.supplyStatus = agg.supplyStatus;
+        }
+        return snap;
+      }),
+      armyGroups: this.armyGroups.map((g) => {
+        const snap = toArmyGroupSnap(g);
+        const agg = agAggById.get(g.id);
+        if (agg) {
+          snap.medoidProvId = agg.medoidProvId;
+          snap.divisionCount = agg.divisionCount;
+          snap.brigadeCount = agg.brigadeCount;
+          snap.avgOrgPermille = agg.avgOrgPermille;
+          snap.avgStrengthPermille = agg.avgStrengthPermille;
+          snap.supplyStatus = agg.supplyStatus;
+          snap.posture = agg.posture;
+          snap.color = `#${agg.colorRgb24.toString(16).padStart(6, '0')}`;
+        }
+        return snap;
+      }),
       trainingQueue: this.training.filter((o) => o.owner === playerTag).map(toTrainingOrderSnap),
       overseasPools: this.overseasPools.filter((p) => p.owner === playerTag).map(toOverseasPoolSnap),
       overseasRecalls: this.overseasRecalls.filter((r) => r.owner === playerTag).map(toOverseasRecallSnap),
