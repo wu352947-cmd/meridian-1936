@@ -1,21 +1,20 @@
 /**
  * F6 Army & Frontline Dossier Drawer (<=380px right context drawer).
+ * Sandbox Batch S1: adds "序列" (OOB Tree & Overseas Account) alongside Armies & Training.
  */
-import { useState } from 'preact/hooks';
 import { getFlagDataUri } from '../../assets/flags/neutralFlags';
 import { getCountryInfo } from '../../data/countries1936';
-import { simArmySig, simPlayerTagSig, type AppActions } from '../store/simStore';
+import { armySubTabSig, simArmySig, simPlayerTagSig, type AppActions } from '../store/simStore';
 import { ArmyForcesTab } from './ArmyForcesTab';
+import { ArmyOobTab } from './ArmyOobTab';
 import { ArmyTrainingTab } from './ArmyTrainingTab';
 
 interface Props {
   actions: AppActions;
 }
 
-type ArmySubTab = 'training' | 'forces';
-
 export function ArmyDrawer({ actions }: Props) {
-  const [subtab, setSubtab] = useState<ArmySubTab>('training');
+  const subtab = armySubTabSig.value;
   const tag = simPlayerTagSig.value;
   const info = getCountryInfo(tag);
   const armySnap = simArmySig.value;
@@ -24,6 +23,7 @@ export function ArmyDrawer({ actions }: Props) {
     return <div class="drawer-body">正在同步集团军与兵力编成…</div>;
   }
 
+  const ownDivisions = armySnap.divisions.filter((d) => d.owner === tag);
   const ownBrigades = armySnap.brigades.filter((b) => b.owner === tag);
   const ownArmies = armySnap.armies.filter((a) => a.owner === tag);
   const deployedWan = (armySnap.deployedManpower / 10_000).toFixed(1);
@@ -36,37 +36,48 @@ export function ArmyDrawer({ actions }: Props) {
           <div class="army-banner-top">
             <span class="gov-country-title">{info.nameZh} · 陆军总参</span>
             <span class="army-total-pill mono-num">
-              {ownBrigades.length} 旅 · {deployedWan}万
+              {ownDivisions.length} 师 · {ownBrigades.length} 旅 · {deployedWan}万
             </span>
           </div>
           <div class="gov-banner-sub mono-num">
-            {ownArmies.length} 个集团军 · 训练队列 {armySnap.trainingQueue.length} 旅 · 右键行军/绑战线
+            {ownArmies.length} 个集团军 · 训练 {armySnap.trainingQueue.length} 旅 · 点军牌选整师（Alt单旅）
           </div>
         </div>
       </div>
 
-      <div class="army-subtabs" role="tablist">
+      <div class="army-subtabs is-triple" role="tablist">
         <button
           type="button"
           role="tab"
-          aria-selected={subtab === 'training'}
-          class={`army-subtab${subtab === 'training' ? ' active' : ''}`}
-          onClick={() => setSubtab('training')}
+          aria-selected={subtab === 'oob'}
+          class={`army-subtab${subtab === 'oob' ? ' active' : ''}`}
+          onClick={() => { armySubTabSig.value = 'oob'; }}
         >
-          作战旅模板与训练 ({armySnap.trainingQueue.length})
+          序列 ({ownDivisions.length}师)
         </button>
         <button
           type="button"
           role="tab"
           aria-selected={subtab === 'forces'}
           class={`army-subtab${subtab === 'forces' ? ' active' : ''}`}
-          onClick={() => setSubtab('forces')}
+          onClick={() => { armySubTabSig.value = 'forces'; }}
         >
-          集团军与战线 ({ownArmies.length})
+          集团军 ({ownArmies.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subtab === 'training'}
+          class={`army-subtab${subtab === 'training' ? ' active' : ''}`}
+          onClick={() => { armySubTabSig.value = 'training'; }}
+        >
+          训练 ({armySnap.trainingQueue.length})
         </button>
       </div>
 
-      {subtab === 'training' ? (
+      {subtab === 'oob' ? (
+        <ArmyOobTab tag={tag} armySnap={armySnap} actions={actions} />
+      ) : subtab === 'training' ? (
         <ArmyTrainingTab tag={tag} armySnap={armySnap} actions={actions} />
       ) : (
         <ArmyForcesTab tag={tag} armySnap={armySnap} actions={actions} />

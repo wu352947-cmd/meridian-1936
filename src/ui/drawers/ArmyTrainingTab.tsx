@@ -8,6 +8,7 @@ import {
   COMBAT_SLOT_RULES,
   type BrigadeType,
 } from '../../sim/data/brigadeTemplates';
+import { DIVISION_KIND_SPECS } from '../../sim/data/divisionKinds';
 import { getCapitalProvince, getOwnerProvinces } from '../../sim/data/provinces1936';
 import type { ArmySystemSnapshot } from '../../sim/systems/armyTypes';
 import { EQUIPMENT_SPECS } from '../../sim/systems/industryTypes';
@@ -30,6 +31,11 @@ export function ArmyTrainingTab({ tag, armySnap, actions }: Props) {
   const ownProvs = getOwnerProvinces(tag);
   const capital = getCapitalProvince(tag);
   const [deployProvId, setDeployProvId] = useState<number>(capital?.id ?? ownProvs[0]?.id ?? 0);
+  const [targetDivId, setTargetDivId] = useState<number | null>(null);
+  const openSlotDivs = armySnap.divisions.filter(
+    (d) => d.owner === tag && d.brigadeIds.length < DIVISION_KIND_SPECS[d.kind].maxSlots,
+  );
+  const activeDivId = openSlotDivs.some((d) => d.id === targetDivId) ? targetDivId : null;
   const selectedProv = selectedProvSig.value;
   const activeDeployId = ownProvs.some((p) => p.id === deployProvId)
     ? deployProvId
@@ -84,6 +90,28 @@ export function ArmyTrainingTab({ tag, armySnap, actions }: Props) {
             用选中省
           </button>
         )}
+      </div>
+
+      <div class="army-deploy-row">
+        <label class="army-deploy-label" for="army-div-select">
+          归属师
+        </label>
+        <select
+          id="army-div-select"
+          class="army-select"
+          value={activeDivId ?? ''}
+          onChange={(e) => {
+            const v = (e.target as HTMLSelectElement).value;
+            setTargetDivId(v ? Number(v) : null);
+          }}
+        >
+          <option value="">自动成立“新编第N师”</option>
+          {openSlotDivs.slice(0, 30).map((d) => (
+            <option key={d.id} value={d.id}>
+              并入：{d.nameZh} ({d.brigadeIds.length}/{DIVISION_KIND_SPECS[d.kind].maxSlots}旅)
+            </option>
+          ))}
+        </select>
       </div>
 
       <section class="army-card">
@@ -174,7 +202,7 @@ export function ArmyTrainingTab({ tag, armySnap, actions }: Props) {
                     type="button"
                     class={`staff-btn army-train-btn${!allEqOk ? ' is-short' : ''}`}
                     disabled={!canMp}
-                    onClick={() => actions.queueTraining(bt, activeDeployId)}
+                    onClick={() => actions.queueTraining(bt, activeDeployId, undefined, activeDivId)}
                     title={
                       !canMp
                         ? `可用人力不足（需 ${t.manpower.toLocaleString('en-US')}）`

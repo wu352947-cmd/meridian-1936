@@ -3,7 +3,7 @@
  * Shows army ribbon, name, brigade count, "托管 N / 亲率 M" split, and a single
  * 推进 / 坚守 posture toggle button (no retreat posture in Batch B).
  */
-import { MAX_ARMY_BRIGADES } from '../../sim/data/brigadeTemplates';
+import { MAX_ARMY_DIVISIONS } from '../../sim/data/divisionKinds';
 import { getCommanderDef } from '../../sim/data/commanders1936';
 import {
   selectedArmyIdSig,
@@ -57,7 +57,7 @@ export function ArmyCardsBar({ actions }: Props) {
               <div class="army-mini-top">
                 <span class="army-mini-name">{a.nameZh}</span>
                 <span class="army-mini-cnt mono-num">
-                  {a.brigadeIds.length}/{MAX_ARMY_BRIGADES}旅
+                  {a.divisionIds.length}/{MAX_ARMY_DIVISIONS}师
                 </span>
               </div>
               <div class="army-mini-sub">

@@ -29,12 +29,14 @@ import type { MapMode } from '../../types/map';
 import type { DiplomacySnapshotBundle } from './SimClient';
 
 export type OrderToolMode = 'select' | 'march' | 'frontline' | 'arrow';
+export type ArmySubTab = 'oob' | 'forces' | 'training';
 
 export const screenModeSig = signal<ScreenMode>('country_select');
 export const selectedCountrySig = signal<string>('GER');
 export const historicalAiSig = signal<boolean>(true);
 export const activeDrawerSig = signal<DrawerTab | null>(null);
 export const industrySubTabSig = signal<IndustrySubTab>('production');
+export const armySubTabSig = signal<ArmySubTab>('oob');
 export const autotestModeSig = signal<boolean>(false);
 export const tickerExpandedSig = signal<boolean>(true);
 export const orderToolModeSig = signal<OrderToolMode>('select');

@@ -2,7 +2,7 @@
  * F6 Army Drawer — Active Armies (max 16 brigades), Frontline/Arrow Status & Manual Override Tab.
  */
 import { getCountryInfo } from '../../data/countries1936';
-import { MAX_ARMY_BRIGADES } from '../../sim/data/brigadeTemplates';
+import { MAX_ARMY_DIVISIONS } from '../../sim/data/divisionKinds';
 import { getCommanderDef, getCommandersForNation } from '../../sim/data/commanders1936';
 import { getSimProvince } from '../../sim/data/provinces1936';
 import type { ArmySystemSnapshot } from '../../sim/systems/armyTypes';
@@ -64,7 +64,7 @@ export function ArmyForcesTab({ tag, armySnap, actions }: Props) {
                   <span class="army-color-dot" style={`background:${a.color}`} />
                   <span class="army-item-name">{a.nameZh}</span>
                   <span class="army-cap-pill mono-num">
-                    {a.brigadeIds.length}/{MAX_ARMY_BRIGADES}旅
+                    {a.divisionIds.length}/{MAX_ARMY_DIVISIONS}师 · {a.brigadeIds.length}旅
                   </span>
                 </div>
 

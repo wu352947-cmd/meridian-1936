@@ -131,7 +131,7 @@ export const SOV_OOB_1936: NationOob1936 = {
   overseasPools: [
     {
       owner: 'SOV',
-      regionZh: '远东特别集团军账户（ОКДВА）',
+      regionZh: '远东特别集团军账户 (OKDVA)',
       divisions: [
         { kind: 'INF_DIV', count: 13 },
         { kind: 'CAV_DIV', count: 1 },
