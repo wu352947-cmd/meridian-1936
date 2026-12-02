@@ -52,6 +52,8 @@ export interface FindPathOptions {
   accessTags?: ReadonlySet<string>;
   /** Optional dynamic province controller resolver (defaults to static 1936 owner). */
   getController?: (provId: number) => string;
+  /** Optional forbidden provinces (e.g. Rhineland DMZ prior to ger_rhineland completion). */
+  forbiddenProvIds?: ReadonlySet<number>;
 }
 
 const DIST_TIME_FACTOR = 2600;
@@ -80,7 +82,9 @@ function canTraverse(
   hostileTags?: ReadonlySet<string>,
   accessTags?: ReadonlySet<string>,
   getController?: (provId: number) => string,
+  forbiddenProvIds?: ReadonlySet<number>,
 ): boolean {
+  if (forbiddenProvIds && forbiddenProvIds.has(prov.id)) return false;
   const ctrl = getController ? getController(prov.id) : prov.owner;
   if (ctrl === ownerTag) return true;
   if (hostileTags && hostileTags.has(ctrl)) return true;
@@ -89,14 +93,14 @@ function canTraverse(
 }
 
 export function findLandPath(opts: FindPathOptions): PathResult | null {
-  const { startProvId, goalProvId, ownerTag, speedTenth, speedModPermille = 0, hostileTags, accessTags, getController } = opts;
+  const { startProvId, goalProvId, ownerTag, speedTenth, speedModPermille = 0, hostileTags, accessTags, getController, forbiddenProvIds } = opts;
   const start = getSimProvince(startProvId);
   const goal = getSimProvince(goalProvId);
   if (!start || !goal) return null;
   if (startProvId === goalProvId) {
-    return canTraverse(goal, ownerTag, hostileTags, accessTags, getController) ? { path: [], totalTicksFixed: 0 } : null;
+    return canTraverse(goal, ownerTag, hostileTags, accessTags, getController, forbiddenProvIds) ? { path: [], totalTicksFixed: 0 } : null;
   }
-  if (!canTraverse(goal, ownerTag, hostileTags, accessTags, getController)) return null;
+  if (!canTraverse(goal, ownerTag, hostileTags, accessTags, getController, forbiddenProvIds)) return null;
 
   const maxSpeedTenth = calcEffectiveSpeedTenth(speedTenth, speedModPermille);
   const heuristic = (p: SimProvince): number => {
@@ -153,7 +157,7 @@ export function findLandPath(opts: FindPathOptions): PathResult | null {
     for (const nbId of curProv.neighbors) {
       if (closed.has(nbId)) continue;
       const nb = getSimProvince(nbId);
-      if (!nb || !canTraverse(nb, ownerTag, hostileTags, accessTags, getController)) continue;
+      if (!nb || !canTraverse(nb, ownerTag, hostileTags, accessTags, getController, forbiddenProvIds)) continue;
       const nbCtrl = getController ? getController(nb.id) : nb.owner;
       // Carbon §4.3: strictly forbid attacking an enemy directly from a neutral transit country
       if (inNeutralTransit && hostileTags?.has(nbCtrl)) continue;
@@ -181,7 +185,7 @@ export function findLandPath(opts: FindPathOptions): PathResult | null {
  * Total ticks (`ceil(totalTicksFixed / 1000)`) matches `stepBrigadesMovementTick` arrival under nominal supply/weather.
  */
 export function findMultiLegLandPath(opts: FindMultiLegPathOptions): MultiLegPathResult | null {
-  const { startProvId, waypointProvIds, ownerTag, speedTenth, speedModPermille = 0, hostileTags, accessTags, getController } = opts;
+  const { startProvId, waypointProvIds, ownerTag, speedTenth, speedModPermille = 0, hostileTags, accessTags, getController, forbiddenProvIds } = opts;
   if (waypointProvIds.length === 0) return null;
 
   const cleanedTargets: number[] = [];
@@ -210,6 +214,7 @@ export function findMultiLegLandPath(opts: FindMultiLegPathOptions): MultiLegPat
       hostileTags,
       accessTags,
       getController,
+      forbiddenProvIds,
     });
     if (!leg) return null;
     combinedPath.push(...leg.path);

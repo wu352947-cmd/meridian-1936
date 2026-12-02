@@ -48,19 +48,7 @@ export function applyMockWarPreset(
   army.assignCommander('GER', northArmy.id, 'ger_brenner');
   army.assignCommander('GER', southArmy.id, 'ger_keller');
 
-  // Move armored/motorized spearhead brigades into South Army (Silesia -> Warsaw pincer)
-  const gerBrigs = army.getAllBrigades().filter((b) => b.owner === 'GER');
-  const mobile = gerBrigs.filter((b) => b.template === 'ARM' || b.template === 'MOT');
-  const others = gerBrigs.filter((b) => b.template !== 'ARM' && b.template !== 'MOT');
-
-  for (let i = 0; i < mobile.length; i++) {
-    army.assignBrigadeToArmy('GER', mobile[i]!.id, i < 6 ? southArmy.id : northArmy.id);
-  }
-  for (let i = 0; i < others.length; i++) {
-    const targetArmy = northArmy.brigadeIds.length < 15 ? northArmy : southArmy;
-    army.assignBrigadeToArmy('GER', others[i]!.id, targetArmy.id);
-  }
-
+  // Ensure spearhead mobile divisions are present in the two eastern assault armies (respecting <= 8 divs / army)
   const fullFl = buildFrontlineOrder('GER', 'POL', combat.getController);
   const eastPrussiaSet = new Set(EAST_PRUSSIA_GER_FRONT);
   if (fullFl) {
@@ -77,7 +65,7 @@ export function applyMockWarPreset(
     };
   }
 
-  // Deploy GER armies along the entire contact line with initial planning bonus
+  // Deploy GER eastern armies along the contact line with initial planning bonus; keep western armies in reserve
   northArmy.brigadeIds.forEach((bid, idx) => {
     const b = army.getBrigade(bid);
     if (b) resetBrigPosition(b, WEST_MAIN_GER_FRONT[idx % WEST_MAIN_GER_FRONT.length]!, 180, 60);
@@ -86,6 +74,9 @@ export function applyMockWarPreset(
     const b = army.getBrigade(bid);
     if (b) resetBrigPosition(b, EAST_PRUSSIA_GER_FRONT[idx % EAST_PRUSSIA_GER_FRONT.length]!, 150, 60);
   });
+  for (let i = 2; i < gerArmies.length; i++) {
+    army.setArmyPosture('GER', gerArmies[i]!.id, 'hold');
+  }
 
   // Deploy POL armies on border & reserve lines with initial entrenchment
   const polArmies = army.getArmiesFor('POL');

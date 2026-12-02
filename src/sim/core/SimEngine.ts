@@ -59,6 +59,7 @@ import { SeededRng } from './SeededRng';
 import type { SimNationSnapshot, WorldSnapshot } from './SnapshotCodec';
 import { BRIGADE_TEMPLATES } from '../data/brigadeTemplates';
 import { ALL_PLAYABLE_NATIONS_1936, isPlayableTag } from '../data/nations1936';
+import { RHINELAND_DMZ_PROVINCE_IDS } from '../data/oob1936';
 import { getSimProvince } from '../data/provinces1936';
 import { ArmySystem } from '../systems/armySystem';
 import type { ArmySystemSnapshot } from '../systems/armyTypes';
@@ -627,6 +628,9 @@ export class SimEngine {
         return mulFixed(supMult, wxMult);
       },
       onBeforeEnterProvince: (b, nextProvId) => {
+        if (b.owner === 'GER' && this.isRhinelandDemilitarized() && RHINELAND_DMZ_PROVINCE_IDS.has(nextProvId)) {
+          return 'block';
+        }
         const ctrl = this.combat.getController(nextProvId);
         if (ctrl === b.owner) return 'allow';
         if (!this.combat.areAtWar(b.owner, ctrl)) {
@@ -1093,6 +1097,14 @@ export class SimEngine {
       case 'QUEUE_TRAINING': {
         const { template, deployProvId, armyId, divisionId } = cmd.payload as QueueTrainingPayload;
         const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
+        if (
+          actor === 'GER' &&
+          this.isRhinelandDemilitarized() &&
+          typeof deployProvId === 'number' &&
+          RHINELAND_DMZ_PROVINCE_IDS.has(deployProvId)
+        ) {
+          break;
+        }
         const trainMod = this.getCombinedModifiers(actor).training_time;
         const defaultArmy = armyId !== undefined ? armyId : (this.army.getArmiesFor(actor)[0]?.id ?? null);
         if (this.army.queueTraining(actor, template, deployProvId, defaultArmy, trainMod, this.getTrainingAdapter(), divisionId ?? null)) {
@@ -1154,7 +1166,8 @@ export class SimEngine {
         const spdMod = this.getCombinedModifiers(actor).army_speed;
         const hostile = this.combat.getHostileTagsFor(actor);
         const access = this.diplomacy.getMilAccessHostsFor(actor);
-        if (this.army.marchBrigades(actor, brigadeIds, targetProvId, spdMod, hostile, this.combat.getController, access) > 0) {
+        const forbidden = actor === 'GER' && this.isRhinelandDemilitarized() ? RHINELAND_DMZ_PROVINCE_IDS : undefined;
+        if (this.army.marchBrigades(actor, brigadeIds, targetProvId, spdMod, hostile, this.combat.getController, access, forbidden) > 0) {
           this.armyRevision += 1;
         }
         break;
@@ -1165,7 +1178,8 @@ export class SimEngine {
         const spdMod = this.getCombinedModifiers(actor).army_speed;
         const hostile = this.combat.getHostileTagsFor(actor);
         const access = this.diplomacy.getMilAccessHostsFor(actor);
-        if (this.army.marchBrigadesVia(actor, brigadeIds, waypointProvIds, spdMod, hostile, this.combat.getController, access) > 0) {
+        const forbidden = actor === 'GER' && this.isRhinelandDemilitarized() ? RHINELAND_DMZ_PROVINCE_IDS : undefined;
+        if (this.army.marchBrigadesVia(actor, brigadeIds, waypointProvIds, spdMod, hostile, this.combat.getController, access, forbidden) > 0) {
           this.armyRevision += 1;
         }
         break;
@@ -1568,11 +1582,32 @@ export class SimEngine {
     return this.effectCtx;
   }
 
+  isRhinelandDemilitarized(): boolean {
+    if (this.directives.hasCompleted('GER', 'ger_rhineland')) return false;
+    if (this.governance.getState('GER').atWar || this.combat.getHostileTagsFor('GER').size > 0) return false;
+    return true;
+  }
+
+  isNationMobilized(tag: string): boolean {
+    const gov = this.governance.getState(tag);
+    return (
+      gov.atWar ||
+      this.combat.getHostileTagsFor(tag).size > 0 ||
+      this.army.isGeneralMobilized(tag) ||
+      gov.economyLaw === 'total_mob' ||
+      gov.conscriptionLaw === 'total_conscription'
+    );
+  }
+
   getArmySnapshot(tag = this.playerTag): ArmySystemSnapshot {
     return this.army.getSnapshotFor(
       tag,
       (t) => this.getCombinedModifiers(t).army_speed,
       this.getCombinedModifiers(tag).training_time,
+      {
+        isMobilized: (t) => this.isNationMobilized(t),
+        rhinelandDemilitarized: this.isRhinelandDemilitarized(),
+      },
     );
   }
 

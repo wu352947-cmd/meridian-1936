@@ -18,11 +18,8 @@ import {
   type DivisionKind,
 } from '../data/divisionKinds';
 import { getCommandersForNation, getCommanderSpeedBonusPermille } from '../data/commanders1936';
-import {
-  buildOpeningBrigadesForNation,
-  getAllOpeningNationProfiles,
-  getOpeningArmyDefs,
-} from '../data/openingArmies1936';
+import { getAllOpeningNationProfiles } from '../data/openingArmies1936';
+import { getOpeningOobForNation, resolveOpeningDivisionProvince } from '../data/oob1936';
 import { getCapitalProvince, getLandNeighborTags, getSimProvince } from '../data/provinces1936';
 import {
   assignBrigadePath,
@@ -129,20 +126,64 @@ export class ArmySystem {
     this.newDivOrdinalByTag.clear();
 
     for (const profile of getAllOpeningNationProfiles()) {
-      const plans = buildOpeningBrigadesForNation(profile);
-      const armyDefs = getOpeningArmyDefs(profile.tag, plans.length);
+      const oob = getOpeningOobForNation(profile);
+      const groupByKey = new Map<string, ArmyGroupState>();
+      for (const agSeed of oob.armyGroups) {
+        groupByKey.set(agSeed.key, this.createArmyGroup(profile.tag, agSeed.nameZh));
+      }
+
       const cmdPool = getCommandersForNation(profile.tag);
-      const createdArmies: ArmyState[] = armyDefs.map((d, idx) =>
-        this.spawnArmyInternal(
+      const armyByKey = new Map<string, ArmyState>();
+      let fallbackCmdIdx = 0;
+      for (const aSeed of oob.armies) {
+        const agId = aSeed.groupKey ? (groupByKey.get(aSeed.groupKey)?.id ?? null) : null;
+        const cmdId =
+          aSeed.commanderId !== undefined
+            ? aSeed.commanderId
+            : (cmdPool[fallbackCmdIdx++]?.id ?? null);
+        const army = this.spawnArmyInternal(
           profile.tag,
-          d.nameZh,
-          ARMY_COLORS[d.colorIndex % ARMY_COLORS.length]!,
-          cmdPool[idx]?.id ?? null,
-        ),
-      );
-      for (const plan of plans) {
-        const army = createdArmies[plan.armySlot] ?? createdArmies[0] ?? null;
-        this.spawnBrigadeInternal(profile.tag, plan.template, plan.provinceId, army?.id ?? null, 1000, 1000);
+          aSeed.nameZh,
+          ARMY_COLORS[aSeed.colorIndex % ARMY_COLORS.length]!,
+          cmdId,
+          agId,
+        );
+        armyByKey.set(aSeed.key, army);
+      }
+
+      const firstArmyId = oob.armies[0] ? (armyByKey.get(oob.armies[0].key)?.id ?? null) : null;
+      for (let i = 0; i < oob.divisions.length; i++) {
+        const dSeed = oob.divisions[i]!;
+        const targetArmyId = armyByKey.get(dSeed.armyKey)?.id ?? firstArmyId;
+        const provId = resolveOpeningDivisionProvince(profile.tag, dSeed, i);
+        this.spawnDivisionInternal({
+          owner: profile.tag,
+          nameZh: dSeed.nameZh,
+          kind: dSeed.kind,
+          cadre: dSeed.cadre,
+          armyId: targetArmyId,
+          sourceId: dSeed.sourceId,
+          verified: dSeed.verified,
+          provinceId: provId,
+          slots: dSeed.slotsOverride,
+          mixedWithArtillery: dSeed.mixedWithArtillery,
+        });
+      }
+
+      for (const poolSeed of oob.overseasPools) {
+        const initTotal = poolSeed.divisions.reduce((s, d) => s + d.count, 0);
+        this.overseasPools.push({
+          owner: poolSeed.owner,
+          regionZh: poolSeed.regionZh,
+          divisions: poolSeed.divisions.map((d) => ({ kind: d.kind, count: d.count })),
+          initialTotalDivisions: initTotal,
+          recalledCount: 0,
+          manpower: poolSeed.manpower,
+          recallDays: poolSeed.recallDays,
+          recallMaxPermille: poolSeed.recallMaxPermille,
+          sourceId: poolSeed.sourceId,
+          verified: poolSeed.verified,
+        });
       }
     }
   }
@@ -412,13 +453,14 @@ export class ArmySystem {
     hostileTags?: ReadonlySet<string>,
     getController?: ControllerResolver,
     accessTags?: ReadonlySet<string>,
+    forbiddenProvIds?: ReadonlySet<number>,
   ): number {
     let moved = 0;
     for (const bid of brigadeIds) {
       const b = this.brigadeById.get(bid);
       if (!b || b.owner !== owner || b.retreating) continue;
       const spd = this.getArmySpeedMod(owner, b.armyId, speedModPermille);
-      if (assignBrigadePath(b, targetProvId, spd, true, hostileTags, getController, accessTags)) {
+      if (assignBrigadePath(b, targetProvId, spd, true, hostileTags, getController, accessTags, forbiddenProvIds)) {
         moved += 1;
       }
     }
@@ -433,6 +475,7 @@ export class ArmySystem {
     hostileTags?: ReadonlySet<string>,
     getController?: ControllerResolver,
     accessTags?: ReadonlySet<string>,
+    forbiddenProvIds?: ReadonlySet<number>,
   ): number {
     if (waypointProvIds.length === 0) return 0;
     let moved = 0;
@@ -440,7 +483,7 @@ export class ArmySystem {
       const b = this.brigadeById.get(bid);
       if (!b || b.owner !== owner || b.retreating) continue;
       const spd = this.getArmySpeedMod(owner, b.armyId, speedModPermille);
-      if (assignBrigadeViaPath(b, waypointProvIds, spd, true, hostileTags, getController, accessTags)) {
+      if (assignBrigadeViaPath(b, waypointProvIds, spd, true, hostileTags, getController, accessTags, forbiddenProvIds)) {
         moved += 1;
       }
     }

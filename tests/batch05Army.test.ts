@@ -336,10 +336,13 @@ describe('Batch 05 Land Brigades, Training, A* Marching, Frontlines & Orders', (
         playerMobilizationPermille: 600,
       });
 
-      // Real deployed manpower replaces opening brigades * 10000 placeholder
+      // Real deployed manpower replaces opening brigades * 10000 placeholder (respecting S1 peacetime fillCap)
       const army0 = eng.getArmySnapshot('GER');
       const gerBrigs0 = army0.brigades.filter((b) => b.owner === 'GER');
-      const expectedRealMp = gerBrigs0.reduce((s, b) => s + BRIGADE_TEMPLATES[b.template].manpower, 0);
+      const expectedRealMp = gerBrigs0.reduce(
+        (s, b) => s + Math.floor((BRIGADE_TEMPLATES[b.template].manpower * b.strengthPermille) / 1000),
+        0,
+      );
       expect(expectedRealMp).not.toBe(gerBrigs0.length * 10_000);
       expect(eng.getGovernanceSnapshot('GER').manpower.deployed).toBe(expectedRealMp);
       expect(eng.getGovernanceSnapshot('GER').manpower.casualties).toBe(0);

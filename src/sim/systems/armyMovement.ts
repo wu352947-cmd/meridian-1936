@@ -16,6 +16,7 @@ export function assignBrigadePath(
   hostileTags?: ReadonlySet<string>,
   getController?: (provId: number) => string,
   accessTags?: ReadonlySet<string>,
+  forbiddenProvIds?: ReadonlySet<number>,
 ): boolean {
   const tmpl = BRIGADE_TEMPLATES[b.template];
   const res = findLandPath({
@@ -27,6 +28,7 @@ export function assignBrigadePath(
     hostileTags,
     accessTags,
     getController,
+    forbiddenProvIds,
   });
   if (!res) return false;
   if (res.path.length === 0) {
@@ -58,6 +60,7 @@ export function assignBrigadeViaPath(
   hostileTags?: ReadonlySet<string>,
   getController?: (provId: number) => string,
   accessTags?: ReadonlySet<string>,
+  forbiddenProvIds?: ReadonlySet<number>,
 ): boolean {
   const tmpl = BRIGADE_TEMPLATES[b.template];
   const res = findMultiLegLandPath({
@@ -69,6 +72,7 @@ export function assignBrigadeViaPath(
     hostileTags,
     accessTags,
     getController,
+    forbiddenProvIds,
   });
   if (!res) return false;
   if (res.path.length === 0) {
