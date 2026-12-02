@@ -6,6 +6,7 @@
 import { MAX_ARMY_DIVISIONS } from '../../sim/data/divisionKinds';
 import { getCommanderDef } from '../../sim/data/commanders1936';
 import {
+  selectedArmyGroupIdSig,
   selectedArmyIdSig,
   simArmySig,
   simPlayerTagSig,
@@ -20,6 +21,7 @@ export function ArmyCardsBar({ actions }: Props) {
   const armySnap = simArmySig.value;
   const tag = simPlayerTagSig.value;
   const selArmyId = selectedArmyIdSig.value;
+  const selArmyGroupId = selectedArmyGroupIdSig.value;
   if (!armySnap) return null;
 
   const ownArmies = armySnap.armies.filter((a) => a.owner === tag);
@@ -30,7 +32,7 @@ export function ArmyCardsBar({ actions }: Props) {
   return (
     <div class="army-cards-bar" role="region" aria-label="集团军快捷卡片">
       {ownArmies.map((a) => {
-        const isSel = selArmyId === a.id;
+        const isSel = selArmyId === a.id || (selArmyGroupId !== null && a.armyGroupId === selArmyGroupId);
         const cmd = getCommanderDef(a.commanderId);
         let manualCount = 0;
         let autoCount = 0;
@@ -46,7 +48,10 @@ export function ArmyCardsBar({ actions }: Props) {
           <div
             key={a.id}
             class={`army-mini-card${isSel ? ' is-selected' : ''}`}
-            onClick={() => actions.selectBrigades(a.brigadeIds, a.id)}
+            onClick={() => {
+              selectedArmyGroupIdSig.value = null;
+              actions.selectBrigades(a.brigadeIds, a.id);
+            }}
             title={`点击选中${a.nameZh}并高亮战线`}
           >
             <span class="army-card-ribbon" style={`background:${a.color}`} />

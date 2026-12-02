@@ -7,6 +7,7 @@ import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { BATTLE_SEAL_SVG_SIZE, CROSSED_BAYONET_RIFLES_SVG } from '../assets/icons/combatIcons';
 import { computePincerWidthBonus } from '../sim/systems/battleSummaryHelper';
 import type { ProvinceBattleSnap } from '../sim/systems/combatTypes';
+import { LOD_THRESHOLDS } from './lodDefines';
 import type { EuropeMapMeta, ProvinceRecord } from '../types/map';
 
 type ScreenBox = [number, number, number, number];
@@ -289,9 +290,15 @@ export class CombatBubbleLayer {
     this.hitBoxes = [];
     if (!this.root.visible || this.battles.length === 0) return;
 
-    const { vw, vh } = this.cam;
+    const { vw, vh, zoom } = this.cam;
+    const isLod0 = zoom < LOD_THRESHOLDS.L0_MAX;
     const placedBoxes: ScreenBox[] = [];
-    const sorted = [...this.battles].sort((a, b) => a.provinceId - b.provinceId);
+    // Deduplicate/merge strictly 1 battle seal per province (guaranteed at L0 and all tiers)
+    const uniqueByProv = new Map<number, ProvinceBattleSnap>();
+    for (const bt of this.battles) {
+      if (!uniqueByProv.has(bt.provinceId)) uniqueByProv.set(bt.provinceId, bt);
+    }
+    const sorted = [...uniqueByProv.values()].sort((a, b) => a.provinceId - b.provinceId);
 
     for (const battle of sorted) {
       const p = this.provById.get(battle.provinceId);
@@ -303,10 +310,15 @@ export class CombatBubbleLayer {
       if (px < -60 || px > vw + 60 || py < -60 || py > vh + 60) continue;
 
       const pincer = computePincerWidthBonus(battle.terrain, battle.attackDirections);
-      const hasPincer = battle.attackDirections >= 2;
+      const hasPincer = !isLod0 && battle.attackDirections >= 2;
       const [cx, cy] = this.pickSidePosition(battle.provinceId, px, py, placedBoxes, hasPincer);
-      this.hitBoxes.push({ battle, sx: cx, sy: cy, r: SEAL_R });
-      placedBoxes.push([cx - (hasPincer ? 70 : 24), cy - (hasPincer ? 39 : 19), cx + (hasPincer ? 70 : 24), cy + 36]);
+      this.hitBoxes.push({ battle, sx: cx, sy: cy, r: isLod0 ? SEAL_R * 0.72 : SEAL_R });
+      placedBoxes.push([
+        cx - (hasPincer ? 70 : isLod0 ? 18 : 24),
+        cy - (hasPincer ? 39 : isLod0 ? 15 : 19),
+        cx + (hasPincer ? 70 : isLod0 ? 18 : 24),
+        cy + (isLod0 ? 26 : 36),
+      ]);
 
       if (Math.hypot(cx - px, cy - py) > 18) {
         const dx = px - cx, dy = py - cy;
@@ -387,6 +399,7 @@ export class CombatBubbleLayer {
         pTxt.position.set(0, pyBadge + 7.8);
         cont.addChild(pTxt);
       }
+      if (isLod0) cont.scale.set(0.74);
       cont.position.set(cx, cy);
       this.sealGroup.addChild(cont);
     }

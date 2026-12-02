@@ -1,5 +1,6 @@
 import { useEffect } from 'preact/hooks';
 import type { DrawerTab } from '../debug/urlHarness';
+import { getLodLabelZh, resolveUnitLod } from '../render/lodDefines';
 import type { MapMode } from '../types/map';
 import { CreditsModal } from './CreditsModal';
 import { ProvinceInfoCard } from './ProvinceInfoCard';
@@ -119,10 +120,7 @@ const FKEY_MAP: Record<string, DrawerTab> = {
 };
 
 function lodLabel(zoom: number): string {
-  if (zoom < 1.1) return '洲际层';
-  if (zoom < 2.1) return '战役层';
-  if (zoom < 3.4) return '战术层';
-  return '详查层';
+  return getLodLabelZh(resolveUnitLod(zoom, null));
 }
 
 interface Props {

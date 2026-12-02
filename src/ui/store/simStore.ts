@@ -42,6 +42,7 @@ export const tickerExpandedSig = signal<boolean>(true);
 export const orderToolModeSig = signal<OrderToolMode>('select');
 export const selectedBrigadeIdsSig = signal<number[]>([]);
 export const selectedArmyIdSig = signal<number | null>(null);
+export const selectedArmyGroupIdSig = signal<number | null>(null);
 export const selectedBattleProvIdSig = signal<number | null>(null);
 export const routeWaypointsSig = signal<number[]>([]);
 export const routePendingTargetSig = signal<number | null>(null);

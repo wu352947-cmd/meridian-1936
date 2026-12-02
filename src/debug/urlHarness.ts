@@ -399,10 +399,12 @@ declare global {
       selectProvince: (id: number | null) => void;
       hoverProvince: (id: number | null) => void;
       setMapMode: (mode: MapMode) => void;
+      setExpandedStack?: (key: string | null) => void;
       getStats: () => {
         landCount: number;
         seaCount: number;
         zoom: number;
+        lodTier?: number;
         tick: number;
         playerTag: string;
         screen: ScreenMode;

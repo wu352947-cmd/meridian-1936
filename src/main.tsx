@@ -73,6 +73,7 @@ import {
   routePendingTargetSig,
   routeWaypointsSig,
   screenModeSig,
+  selectedArmyGroupIdSig,
   selectedArmyIdSig,
   selectedBattleProvIdSig,
   selectedBrigadeIdsSig,
@@ -128,6 +129,8 @@ async function bootstrap(): Promise<void> {
     zoomOut: () => stage?.zoomBy(1 / 1.32),
     resetView: () => stage?.fitOverviewCamera(),
     clearSelection: () => {
+      selectedArmyGroupIdSig.value = null;
+      stage?.setExpandedStack(null);
       if (selectedBrigadeIdsSig.value.length > 0) {
         actions.selectBrigades([], null);
       }
@@ -154,6 +157,8 @@ async function bootstrap(): Promise<void> {
       activeDrawerSig.value = null;
       selectedBrigadeIdsSig.value = [];
       selectedArmyIdSig.value = null;
+      selectedArmyGroupIdSig.value = null;
+      stage?.setExpandedStack(null);
       controlGroupsSig.value = {};
       orderToolModeSig.value = 'select';
       stage?.setArmyVisible(true);
@@ -216,6 +221,10 @@ async function bootstrap(): Promise<void> {
     selectBrigades: (ids, armyId) => {
       selectedBrigadeIdsSig.value = ids;
       if (armyId !== undefined) selectedArmyIdSig.value = armyId;
+      if (ids.length === 0) {
+        selectedArmyGroupIdSig.value = null;
+        stage?.setExpandedStack(null);
+      }
       routeWaypointsSig.value = [];
       routePendingTargetSig.value = null;
       const army = simArmySig.value;
@@ -519,6 +528,9 @@ async function bootstrap(): Promise<void> {
       simCombatSig.value,
       selectedBattleProvIdSig.value,
       controlGroupsSig.value,
+      army.divisions,
+      army.armyGroups,
+      selectedArmyGroupIdSig.value,
     );
     syncOrderHighlights();
   };
@@ -734,6 +746,30 @@ async function bootstrap(): Promise<void> {
       onClickCounter: (hit, modifiers) => {
         if (screenModeSig.value !== 'game') return;
         if (hit.owner === simPlayerTagSig.value) {
+          if (hit.lodTier === 0) {
+            selectedArmyGroupIdSig.value = hit.armyGroupId ?? null;
+            actions.selectBrigades(hit.brigadeIds, hit.armyId);
+            stage?.selectProvince(hit.provinceId);
+            return;
+          }
+          selectedArmyGroupIdSig.value = null;
+          if (hit.isDivisionStack && hit.stackKey) {
+            stage?.setExpandedStack(hit.stackKey);
+            const army = simArmySig.value;
+            if (army) {
+              const sel = resolveDivisionClickSelection(
+                hit.brigadeIds,
+                army.brigades,
+                simPlayerTagSig.value,
+                false,
+              );
+              actions.selectBrigades(sel.brigadeIds, sel.armyId);
+            } else {
+              actions.selectBrigades(hit.brigadeIds, hit.armyId);
+            }
+            stage?.selectProvince(hit.provinceId);
+            return;
+          }
           const army = simArmySig.value;
           if (army) {
             const sel = resolveDivisionClickSelection(
@@ -955,6 +991,22 @@ async function bootstrap(): Promise<void> {
       stage.setCamera(1740, 1595, 1.32);
     }
 
+    if (harness.expandStackProv !== null && simArmySig.value) {
+      const pid = harness.expandStackProv;
+      const ownDivsAtProv = simArmySig.value.divisions.filter(
+        (d) => d.owner === initialTag && d.provinceId === pid,
+      );
+      if (ownDivsAtProv.length >= 2) {
+        stage.setExpandedStack(`${pid}:${initialTag}`);
+      } else {
+        const ownerCounts = new Map<string, number>();
+        for (const d of simArmySig.value.divisions) {
+          if (d.provinceId === pid) ownerCounts.set(d.owner, (ownerCounts.get(d.owner) ?? 0) + 1);
+        }
+        const multiOwner = Array.from(ownerCounts.entries()).find(([, cnt]) => cnt >= 2)?.[0];
+        if (multiOwner) stage.setExpandedStack(`${pid}:${multiOwner}`);
+      }
+    }
     if (harness.selectProv !== null) {
       stage.selectProvince(harness.selectProv);
     }
@@ -972,10 +1024,12 @@ async function bootstrap(): Promise<void> {
       selectProvince: (id) => liveStage.selectProvince(id),
       hoverProvince: (id) => liveStage.hoverProvince(id),
       setMapMode: (m) => actions.setMode(m),
+      setExpandedStack: (key) => liveStage.setExpandedStack(key),
       getStats: () => ({
         landCount: bundle.meta.landCount,
         seaCount: bundle.meta.seaCount,
         zoom: liveStage.getCamera().zoom,
+        lodTier: liveStage.getCurrentLodTier(),
         tick: simTickSig.value,
         playerTag: simPlayerTagSig.value,
         screen: screenModeSig.value,

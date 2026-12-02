@@ -23,7 +23,8 @@ import { UnitCounterLayer, type CounterHitItem } from './UnitCounterLayer';
 import type { RoutePreviewSpec } from '../ui/combatOrderHelper';
 import { buildOwnerIndexMap, fillProvinceLuts, type DiplomacyOverlayContext } from './lutPalette';
 import { createProvinceLutShader } from './shaders/provinceLut';
-import type { ArmySnap, BrigadeSnap } from '../sim/systems/armyTypes';
+import type { ArmyGroupSnap, ArmySnap, BrigadeSnap, DivisionSnap } from '../sim/systems/armyTypes';
+import type { UnitLodTier } from './lodDefines';
 import type { CombatSystemSnapshot, ProvinceBattleSnap } from '../sim/systems/combatTypes';
 import type { DeclareWarPreview, DiplomacySnapshot } from '../sim/systems/diplomacyTypes';
 import type { RegionDynamicSnap } from '../sim/systems/industryTypes';
@@ -275,6 +276,7 @@ export class MapStage {
         const dt = t.deltaMS / 1000;
         this.frontlines.advanceFlow(dt);
         this.pockets.advancePulse(dt);
+        this.counters.advanceFade(dt);
       }
     });
 
@@ -517,11 +519,22 @@ export class MapStage {
 
   setAutotest(flag: boolean): void {
     this.autotest = flag;
+    this.counters.setAutotest(flag);
     if (flag) {
       this.app.ticker.stop();
     } else if (!this.app.ticker.started) {
       this.app.ticker.start();
     }
+  }
+
+  setExpandedStack(key: string | null): void {
+    this.counters.setExpandedStack(key);
+    this.emitOverlayBoxes();
+    if (this.autotest) this.app.render();
+  }
+
+  getCurrentLodTier(): UnitLodTier {
+    return this.counters.getCurrentLodTier();
   }
 
   setPlayerTag(tag: string): void {
@@ -564,6 +577,9 @@ export class MapStage {
     combat?: CombatSystemSnapshot | null,
     selectedBattleProvId: number | null = null,
     controlGroups?: Record<number, number[]>,
+    divisions?: DivisionSnap[],
+    armyGroups?: ArmyGroupSnap[],
+    selectedArmyGroupId: number | null = null,
   ): void {
     const pocketProvs = new Set<number>();
     if (combat) {
@@ -575,7 +591,16 @@ export class MapStage {
     } else {
       this.counters.setDiplomacyContext(this.playerTag, []);
     }
-    this.counters.setData(armies, brigades, selectedBrigadeIds, selectedArmyId, controlGroups);
+    this.counters.setData(
+      armies,
+      brigades,
+      selectedBrigadeIds,
+      selectedArmyId,
+      controlGroups,
+      divisions,
+      armyGroups,
+      selectedArmyGroupId,
+    );
     if (combat) {
       this.combatBubbles.setAvoidContext(
         this.counters.getPlacedScreenBoxes(),
