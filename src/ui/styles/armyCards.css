@@ -9,7 +9,7 @@
   flex-wrap: nowrap;
   align-items: stretch;
   gap: 7px;
-  max-width: calc(50vw - 24px);
+  max-width: calc(100vw - 416px);
   overflow-x: auto;
   padding-bottom: 2px;
 }
@@ -20,7 +20,9 @@
   align-items: center;
   gap: 7px;
   padding: 5px 8px 5px 10px;
-  min-width: 172px;
+  flex: 0 0 auto;
+  min-width: 208px;
+  max-width: 246px;
   background: linear-gradient(180deg, rgba(44, 37, 30, 0.95), rgba(28, 23, 19, 0.96));
   border: 1px solid #756142;
   border-radius: 4px;
@@ -74,6 +76,7 @@
   gap: 2px;
   min-width: 0;
   flex: 1;
+  overflow: hidden;
 }
 
 .army-mini-top {
@@ -81,6 +84,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  min-width: 0;
 }
 
 .army-mini-name {
@@ -89,6 +93,9 @@
   font-weight: 600;
   color: #F4EDE0;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .army-mini-cnt {
@@ -98,6 +105,7 @@
   padding: 0 4px;
   border-radius: 2px;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .army-mini-sub {
@@ -107,6 +115,13 @@
   font-size: 10px;
   color: #C7BBA5;
   white-space: nowrap;
+  min-width: 0;
+}
+
+.army-mini-cmd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .army-mini-trait {
@@ -125,6 +140,7 @@
   border: 1px solid rgba(154, 131, 88, 0.36);
   color: #E7D6B4;
   font-size: 9.5px;
+  flex-shrink: 0;
 }
 
 .army-posture-btn {

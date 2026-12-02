@@ -391,6 +391,13 @@ export class SimEngine {
       this.armyRevision += 1;
     }
 
+    if (typeof opts.demoRecall === 'number' && opts.demoRecall > 0) {
+      for (let i = 0; i < opts.demoRecall; i++) {
+        this.army.recallOverseasDivision(this.playerTag);
+      }
+      this.armyRevision += 1;
+    }
+
     if (typeof opts.fastForwardTicks === 'number' && opts.fastForwardTicks > 0) {
       this.stepMany(opts.fastForwardTicks);
       if (opts.suppressFastForwardModals) this.events.clearPendingModals();

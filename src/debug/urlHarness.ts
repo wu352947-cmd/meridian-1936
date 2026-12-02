@@ -14,6 +14,7 @@ import type { MapMode } from '../types/map';
 export type ScreenMode = 'country_select' | 'game';
 export type DrawerTab = 'directives' | 'diplomacy' | 'industry' | 'tech' | 'logistics' | 'army' | 'battle';
 export type IndustrySubTab = 'production' | 'construction' | 'trade';
+export type ArmySubTab = 'oob' | 'forces' | 'training';
 
 export interface UrlHarnessParams {
   autotest: boolean;
@@ -27,6 +28,7 @@ export interface UrlHarnessParams {
   speed: SimSpeed | null;
   panel: DrawerTab | null;
   subtab: IndustrySubTab | null;
+  armySubtab: ArmySubTab | null;
   autotrade: boolean | null;
   queue: Array<{ regionId: number; building: BuildingType }>;
   crisisPermille: number | null;
@@ -75,6 +77,9 @@ export interface UrlHarnessParams {
   demoBreakout: boolean;
   demoEncircleWipeout: boolean;
   armyPosture: string | null;
+  // Sandbox Batch S1 harness parameters
+  selectDivision: number | null;
+  demoRecall: number | null;
 }
 
 const VALID_MODES = new Set<MapMode>([
@@ -97,6 +102,7 @@ const VALID_PANELS = new Set<DrawerTab>([
 ]);
 
 const VALID_SUBTABS = new Set<IndustrySubTab>(['production', 'construction', 'trade']);
+const VALID_ARMY_SUBTABS = new Set<ArmySubTab>(['oob', 'forces', 'training']);
 const VALID_BUILDINGS = new Set<BuildingType>(['CIV', 'MIL', 'DOC', 'INFRA', 'SYNTH']);
 
 export function parseUrlHarness(search: string = window.location.search): UrlHarnessParams {
@@ -109,8 +115,14 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
   const rawPanel = sp.get('panel') as DrawerTab | null;
   const panel: DrawerTab | null = rawPanel && VALID_PANELS.has(rawPanel) ? rawPanel : null;
 
-  const rawSubtab = sp.get('subtab') as IndustrySubTab | null;
-  const subtab: IndustrySubTab | null = rawSubtab && VALID_SUBTABS.has(rawSubtab) ? rawSubtab : null;
+  const rawSubtab = sp.get('subtab');
+  const subtab: IndustrySubTab | null =
+    rawSubtab && VALID_SUBTABS.has(rawSubtab as IndustrySubTab) ? (rawSubtab as IndustrySubTab) : null;
+  const rawArmySubtab = sp.get('armySubtab') ?? rawSubtab;
+  const armySubtab: ArmySubTab | null =
+    rawArmySubtab && VALID_ARMY_SUBTABS.has(rawArmySubtab as ArmySubTab)
+      ? (rawArmySubtab as ArmySubTab)
+      : null;
 
   const rawAutoTrade = sp.get('autotrade');
   const autotrade: boolean | null =
@@ -299,6 +311,8 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
   const demoEncircleWipeout = isFlag('demoEncircleWipeout');
   const rawPosture = sp.get('armyPosture')?.trim().toLowerCase() ?? '';
   const armyPosture = rawPosture ? rawPosture : null;
+  const selectDivision = parseIntOrNull(sp.get('selectDivision'));
+  const demoRecall = parseIntOrNull(sp.get('demoRecall'));
 
   return {
     autotest,
@@ -312,6 +326,7 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     speed,
     panel,
     subtab,
+    armySubtab,
     autotrade,
     queue,
     crisisPermille,
@@ -358,6 +373,8 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     demoBreakout,
     demoEncircleWipeout,
     armyPosture,
+    selectDivision,
+    demoRecall,
   };
 }
 

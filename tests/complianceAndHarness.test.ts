@@ -137,4 +137,14 @@ describe('Deterministic URL Harness Parser', () => {
     expect(diploP.diploTarget).toBe('SWI');
     expect(diploP.hoverDiploAction).toBe('invite_faction');
   });
+
+  it('parses Sandbox S1 armySubtab, selectDivision, and demoRecall params', () => {
+    const p = parseUrlHarness('?autotest=1&country=SOV&panel=army&subtab=oob&selectDivision=2&demoRecall=1&tick=12');
+    expect(p.panel).toBe('army');
+    expect(p.subtab).toBeNull();
+    expect(p.armySubtab).toBe('oob');
+    expect(p.selectDivision).toBe(2);
+    expect(p.demoRecall).toBe(1);
+    expect(p.tick).toBe(12);
+  });
 });

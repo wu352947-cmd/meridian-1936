@@ -59,6 +59,7 @@ import { SimClient } from './ui/store/SimClient';
 import {
   activeDrawerSig,
   applyWorldSnapshot,
+  armySubTabSig,
   autotestModeSig,
   breakoutTargetingSig,
   colorblindModeSig,
@@ -114,6 +115,7 @@ async function bootstrap(): Promise<void> {
   hoverDiploActionSig.value = harness.hoverDiploAction;
   if (harness.diploTarget) selectedDiploTargetSig.value = harness.diploTarget;
   if (harness.subtab) industrySubTabSig.value = harness.subtab;
+  if (harness.armySubtab) armySubTabSig.value = harness.armySubtab;
   if (harness.hideTicker) tickerExpandedSig.value = false;
   if (harness.hoverAttack !== null) hoverAttackProvIdSig.value = harness.hoverAttack;
 
@@ -581,7 +583,8 @@ async function bootstrap(): Promise<void> {
         previewDeclareWar: harness.previewDeclareWar ?? undefined,
         mockPeaceConference: harness.mockPeaceConference ?? undefined,
         mockVictoryLedger: harness.mockVictoryLedger || undefined,
-        suppressFastForwardModals: (harness.autotest && Boolean(harness.date) && !harness.triggerEvent) || undefined,
+        suppressFastForwardModals:
+          (harness.autotest && (Boolean(harness.date) || Boolean(harness.tick)) && !harness.triggerEvent) || undefined,
         demoBattleReport: harness.demoBattleReport || undefined,
         demoPincer: harness.demoPincer || undefined,
         demoSplitGroups: harness.demoSplitGroups || undefined,
@@ -590,6 +593,7 @@ async function bootstrap(): Promise<void> {
         demoBreakout: harness.demoBreakout || undefined,
         demoEncircleWipeout: harness.demoEncircleWipeout || undefined,
         armyPosture: harness.armyPosture ?? undefined,
+        demoRecall: harness.demoRecall ?? undefined,
       }),
     ]);
 
@@ -859,6 +863,14 @@ async function bootstrap(): Promise<void> {
       if (picked) {
         selectedArmyIdSig.value = picked.id;
         selectedBrigadeIdsSig.value = picked.brigadeIds;
+      }
+    }
+    if (harness.selectDivision !== null && simArmySig.value) {
+      const ownDivs = simArmySig.value.divisions.filter((d) => d.owner === initialTag);
+      const picked = ownDivs[harness.selectDivision - 1] ?? ownDivs[0];
+      if (picked) {
+        selectedBrigadeIdsSig.value = picked.brigadeIds;
+        selectedArmyIdSig.value = picked.armyId;
       }
     }
     if (harness.selectBrigades.length > 0 && simArmySig.value) {

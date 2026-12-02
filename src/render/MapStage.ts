@@ -362,6 +362,7 @@ export class MapStage {
     );
     this.cbs.onCameraChange({ x: this.camX, y: this.camY, zoom: this.zoom });
     this.emitOverlayBoxes();
+    if (this.autotest) this.app.render();
   }
 
   private emitOverlayBoxes(): void {
@@ -516,6 +517,11 @@ export class MapStage {
 
   setAutotest(flag: boolean): void {
     this.autotest = flag;
+    if (flag) {
+      this.app.ticker.stop();
+    } else if (!this.app.ticker.started) {
+      this.app.ticker.start();
+    }
   }
 
   setPlayerTag(tag: string): void {
