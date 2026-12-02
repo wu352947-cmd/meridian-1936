@@ -12,6 +12,7 @@ import {
   ENCIRCLED_ORG_LOSS_PERMILLE_PER_DAY,
   ENCIRCLED_SURRENDER_DAYS,
 } from '../src/sim/systems/encirclementDefines';
+import { scanEncirclementWarnings } from '../src/sim/systems/encirclementWarning';
 import type { EquipmentType } from '../src/sim/systems/industryTypes';
 import { LandCombatSystem } from '../src/sim/systems/landCombatSystem';
 import { applyMockWarPreset } from '../src/sim/systems/mockWarPresets';
@@ -163,5 +164,80 @@ describe('Combat Batch B — True Encirclement Pressure, Countdown & Wipeout', (
       expect(b.encircledDays).toBe(0);
     }
     expect(eng.getCombatSnapshot().pockets.some((p) => p.owner === 'POL')).toBe(false);
+  });
+
+  it('4. detects exact 1-province encirclement bottleneck without false positives when 2 paths exist', () => {
+    const army = new ArmySystem();
+    army.reset();
+    const combat = new LandCombatSystem();
+    combat.reset();
+    applyMockWarPreset('GER_POL_POCKET', army, combat);
+
+    // Open Lodz (403) ONLY -> Greater Poland (389, 390) with 4 POL brigades connects to Warsaw solely via 403!
+    combat.setController(403, 'POL');
+    combat.scanPockets(army);
+    expect(combat.getSnapshot().pockets.some((p) => p.owner === 'POL')).toBe(false);
+
+    const warns = combat.scanWarnings(army);
+    const lodzWarn = warns.find((w) => w.victimTag === 'POL' && w.gapProvId === 403);
+    expect(lodzWarn).toBeDefined();
+    expect(lodzWarn!.attackerTag).toBe('GER');
+    expect(lodzWarn!.gapCount).toBe(1);
+    expect(lodzWarn!.brigadeCount).toBe(4);
+    expect(lodzWarn!.threatenedProvIds).toContain(389);
+    expect(lodzWarn!.threatenedProvIds).toContain(390);
+
+    // Also reopen Bydgoszcz (408) -> now 389 connects to Warsaw via BOTH 403 and 408 (neither is a cut vertex)
+    combat.setController(408, 'POL');
+    const warns2 = combat.scanWarnings(army);
+    expect(warns2.some((w) => w.victimTag === 'POL' && (w.gapProvId === 403 || w.gapProvId === 408))).toBe(false);
+  });
+
+  it('5. triggers AI gap reinforcement / evacuation response on daily warning scan and stays fast in worst-case Europe war', () => {
+    const eng = new SimEngine(19390907, 'GER');
+    eng.resetScenario({
+      scenarioId: '1936',
+      countryTag: 'GER',
+      seed: 19390907,
+      mockWar: 'GER_POL_POCKET',
+      paused: true,
+    });
+    const armySys = eng.getArmySystemForTest();
+    const combatSys = eng.getCombatSystemForTest();
+    // Reopen 403 (Lodz) as single 1-prov neck connecting 4 Polish brigades in 389/390 to Warsaw
+    combatSys.setController(403, 'POL');
+    combatSys.scanPockets(armySys);
+    const trappedIds = armySys
+      .getAllBrigades()
+      .filter((b) => b.owner === 'POL' && (b.provinceId === 389 || b.provinceId === 390))
+      .map((b) => b.id);
+    expect(trappedIds.length).toBe(4);
+
+    // Step 1 day (4 ticks) -> daily warning scan fires for GER + AI POL responds by pulling brigades toward 403
+    eng.stepMany(4);
+    const warns = eng.getCombatSnapshot().warnings ?? [];
+    expect(warns.some((w) => w.victimTag === 'POL' && w.gapProvId === 403)).toBe(true);
+    const responding = trappedIds.filter((id) => {
+      const b = armySys.getBrigade(id);
+      return b && (b.moveTargetProvId === 403 || b.provinceId === 403);
+    });
+    expect(responding.length).toBeGreaterThanOrEqual(1);
+
+    // Worst-case performance benchmark: all major & minor European powers simultaneously at war
+    const allTags = new Set(armySys.getAllBrigades().map((b) => b.owner));
+    const t0 = performance.now();
+    let refJson = '';
+    for (let i = 0; i < 20; i++) {
+      const res = scanEncirclementWarnings(
+        armySys.getAllBrigades(),
+        combatSys.getController,
+        allTags,
+        (a, b) => a !== b && allTags.has(a) && allTags.has(b),
+      );
+      if (i === 0) refJson = JSON.stringify(res);
+      else expect(JSON.stringify(res)).toBe(refJson); // Strictly deterministic
+    }
+    const avgMs = (performance.now() - t0) / 20;
+    expect(avgMs).toBeLessThan(15); // Well under 15ms worst-case daily budget
   });
 });

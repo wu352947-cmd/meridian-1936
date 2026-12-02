@@ -60,6 +60,7 @@ import { getSimProvince } from '../data/provinces1936';
 import { ArmySystem } from '../systems/armySystem';
 import type { ArmySystemSnapshot } from '../systems/armyTypes';
 import type { CombatSystemSnapshot } from '../systems/combatTypes';
+import { applyAiEncirclementWarningResponse } from '../systems/encirclementWarning';
 import {
   clearWarPairInLedger,
   mixDiplomacyHash,
@@ -648,6 +649,16 @@ export class SimEngine {
         this.diplomacyRevision += 1;
       },
     });
+    const encWarns = this.combat.scanWarnings(this.army, this.playerTag, (kind, textZh, focusTag) =>
+      this.pushDispatch(kind, textZh, focusTag),
+    );
+    applyAiEncirclementWarningResponse(
+      encWarns,
+      this.playerTag,
+      this.army,
+      this.combat.getController,
+      (tag) => this.getCombinedModifiers(tag).army_speed,
+    );
     this.recomputeSupplyNetwork(true);
     this.refreshBrigadeSupplyPreview();
     this.syncNationsFromSystems();

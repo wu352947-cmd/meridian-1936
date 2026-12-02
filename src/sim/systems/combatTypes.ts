@@ -144,11 +144,26 @@ export interface BattleResultSummary {
   finalBattleSnap: ProvinceBattleSnap | null;
 }
 
+export interface EncirclementWarningSnap {
+  id: number;
+  victimTag: string;
+  attackerTag: string;
+  gapProvId: number;
+  gapProvNameZh: string;
+  threatenedProvIds: number[];
+  threatenedBrigadeIds: number[];
+  brigadeCount: number;
+  gapCount: number;
+  cx: number;
+  cy: number;
+}
+
 export interface CombatSystemSnapshot {
   wars: Array<[string, string]>;
   occupiedProvinces: OccupiedProvinceSnap[];
   battles: ProvinceBattleSnap[];
   pockets: EncircledPocketSnap[];
+  warnings?: EncirclementWarningSnap[];
   recentWipeouts: WipeoutEvent[];
   recentResults?: BattleResultSummary[];
 }

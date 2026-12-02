@@ -11,8 +11,15 @@ import type { BrigadeState } from './armyTypes';
 import { executeOffensiveArrowsTick, updateBrigadeReadinessTick } from './arrowExecution';
 import { buildWipeoutReasons, extractTopBattleFactors } from './battleSummaryHelper';
 import { resolveBattleTick, type ActiveBattleState } from './combatBattleStep';
-import type { BattleResultSummary, CombatSystemSnapshot, EncircledPocketSnap, WipeoutEvent } from './combatTypes';
+import type {
+  BattleResultSummary,
+  CombatSystemSnapshot,
+  EncircledPocketSnap,
+  EncirclementWarningSnap,
+  WipeoutEvent,
+} from './combatTypes';
 import { ENCIRCLED_ORG_LOSS_PERMILLE_PER_DAY, ENCIRCLED_SURRENDER_DAYS } from './encirclementDefines';
+import { scanEncirclementWarnings } from './encirclementWarning';
 import type { EquipmentType } from './industryTypes';
 import type { NationModifiers } from './modifierTypes';
 import { computeEncirclementWipeout, findRetreatProvince, scanEncircledPockets } from './retreatPocket';
@@ -39,6 +46,8 @@ export class LandCombatSystem {
   private fortOverrides = new Map<number, number>();
   private battles = new Map<number, ActiveBattleState>();
   private pockets: EncircledPocketSnap[] = [];
+  private warnings: EncirclementWarningSnap[] = [];
+  private notifiedWarningKeys = new Set<string>();
   private recentWipeouts: WipeoutEvent[] = [];
   private recentBattleResults: BattleResultSummary[] = [];
   private battleCasualties = new Map<number, { atkMen: number; defMen: number }>();
@@ -53,6 +62,8 @@ export class LandCombatSystem {
     this.fortOverrides.clear();
     this.battles.clear();
     this.pockets = [];
+    this.warnings = [];
+    this.notifiedWarningKeys.clear();
     this.recentWipeouts = [];
     this.recentBattleResults = [];
     this.battleCasualties.clear();
@@ -564,6 +575,43 @@ export class LandCombatSystem {
     return true;
   }
 
+  /** Daily scan for impending encirclement bottlenecks (<= ENCIRCLE_WARNING_MAX_GAP captures). */
+  scanWarnings(
+    army: ArmySystem,
+    playerTag?: string,
+    onDispatch?: CombatTickAdapter['onDispatch'],
+  ): EncirclementWarningSnap[] {
+    const warTags = this.getAtWarTags();
+    if (warTags.size === 0) {
+      this.warnings = [];
+      this.notifiedWarningKeys.clear();
+      return this.warnings;
+    }
+    this.warnings = scanEncirclementWarnings(army.getAllBrigades(), this.getController, warTags, this.areAtWar);
+    const activeKeys = new Set<string>();
+    for (const w of this.warnings) {
+      const k = `${w.victimTag}:${w.gapProvId}:${w.brigadeCount}`;
+      activeKeys.add(k);
+      if (playerTag && onDispatch && !this.notifiedWarningKeys.has(k)) {
+        if (w.victimTag === playerTag) {
+          onDispatch(
+            'alert',
+            `合围预警：再失 ${w.gapProvNameZh}（${w.gapCount} 省），${w.brigadeCount} 旅将被合围！`,
+            playerTag,
+          );
+        } else if (w.attackerTag === playerTag) {
+          onDispatch(
+            'info',
+            `合围战机：再占 ${w.gapProvNameZh}（${w.gapCount} 省）即合围敌军 ${w.brigadeCount} 旅`,
+            playerTag,
+          );
+        }
+      }
+    }
+    this.notifiedWarningKeys = activeKeys;
+    return this.warnings;
+  }
+
   getDestroyedEquipment(tag: string): Partial<Record<EquipmentType, number>> {
     return { ...(this.destroyedEq.get(tag) ?? {}) };
   }
@@ -590,6 +638,11 @@ export class LandCombatSystem {
       occupiedProvinces,
       battles,
       pockets: this.pockets.map((p) => ({ ...p, provinceIds: p.provinceIds.slice(), brigadeIds: p.brigadeIds.slice() })),
+      warnings: this.warnings.map((w) => ({
+        ...w,
+        threatenedProvIds: w.threatenedProvIds.slice(),
+        threatenedBrigadeIds: w.threatenedBrigadeIds.slice(),
+      })),
       recentWipeouts: this.recentWipeouts.map((w) => ({ ...w, equipmentCaptured: { ...w.equipmentCaptured } })),
       recentResults: this.recentBattleResults.map((r) => ({
         ...r,
@@ -609,9 +662,12 @@ export class LandCombatSystem {
       mix(b.id + (b.provinceId << 10) + (b.attackerFromProv.size << 22));
       if (b.lastSnap) mix((b.lastSnap.advantageScore + 128) + (b.lastSnap.durationTicks << 10));
     }
-    mix(this.pockets.length + (this.recentWipeouts.length << 12));
+    mix(this.pockets.length + (this.recentWipeouts.length << 12) + (this.warnings.length << 20));
     for (const pk of this.pockets) {
       mix(pk.id + (pk.brigadeCount << 8) + (pk.maxEncircledDays << 18));
+    }
+    for (const w of this.warnings) {
+      mix(w.gapProvId + (w.brigadeCount << 12));
     }
   }
 }

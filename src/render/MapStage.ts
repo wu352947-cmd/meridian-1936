@@ -257,7 +257,11 @@ export class MapStage {
     );
 
     this.app.ticker.add((t) => {
-      if (!this.autotest) this.frontlines.advanceFlow(t.deltaMS / 1000);
+      if (!this.autotest) {
+        const dt = t.deltaMS / 1000;
+        this.frontlines.advanceFlow(dt);
+        this.pockets.advancePulse(dt);
+      }
     });
 
     this.refreshLuts();
@@ -321,7 +325,6 @@ export class MapStage {
       vh,
     };
     this.labels.updateLod(this.zoom, view);
-    this.pockets.updateLod(this.zoom);
     this.industryOverlay.updateLod(this.zoom, view);
     this.supplyOverlay.updateLod(this.zoom, view);
     this.counters.updateCamera(this.camX, this.camY, this.zoom, vw, vh);
@@ -332,14 +335,16 @@ export class MapStage {
     );
     this.combatBubbles.updateCamera(this.camX, this.camY, this.zoom, vw, vh);
     this.routePreview.updateCamera(this.camX, this.camY, this.zoom, vw, vh);
+    const allAvoidBoxes = [
+      ...this.labels.getPlacedScreenBoxes(),
+      ...this.counters.getPlacedScreenBoxes(),
+      ...this.combatBubbles.getPlacedScreenBoxes(),
+    ];
+    this.pockets.updateLod(this.zoom, { x: this.camX, y: this.camY, vw, vh }, allAvoidBoxes);
     this.frontlines.updateLod(
       this.zoom,
       { zoom: this.zoom, minX: view.minX, minY: view.minY, vw, vh },
-      [
-        ...this.labels.getPlacedScreenBoxes(),
-        ...this.counters.getPlacedScreenBoxes(),
-        ...this.combatBubbles.getPlacedScreenBoxes(),
-      ],
+      allAvoidBoxes,
     );
     this.cbs.onCameraChange({ x: this.camX, y: this.camY, zoom: this.zoom });
     this.emitOverlayBoxes();
@@ -546,7 +551,6 @@ export class MapStage {
       this.supplyOverlay.updateContours(this.supplyByProv, this.controllerByProv);
       this.refreshLuts();
       this.counters.setDiplomacyContext(this.playerTag, combat.wars);
-      this.pockets.setData(combat.pockets);
     } else {
       this.counters.setDiplomacyContext(this.playerTag, []);
     }
@@ -559,19 +563,24 @@ export class MapStage {
       );
       this.combatBubbles.setData(combat.battles, this.playerTag, selectedBattleProvId);
     }
-    this.frontlines.setData(armies, brigades, selectedArmyId, this.controllerByProv, this.playerTag, pocketProvs);
     const vw = this.app.screen.width || 1440;
     const vh = this.app.screen.height || 900;
+    const allAvoidBoxes = [
+      ...this.labels.getPlacedScreenBoxes(),
+      ...this.counters.getPlacedScreenBoxes(),
+      ...this.combatBubbles.getPlacedScreenBoxes(),
+    ];
+    if (combat) {
+      this.pockets.updateLod(this.zoom, { x: this.camX, y: this.camY, vw, vh }, allAvoidBoxes);
+      this.pockets.setData(combat.pockets, combat.warnings ?? [], this.playerTag, allAvoidBoxes);
+    }
+    this.frontlines.setData(armies, brigades, selectedArmyId, this.controllerByProv, this.playerTag, pocketProvs);
     const halfW = (vw * 0.5) / this.zoom;
     const halfH = (vh * 0.5) / this.zoom;
     this.frontlines.updateLod(
       this.zoom,
       { zoom: this.zoom, minX: this.camX - halfW, minY: this.camY - halfH, vw, vh },
-      [
-        ...this.labels.getPlacedScreenBoxes(),
-        ...this.counters.getPlacedScreenBoxes(),
-        ...this.combatBubbles.getPlacedScreenBoxes(),
-      ],
+      allAvoidBoxes,
     );
     this.emitOverlayBoxes();
   }
