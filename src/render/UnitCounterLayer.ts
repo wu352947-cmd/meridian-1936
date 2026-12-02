@@ -43,6 +43,13 @@ const ETA_TAG_STYLE = new TextStyle({
   fill: '#FCE8B2',
 });
 
+const ENCIRCLED_CORNER_STYLE = new TextStyle({
+  fontFamily: 'MeridianSans, "Noto Sans SC", sans-serif',
+  fontSize: 9,
+  fontWeight: '700',
+  fill: '#FFF7E6',
+});
+
 export interface CounterHitItem {
   owner: string;
   armyId: number | null;
@@ -75,6 +82,7 @@ interface LayoutBox {
   inCombat: boolean;
   supplyStatus: SupplyStatus;
   starveFlash: boolean;
+  encircled: boolean;
   marchProgressRatio: number;
   marchEtaDays: number;
   groupSlot: number | null;
@@ -290,6 +298,7 @@ export class UnitCounterLayer {
           inCombat: box.inCombat,
           supplyStatus: box.supplyStatus,
           starveFlash: box.starveFlash,
+          encircled: box.encircled,
           marchProgressRatio: box.marchProgressRatio,
           marchEtaDays: box.marchEtaDays,
         });
@@ -298,6 +307,14 @@ export class UnitCounterLayer {
         txt.anchor.set(0.5, 0.5);
         txt.position.set(16.5, -4.0);
         cont.addChild(g, txt);
+
+        if (box.encircled) {
+          const encTxt = new Text({ text: '围', style: ENCIRCLED_CORNER_STYLE });
+          encTxt.resolution = 2;
+          encTxt.anchor.set(0.5, 0.5);
+          encTxt.position.set(-COUNTER_W * 0.5 + 2.0, -COUNTER_H * 0.5 + 1.0);
+          cont.addChild(encTxt);
+        }
 
         if (box.item.owner === this.playerTag && box.groupSlot !== null) {
           const gx = -COUNTER_W * 0.5 - 2;
@@ -389,6 +406,7 @@ export class UnitCounterLayer {
         inCombat: list.some((b) => b.inCombatBattleId !== null),
         supplyStatus: worstSupplyStatus(list),
         starveFlash: false,
+        encircled: list.some((b) => b.encircled),
         marchProgressRatio: 0,
         marchEtaDays: 0,
         groupSlot: null,
@@ -464,6 +482,7 @@ export class UnitCounterLayer {
         inCombat: list.some((b) => b.inCombatBattleId !== null),
         supplyStatus: worstSupplyStatus(list),
         starveFlash: this.flashKeys.has(key),
+        encircled: list.some((b) => b.encircled),
         marchProgressRatio: marchCount > 0 ? marchProgSum / marchCount : 0,
         marchEtaDays: maxEtaTicks > 0 ? Math.max(1, Math.ceil(maxEtaTicks / 4)) : 0,
         groupSlot,

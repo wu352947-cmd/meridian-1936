@@ -200,6 +200,7 @@ export interface CounterDrawSpec {
   starveFlash?: boolean;
   marchProgressRatio?: number;
   marchEtaDays?: number;
+  encircled?: boolean;
 }
 
 /** Draw original miniature red jerrycan / oil barrel + exclamation mark badge at (cx, cy). */
@@ -285,8 +286,12 @@ export function drawCardstockCounter(g: Graphics, spec: CounterDrawSpec): void {
   g.rect(barX, y + 20.5, barW, 9).fill(0x1f1b16);
   const orgW = Math.max(1, Math.round(barW * orgClamped));
   const strW = Math.max(1, Math.round(barW * strClamped));
-  const orgCol = orgClamped < 0.3 ? 0xcf3d2e : 0x45a362;
+  // Encircled brigades display a continuous warning crimson declining-org bar
+  const orgCol = spec.encircled ? 0xd93829 : orgClamped < 0.3 ? 0xcf3d2e : 0x45a362;
   const strCol = strClamped < 0.3 ? 0xcf3d2e : 0xe49f38;
+  if (spec.encircled && orgW < barW) {
+    g.rect(barX + orgW, y + 20.5, barW - orgW, 4).fill(0x521512);
+  }
   g.rect(barX, y + 20.5, orgW, 4).fill(orgCol);
   g.rect(barX, y + 25.2, strW, 4).fill(strCol);
 
@@ -327,6 +332,16 @@ export function drawCardstockCounter(g: Graphics, spec: CounterDrawSpec): void {
   // Original red oil-barrel exclamation badge at top-right when low supply or starving
   if (isLowSupply || isStarving) {
     drawOilBarrelAlertBadge(g, x + COUNTER_W - 1.2, y - 1.5, isStarving);
+  }
+
+  // Combat Batch B: compact vermilion corner badge backing at top-left for encircled stacks ("围")
+  if (spec.encircled) {
+    const ex = x - 4.5;
+    const ey = y - 5.5;
+    g.roundRect(ex + 0.8, ey + 1.0, 13, 13, 3).fill({ color: 0x100807, alpha: 0.65 });
+    g.roundRect(ex, ey, 13, 13, 3)
+      .fill(0xb5291e)
+      .stroke({ width: 1.15, color: 0xf5d27a });
   }
 }
 

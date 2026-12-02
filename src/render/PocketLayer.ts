@@ -6,7 +6,7 @@ import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import type { EncircledPocketSnap, EncirclementWarningSnap } from '../sim/systems/combatTypes';
 import type { DecodedArc } from './BorderMeshBuilder';
 import { extractRegionBoundaryPolylines, type Pt } from './frontlineGeometry';
-import { screenBoxOverlapArea, type ScreenBox } from './FrontlineLabelHelper';
+import { drawPolygonPencilHatch, screenBoxOverlapArea, type ScreenBox } from './FrontlineLabelHelper';
 
 const POCKET_LABEL_STYLE = new TextStyle({
   fontFamily: 'MeridianWenKai, "LXGW WenKai Screen", serif',
@@ -111,23 +111,44 @@ export class PocketLayer {
     return [this.cam.vw * 0.5 + (wx - this.cam.x) * this.zoom, this.cam.vh * 0.5 + (wy - this.cam.y) * this.zoom];
   }
 
-  private pickBadgeWorldPos(cx: number, cy: number, bw: number, bh: number, used: ScreenBox[]): [number, number] {
+  private pickBadgeWorldPos(
+    cx: number,
+    cy: number,
+    bw: number,
+    bh: number,
+    used: ScreenBox[],
+    preferCenter = false,
+  ): [number, number] {
     const [sx0, sy0] = this.toScreen(cx, cy);
     const inv = 1 / Math.max(0.42, this.zoom);
-    const offs: Array<[number, number]> = [
-      [0, -34],
-      [0, 34],
-      [bw * 0.5 + 34, -22],
-      [-bw * 0.5 - 34, -22],
-      [bw * 0.5 + 34, 24],
-      [-bw * 0.5 - 34, 24],
-      [0, -64],
-      [0, 64],
-      [bw * 0.5 + 52, -48],
-      [-bw * 0.5 - 52, -48],
-    ];
+    const offs: Array<[number, number]> = preferCenter
+      ? [
+          [0, 0],
+          [0, -28],
+          [0, 28],
+          [bw * 0.5 + 24, 0],
+          [-bw * 0.5 - 24, 0],
+          [0, -54],
+          [0, 54],
+          [bw * 0.5 + 36, -32],
+          [-bw * 0.5 - 36, -32],
+          [bw * 0.5 + 36, 32],
+          [-bw * 0.5 - 36, 32],
+        ]
+      : [
+          [0, -34],
+          [0, 34],
+          [bw * 0.5 + 34, -22],
+          [-bw * 0.5 - 34, -22],
+          [bw * 0.5 + 34, 24],
+          [-bw * 0.5 - 34, 24],
+          [0, -64],
+          [0, 64],
+          [bw * 0.5 + 52, -48],
+          [-bw * 0.5 - 52, -48],
+        ];
     let bestWx = cx;
-    let bestWy = cy - 34 * inv;
+    let bestWy = preferCenter ? cy : cy - 34 * inv;
     let bestBox: ScreenBox = [sx0 - bw * 0.5, sy0 - 34 - bh * 0.5, sx0 + bw * 0.5, sy0 - 34 + bh * 0.5];
     let bestCost = Infinity;
     for (const [ox, oy] of offs) {
@@ -219,41 +240,48 @@ export class PocketLayer {
 
     for (const pocket of this.pockets) {
       const rings = extractRegionBoundaryPolylines(this.arcs, new Set(pocket.provinceIds), true);
+      // 1. Diagonal staff-ink hatching fill + faint vermilion pressure wash inside pocket
       for (const pts of rings) {
-        // Dark ink dashed backing + vivid cinnabar encirclement ring + pale warning accent
-        strokeDashedRing(this.ringG, pts, 11 * s, 6.5 * s);
-        this.ringG.stroke({ width: 5.4 * s, color: 0x1c1411, alpha: 0.78, cap: 'round' });
-        strokeDashedRing(this.ringG, pts, 11 * s, 6.5 * s);
-        this.ringG.stroke({ width: 3.1 * s, color: 0xc63c2e, alpha: 0.96, cap: 'round' });
-        strokeDashedRing(this.ringG, pts, 11 * s, 6.5 * s);
-        this.ringG.stroke({ width: 0.9 * s, color: 0xf7dfc4, alpha: 0.55, cap: 'round' });
+        if (pts.length < 3) continue;
+        const flat: number[] = [];
+        for (const [x, y] of pts) flat.push(x, y);
+        this.ringG.poly(flat).fill({ color: 0x9c281e, alpha: 0.12 });
+      }
+      drawPolygonPencilHatch(this.ringG, rings, 0x1e1410, 7.2 * s, 1.35 * s, 0.46);
+
+      // 2. Bold vermilion coarse-dashed perimeter ring with ink backing
+      for (const pts of rings) {
+        strokeDashedRing(this.ringG, pts, 11.5 * s, 6.2 * s);
+        this.ringG.stroke({ width: 6.4 * s, color: 0x1a120f, alpha: 0.86, cap: 'round' });
+        strokeDashedRing(this.ringG, pts, 11.5 * s, 6.2 * s);
+        this.ringG.stroke({ width: 3.8 * s, color: 0xc93828, alpha: 0.98, cap: 'round' });
+        strokeDashedRing(this.ringG, pts, 11.5 * s, 6.2 * s);
+        this.ringG.stroke({ width: 1.0 * s, color: 0xfae1c4, alpha: 0.62, cap: 'round' });
       }
 
-      // Single crisp 「被围」 paper seal badge placed cleanly along the north rim (zero counter overlap)
-      let topY = pocket.cy;
-      let topX = pocket.cx;
-      for (const pts of rings) {
-        for (const [rx, ry] of pts) {
-          if (ry < topY) {
-            topY = ry;
-            topX = rx;
-          }
-        }
-      }
+      // 3. Center countdown badge (perspective-aware: defender "被围 · N 旅 · 剩余 D 天" vs attacker "合围中 · N 旅 · D 天")
+      const isAttackerView = pocket.owner !== this.playerTag && pocket.surroundingTag === this.playerTag;
+      const bCount = pocket.brigadeCount ?? pocket.brigadeIds.length;
+      const remDays = pocket.remainingDays ?? 6;
+      const labelStr = isAttackerView
+        ? `合围中 · ${bCount} 旅 · ${remDays} 天`
+        : `被围 · ${bCount} 旅 · 剩余 ${remDays} 天`;
+      const bw = Math.max(126, labelStr.length * 9.8 + 18);
+      const bh = 23;
+      const [bx, by] = this.pickBadgeWorldPos(pocket.cx, pocket.cy, bw, bh, usedBadges, true);
+
       const badge = new Container();
       const bg = new Graphics();
-      const labelStr = `被围 · ${pocket.brigadeIds.length}旅`;
-      const bw = 68;
-      const bh = 22;
-      bg.roundRect(-bw * 0.5 + 1, -bh * 0.5 + 1.5, bw, bh, 4).fill({ color: 0x120c09, alpha: 0.52 });
-      bg.roundRect(-bw * 0.5, -bh * 0.5, bw, bh, 4).fill({ color: 0x94291f, alpha: 0.96 });
-      bg.roundRect(-bw * 0.5, -bh * 0.5, bw, bh, 4).stroke({ width: 1.35, color: 0xeac576 });
+      bg.roundRect(-bw * 0.5 + 1.2, -bh * 0.5 + 1.8, bw, bh, 4.5).fill({ color: 0x120c09, alpha: 0.58 });
+      bg.roundRect(-bw * 0.5, -bh * 0.5, bw, bh, 4.5)
+        .fill({ color: isAttackerView ? 0x2a1d14 : 0x94261c, alpha: 0.96 })
+        .stroke({ width: 1.5, color: isAttackerView ? 0xebba5d : 0xf4cc7a });
 
       const txt = new Text({ text: labelStr, style: POCKET_LABEL_STYLE });
       txt.resolution = 2;
       txt.anchor.set(0.5, 0.5);
       badge.addChild(bg, txt);
-      badge.position.set((topX + pocket.cx) * 0.5, topY - 12 * inv);
+      badge.position.set(bx, by);
       badge.scale.set(inv);
       this.badgeGroup.addChild(badge);
     }
