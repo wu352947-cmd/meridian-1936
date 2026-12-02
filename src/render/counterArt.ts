@@ -220,8 +220,17 @@ function drawOilBarrelAlertBadge(g: Graphics, cx: number, cy: number, starving: 
   g.circle(bx + 5.25, by + 9.4, 1.05).fill(0xfff5e4);
 }
 
-/** Draw complete 46x31px hard-cardstock tactical counter centered at (0, 0) with clear friend/ally/foe styling. */
-export function drawCardstockCounter(g: Graphics, spec: CounterDrawSpec): void {
+export interface CounterBaseSpec {
+  owner: string;
+  leadType: BrigadeType;
+  selected: boolean;
+  armyColor?: string;
+  relation?: CounterRelation;
+  inCombat?: boolean;
+}
+
+/** Draw static cacheable cardstock base (shadow, halo, body, relation stripe, flag, NATO symbol, frame). */
+export function drawCardstockBase(g: Graphics, spec: CounterBaseSpec): void {
   const x = -COUNTER_W * 0.5;
   const y = -COUNTER_H * 0.5;
   const rel: CounterRelation = spec.relation ?? 'own';
@@ -242,21 +251,14 @@ export function drawCardstockCounter(g: Graphics, spec: CounterDrawSpec): void {
   // Subtle drop shadow
   g.roundRect(x + 1.5, y + 2, COUNTER_W, COUNTER_H, 3.5).fill({ color: 0x120e0b, alpha: 0.44 });
 
-  // Selection brass halo, starvation black-red alert frame, or combat pulse ring
-  const isStarving = spec.supplyStatus === 'starving';
-  const isLowSupply = spec.supplyStatus === 'low';
+  // Selection brass halo or combat pulse ring
   if (spec.selected) {
     g.roundRect(x - 2.2, y - 2.2, COUNTER_W + 4.4, COUNTER_H + 4.4, 5).stroke({ width: 2.3, color: 0xf2c86b, alpha: 0.98 });
-  } else if (isStarving) {
-    if (spec.starveFlash) {
-      g.roundRect(x - 3.0, y - 3.0, COUNTER_W + 6.0, COUNTER_H + 6.0, 5.5).stroke({ width: 2.4, color: 0xf24b3d, alpha: 0.85 });
-    }
-    g.roundRect(x - 1.8, y - 1.8, COUNTER_W + 3.6, COUNTER_H + 3.6, 4.6).stroke({ width: 2.2, color: 0x170b0a, alpha: 0.96 });
   } else if (spec.inCombat) {
     g.roundRect(x - 1.5, y - 1.5, COUNTER_W + 3, COUNTER_H + 3, 4.5).stroke({ width: 1.5, color: 0xd9563f, alpha: 0.85 });
   }
 
-  // Main hard cardstock body (differentiates own / ally / enemy / neutral immediately)
+  // Main hard cardstock body
   g.roundRect(x, y, COUNTER_W, COUNTER_H, 3.5).fill(cardBg);
 
   // Subtle top relation ribbon for enemy/ally quick scan
@@ -278,7 +280,30 @@ export function drawCardstockCounter(g: Graphics, spec: CounterDrawSpec): void {
   // Center NATO geometric box (18x15px)
   drawNatoSymbol(g, spec.leadType, x + 14.5, y + 3.5, 17.5, 15.2);
 
-  // Bottom bold twin 4px status bars (Org top, Strength bottom); <30% turns warning cinnabar
+  // Crisp outer frame
+  g.roundRect(x, y, COUNTER_W, COUNTER_H, 3.5).stroke({ width: frameWidth, color: frameColor });
+
+  // Enemy top-right cinnabar corner chevron pip
+  if (rel === 'enemy') {
+    g.poly([x + COUNTER_W - 6.5, y + 1, x + COUNTER_W - 1, y + 1, x + COUNTER_W - 1, y + 6.5]).fill(0xb83a2d);
+  }
+}
+
+/** Draw lightweight per-unit dynamic overlay (twin bars, supply alert, lock, march ring, encircled badge). */
+export function drawCardstockDynamicOverlay(g: Graphics, spec: CounterDrawSpec): void {
+  const x = -COUNTER_W * 0.5;
+  const y = -COUNTER_H * 0.5;
+  const isStarving = spec.supplyStatus === 'starving';
+  const isLowSupply = spec.supplyStatus === 'low';
+
+  if (!spec.selected && isStarving) {
+    if (spec.starveFlash) {
+      g.roundRect(x - 3.0, y - 3.0, COUNTER_W + 6.0, COUNTER_H + 6.0, 5.5).stroke({ width: 2.4, color: 0xf24b3d, alpha: 0.85 });
+    }
+    g.roundRect(x - 1.8, y - 1.8, COUNTER_W + 3.6, COUNTER_H + 3.6, 4.6).stroke({ width: 2.2, color: 0x170b0a, alpha: 0.96 });
+  }
+
+  // Bottom bold twin 4px status bars (Org top, Strength bottom)
   const barX = x + 2;
   const barW = COUNTER_W - 4;
   const orgClamped = Math.max(0, Math.min(1, spec.orgRatio));
@@ -286,7 +311,6 @@ export function drawCardstockCounter(g: Graphics, spec: CounterDrawSpec): void {
   g.rect(barX, y + 20.5, barW, 9).fill(0x1f1b16);
   const orgW = Math.max(1, Math.round(barW * orgClamped));
   const strW = Math.max(1, Math.round(barW * strClamped));
-  // Encircled brigades display a continuous warning crimson declining-org bar
   const orgCol = spec.encircled ? 0xd93829 : orgClamped < 0.3 ? 0xcf3d2e : 0x45a362;
   const strCol = strClamped < 0.3 ? 0xcf3d2e : 0xe49f38;
   if (spec.encircled && orgW < barW) {
@@ -295,20 +319,11 @@ export function drawCardstockCounter(g: Graphics, spec: CounterDrawSpec): void {
   g.rect(barX, y + 20.5, orgW, 4).fill(orgCol);
   g.rect(barX, y + 25.2, strW, 4).fill(strCol);
 
-  // Crisp outer frame (black-red double rim when starving)
   if (isStarving) {
     g.roundRect(x, y, COUNTER_W, COUNTER_H, 3.5).stroke({ width: 2.4, color: 0x160a09 });
     g.roundRect(x + 0.9, y + 0.9, COUNTER_W - 1.8, COUNTER_H - 1.8, 2.8).stroke({ width: 1.45, color: 0xd92f26 });
-  } else {
-    g.roundRect(x, y, COUNTER_W, COUNTER_H, 3.5).stroke({ width: frameWidth, color: frameColor });
   }
 
-  // Enemy top-right cinnabar corner chevron pip
-  if (rel === 'enemy' && !isLowSupply && !isStarving) {
-    g.poly([x + COUNTER_W - 6.5, y + 1, x + COUNTER_W - 1, y + 1, x + COUNTER_W - 1, y + 6.5]).fill(0xb83a2d);
-  }
-
-  // Manual override golden lock pip (top-right corner: brass dot + shackle)
   if (spec.hasManualOverride) {
     const lx = x + COUNTER_W - 4.0;
     const ly = y + 3.6;
@@ -317,7 +332,6 @@ export function drawCardstockCounter(g: Graphics, spec: CounterDrawSpec): void {
     g.roundRect(lx - 1.7, ly - 0.3, 3.4, 2.5, 0.6).fill(0xf2c552);
   }
 
-  // March progress ring (top-left outer corner when moving)
   if ((spec.marchEtaDays ?? 0) > 0) {
     const rx = x + 3.5;
     const ry = y - 2.0;
@@ -329,12 +343,10 @@ export function drawCardstockCounter(g: Graphics, spec: CounterDrawSpec): void {
     g.circle(rx, ry, 1.4).fill(spec.hasManualOverride ? 0xf2c86b : 0x76c283);
   }
 
-  // Original red oil-barrel exclamation badge at top-right when low supply or starving
   if (isLowSupply || isStarving) {
     drawOilBarrelAlertBadge(g, x + COUNTER_W - 1.2, y - 1.5, isStarving);
   }
 
-  // Combat Batch B: compact vermilion corner badge backing at top-left for encircled stacks ("围")
   if (spec.encircled) {
     const ex = x - 4.5;
     const ey = y - 5.5;
@@ -343,6 +355,12 @@ export function drawCardstockCounter(g: Graphics, spec: CounterDrawSpec): void {
       .fill(0xb5291e)
       .stroke({ width: 1.15, color: 0xf5d27a });
   }
+}
+
+/** Draw complete 46x31px hard-cardstock tactical counter centered at (0, 0) with clear friend/ally/foe styling. */
+export function drawCardstockCounter(g: Graphics, spec: CounterDrawSpec): void {
+  drawCardstockBase(g, spec);
+  drawCardstockDynamicOverlay(g, spec);
 }
 
 /** Draw LOD 0 aggregated Army Crest badge centered at (0, 0). */

@@ -3,7 +3,7 @@
  * bearing hand-coded SVG crossed bayonet rifles and bottom advantage pill, placed cleanly
  * beside unit counters (never covering counters or city names). Click opens BattleReportDrawer.
  */
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { Container, Graphics, Rectangle, Sprite, Text, TextStyle, type Renderer, type Texture } from 'pixi.js';
 import { BATTLE_SEAL_SVG_SIZE, CROSSED_BAYONET_RIFLES_SVG } from '../assets/icons/combatIcons';
 import { computePincerWidthBonus } from '../sim/systems/battleSummaryHelper';
 import type { ProvinceBattleSnap } from '../sim/systems/combatTypes';
@@ -29,6 +29,18 @@ const PINCER_BADGE_STYLE = new TextStyle({
 
 const SEAL_R = 18;
 const RIFLE_SCALE = 30.5 / BATTLE_SEAL_SVG_SIZE;
+const SEAL_TEX_FRAME = new Rectangle(-26, -26, 52, 52);
+
+interface PooledSealNode {
+  root: Container;
+  sealSprite: Sprite;
+  fallbackWrap: Container;
+  overlayG: Graphics;
+  scoreTxt: Text;
+  pincerTxt: Text;
+  lastScoreText: string;
+  lastPincerText: string;
+}
 
 function octPoints(r: number, ox = 0, oy = 0): number[] {
   const pts: number[] = [];
@@ -54,17 +66,26 @@ export class CombatBubbleLayer {
   private readonly tetherG = new Graphics();
   private readonly sealGroup = new Container();
   private readonly provById = new Map<number, ProvinceRecord>();
+  private readonly sealTexCache = new Map<string, Texture>();
+  private readonly sealPool: PooledSealNode[] = [];
+  private activeSeals = 0;
+  private renderer: Renderer | null = null;
   private battles: ProvinceBattleSnap[] = [];
   private playerTag = 'GER';
   private colorblind = false;
   private selectedProvId: number | null = null;
   private hitBoxes: StampHitBox[] = [];
+  private baseHitCoords: Array<[number, number]> = [];
   private avoidCounters: readonly ScreenBox[] = [];
   private countersByProv: ReadonlyMap<number, CounterAnchor[]> = new Map();
   private avoidLabels: readonly ScreenBox[] = [];
   private cam = { x: 1880, y: 1580, zoom: 1.0, vw: 1440, vh: 900 };
+  private builtCam = { x: 1880, y: 1580, zoom: 1.0, vw: 1440, vh: 900 };
+  private hasBuilt = false;
+  private dataDirty = true;
 
-  constructor(meta: EuropeMapMeta) {
+  constructor(meta: EuropeMapMeta, renderer?: Renderer | null) {
+    this.renderer = renderer ?? null;
     for (const p of meta.provinces) this.provById.set(p.id, p);
     this.worldPincerRoot.addChild(this.pincerG);
     this.root.addChild(this.tetherG, this.sealGroup);
@@ -76,7 +97,9 @@ export class CombatBubbleLayer {
   }
 
   setColorblind(enabled: boolean): void {
+    if (this.colorblind === enabled) return;
     this.colorblind = enabled;
+    this.dataDirty = true;
     this.rebuild();
   }
 
@@ -94,11 +117,35 @@ export class CombatBubbleLayer {
     this.battles = battles;
     this.playerTag = playerTag;
     this.selectedProvId = selectedProvId;
+    this.dataDirty = true;
     this.rebuild();
   }
 
   updateCamera(camX: number, camY: number, zoom: number, vw: number, vh: number): void {
+    const prev = this.cam;
     this.cam = { x: camX, y: camY, zoom, vw, vh };
+    if (
+      this.hasBuilt &&
+      !this.dataDirty &&
+      this.builtCam.zoom === zoom &&
+      this.builtCam.vw === vw &&
+      this.builtCam.vh === vh
+    ) {
+      if (prev.x === camX && prev.y === camY) return;
+      const dxScreen = (this.builtCam.x - camX) * zoom;
+      const dyScreen = (this.builtCam.y - camY) * zoom;
+      if (Math.abs(dxScreen) <= 48 && Math.abs(dyScreen) <= 48) {
+        this.tetherG.position.set(dxScreen, dyScreen);
+        this.sealGroup.position.set(dxScreen, dyScreen);
+        for (let i = 0; i < this.hitBoxes.length; i++) {
+          const base = this.baseHitCoords[i]!;
+          const hb = this.hitBoxes[i]!;
+          hb.sx = Math.round(base[0] + dxScreen);
+          hb.sy = Math.round(base[1] + dyScreen);
+        }
+        return;
+      }
+    }
     this.rebuild();
   }
 
@@ -155,6 +202,23 @@ export class CombatBubbleLayer {
         cands.push([ax + Math.cos(a) * rad, ay + Math.sin(a) * rad, false]);
       }
     }
+    // Pre-filter nearby obstacle boxes once per battle instead of scanning all counters/labels × 34 candidates
+    const nearCounters: ScreenBox[] = [];
+    for (let i = 0; i < this.avoidCounters.length; i++) {
+      const cb = this.avoidCounters[i]!;
+      if (cb[2] >= ax - 175 && cb[0] <= ax + 175 && cb[3] >= ay - 155 && cb[1] <= ay + 155) nearCounters.push(cb);
+    }
+    const nearLabels: ScreenBox[] = [];
+    for (let i = 0; i < this.avoidLabels.length; i++) {
+      const lb = this.avoidLabels[i]!;
+      if (lb[2] >= ax - 175 && lb[0] <= ax + 175 && lb[3] >= ay - 155 && lb[1] <= ay + 155) nearLabels.push(lb);
+    }
+    const nearSeals: ScreenBox[] = [];
+    for (let i = 0; i < placedSeals.length; i++) {
+      const sb = placedSeals[i]!;
+      if (sb[2] >= ax - 175 && sb[0] <= ax + 175 && sb[3] >= ay - 155 && sb[1] <= ay + 155) nearSeals.push(sb);
+    }
+
     let bestX = cMaxX + 28, bestY = ay - 3, bestCost = Infinity;
     for (const [x, y, isSide] of cands) {
       const box: ScreenBox = [x - halfW, y - topExt, x + halfW, y + 36];
@@ -162,15 +226,15 @@ export class CombatBubbleLayer {
       if (box[0] < 20 || box[2] > vw - 20 || box[1] < 76 || box[3] > vh - 86) cost += 24000;
       if (box[0] < 550 && box[1] < 76) cost += 24000;
       if (box[2] > vw - 430 && box[1] < 146) cost += 24000;
-      for (const cb of this.avoidCounters) {
+      for (const cb of nearCounters) {
         const area = overlapArea(box, cb, 4);
         if (area > 0) cost += 100000 + area * 120;
       }
-      for (const sb of placedSeals) {
+      for (const sb of nearSeals) {
         const area = overlapArea(box, sb, 5);
         if (area > 0) cost += 80000 + area * 120;
       }
-      for (const lb of this.avoidLabels) {
+      for (const lb of nearLabels) {
         const area = overlapArea(box, lb, 2);
         if (area > 0) cost += 4500 + area * 12;
       }
@@ -283,12 +347,82 @@ export class CombatBubbleLayer {
     }
   }
 
+  private getSealBaseTexture(selected: boolean, pillEdge: number): Texture | null {
+    if (!this.renderer) return null;
+    const key = `${selected ? 1 : 0}:${pillEdge}`;
+    const hit = this.sealTexCache.get(key);
+    if (hit) return hit;
+
+    const wrap = new Container();
+    const g = new Graphics();
+    g.poly(octPoints(SEAL_R + 0.8, 1.6, 2.6)).fill({ color: 0x0e0a08, alpha: 0.54 });
+    if (selected) g.poly(octPoints(SEAL_R + 4.0)).stroke({ width: 2.6, color: 0xf2cb6c, alpha: 0.98, join: 'round' });
+    g.poly(octPoints(SEAL_R)).fill(0xa92f25).stroke({ width: 1.6, color: 0x19120e, join: 'round' });
+    g.poly(octPoints(SEAL_R - 2.4)).stroke({ width: 0.95, color: 0xe8cd96, alpha: 0.78, join: 'round' });
+    g.poly(octPoints(SEAL_R - 3.7)).fill(0x221914).stroke({ width: 0.9, color: 0x120d0a, join: 'round' });
+    g.poly([0, -SEAL_R + 0.6, 3.2, -SEAL_R + 4.0, -3.2, -SEAL_R + 4.0]).fill(pillEdge);
+
+    const rifles = new Graphics().svg(CROSSED_BAYONET_RIFLES_SVG);
+    rifles.scale.set(RIFLE_SCALE);
+    rifles.position.set(-BATTLE_SEAL_SVG_SIZE * RIFLE_SCALE * 0.5, -BATTLE_SEAL_SVG_SIZE * RIFLE_SCALE * 0.5);
+    wrap.addChild(g, rifles);
+
+    const tex = this.renderer.generateTexture({
+      target: wrap,
+      frame: SEAL_TEX_FRAME,
+      resolution: 2,
+      antialias: true,
+    });
+    wrap.destroy({ children: true });
+    this.sealTexCache.set(key, tex);
+    return tex;
+  }
+
+  private acquireSealNode(idx: number): PooledSealNode {
+    let node = this.sealPool[idx];
+    if (!node) {
+      const root = new Container();
+      const sealSprite = new Sprite();
+      sealSprite.anchor.set(0.5, 0.5);
+      sealSprite.visible = false;
+      const fallbackWrap = new Container();
+      fallbackWrap.visible = false;
+      const overlayG = new Graphics();
+      const scoreTxt = new Text({ text: '', style: SCORE_STYLE });
+      scoreTxt.resolution = 2;
+      scoreTxt.anchor.set(0.5, 0.5);
+      scoreTxt.position.set(0, 19.4);
+      const pincerTxt = new Text({ text: '', style: PINCER_BADGE_STYLE });
+      pincerTxt.resolution = 2;
+      pincerTxt.anchor.set(0.5, 0.5);
+      pincerTxt.visible = false;
+      root.addChild(sealSprite, fallbackWrap, overlayG, scoreTxt, pincerTxt);
+      this.sealGroup.addChild(root);
+      node = { root, sealSprite, fallbackWrap, overlayG, scoreTxt, pincerTxt, lastScoreText: '', lastPincerText: '' };
+      this.sealPool[idx] = node;
+    }
+    node.root.visible = true;
+    return node;
+  }
+
   private rebuild(): void {
+    this.tetherG.position.set(0, 0);
+    this.sealGroup.position.set(0, 0);
     this.pincerG.clear();
     this.tetherG.clear();
-    this.sealGroup.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.hitBoxes = [];
-    if (!this.root.visible || this.battles.length === 0) return;
+    this.baseHitCoords = [];
+    if (!this.root.visible || this.battles.length === 0) {
+      for (let i = 0; i < this.activeSeals; i++) {
+        const n = this.sealPool[i];
+        if (n) n.root.visible = false;
+      }
+      this.activeSeals = 0;
+      this.hasBuilt = true;
+      this.dataDirty = false;
+      this.builtCam = { ...this.cam };
+      return;
+    }
 
     const { vw, vh, zoom } = this.cam;
     const isLod0 = zoom < LOD_THRESHOLDS.L0_MAX;
@@ -299,6 +433,7 @@ export class CombatBubbleLayer {
       if (!uniqueByProv.has(bt.provinceId)) uniqueByProv.set(bt.provinceId, bt);
     }
     const sorted = [...uniqueByProv.values()].sort((a, b) => a.provinceId - b.provinceId);
+    let sealIdx = 0;
 
     for (const battle of sorted) {
       const p = this.provById.get(battle.provinceId);
@@ -307,12 +442,13 @@ export class CombatBubbleLayer {
         this.drawPincerArrows(battle, p);
       }
       const [px, py] = this.toScreen(p.cx, p.cy);
-      if (px < -60 || px > vw + 60 || py < -60 || py > vh + 60) continue;
+      if (px < -72 || px > vw + 72 || py < -72 || py > vh + 72) continue;
 
       const pincer = computePincerWidthBonus(battle.terrain, battle.attackDirections);
       const hasPincer = !isLod0 && battle.attackDirections >= 2;
       const [cx, cy] = this.pickSidePosition(battle.provinceId, px, py, placedBoxes, hasPincer);
       this.hitBoxes.push({ battle, sx: cx, sy: cy, r: isLod0 ? SEAL_R * 0.72 : SEAL_R });
+      this.baseHitCoords.push([cx, cy]);
       placedBoxes.push([
         cx - (hasPincer ? 70 : isLod0 ? 18 : 24),
         cy - (hasPincer ? 39 : isLod0 ? 15 : 19),
@@ -324,7 +460,6 @@ export class CombatBubbleLayer {
         const dx = px - cx, dy = py - cy;
         const len = Math.max(1, Math.hypot(dx, dy));
         const ux = dx / len, uy = dy / len;
-        // Draw subtle leader tick from seal rim toward province without ever crossing inside a counter
         const insideCounter = (x: number, y: number) =>
           this.avoidCounters.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
         let tipD = len;
@@ -342,28 +477,37 @@ export class CombatBubbleLayer {
       const pillEdge = rel >= 12 ? 0x82d694 : rel <= -12 ? 0xf27d6e : 0xebd078;
       const selected = this.selectedProvId === battle.provinceId;
 
-      const cont = new Container();
-      const g = new Graphics();
-      g.poly(octPoints(SEAL_R + 0.8, 1.6, 2.6)).fill({ color: 0x0e0a08, alpha: 0.54 });
-      if (selected) g.poly(octPoints(SEAL_R + 4.0)).stroke({ width: 2.6, color: 0xf2cb6c, alpha: 0.98, join: 'round' });
-      g.poly(octPoints(SEAL_R)).fill(0xa92f25).stroke({ width: 1.6, color: 0x19120e, join: 'round' });
-      g.poly(octPoints(SEAL_R - 2.4)).stroke({ width: 0.95, color: 0xe8cd96, alpha: 0.78, join: 'round' });
-      g.poly(octPoints(SEAL_R - 3.7)).fill(0x221914).stroke({ width: 0.9, color: 0x120d0a, join: 'round' });
-      g.poly([0, -SEAL_R + 0.6, 3.2, -SEAL_R + 4.0, -3.2, -SEAL_R + 4.0]).fill(pillEdge);
+      const node = this.acquireSealNode(sealIdx++);
+      const g = node.overlayG;
+      g.clear();
 
-      const rifles = new Graphics().svg(CROSSED_BAYONET_RIFLES_SVG);
-      rifles.scale.set(RIFLE_SCALE);
-      rifles.position.set(-BATTLE_SEAL_SVG_SIZE * RIFLE_SCALE * 0.5, -BATTLE_SEAL_SVG_SIZE * RIFLE_SCALE * 0.5);
+      const sealTex = this.getSealBaseTexture(selected, pillEdge);
+      if (sealTex) {
+        node.sealSprite.texture = sealTex;
+        node.sealSprite.visible = true;
+        node.fallbackWrap.visible = false;
+      } else {
+        node.sealSprite.visible = false;
+        node.fallbackWrap.visible = true;
+        node.fallbackWrap.removeChildren().forEach((c) => c.destroy({ children: true }));
+        const fg = new Graphics();
+        fg.poly(octPoints(SEAL_R + 0.8, 1.6, 2.6)).fill({ color: 0x0e0a08, alpha: 0.54 });
+        if (selected) fg.poly(octPoints(SEAL_R + 4.0)).stroke({ width: 2.6, color: 0xf2cb6c, alpha: 0.98, join: 'round' });
+        fg.poly(octPoints(SEAL_R)).fill(0xa92f25).stroke({ width: 1.6, color: 0x19120e, join: 'round' });
+        fg.poly(octPoints(SEAL_R - 2.4)).stroke({ width: 0.95, color: 0xe8cd96, alpha: 0.78, join: 'round' });
+        fg.poly(octPoints(SEAL_R - 3.7)).fill(0x221914).stroke({ width: 0.9, color: 0x120d0a, join: 'round' });
+        fg.poly([0, -SEAL_R + 0.6, 3.2, -SEAL_R + 4.0, -3.2, -SEAL_R + 4.0]).fill(pillEdge);
+        const rifles = new Graphics().svg(CROSSED_BAYONET_RIFLES_SVG);
+        rifles.scale.set(RIFLE_SCALE);
+        rifles.position.set(-BATTLE_SEAL_SVG_SIZE * RIFLE_SCALE * 0.5, -BATTLE_SEAL_SVG_SIZE * RIFLE_SCALE * 0.5);
+        node.fallbackWrap.addChild(fg, rifles);
+      }
 
       const scoreText = battle.advantageScore >= 0 ? `+${battle.advantageScore}` : `${battle.advantageScore}`;
       g.roundRect(-17.5, 13.8, 35, 13.2, 3.6).fill({ color: 0x0e0a08, alpha: 0.45 });
       g.roundRect(-18, 12.6, 36, 13.5, 3.6).fill(pillFill).stroke({ width: 1.25, color: pillEdge });
-      const txt = new Text({ text: scoreText, style: SCORE_STYLE });
-      txt.resolution = 2;
-      txt.anchor.set(0.5, 0.5);
-      txt.position.set(0, 19.4);
+      if (node.lastScoreText !== scoreText) { node.lastScoreText = scoreText; node.scoreTxt.text = scoreText; }
 
-      // Combat Batch A: Live dual-color organization battle bar (friendly org vs enemy org, per tick)
       const atkUnits = [...battle.attackerFront, ...battle.attackerSupport, ...battle.attackerReserves];
       const defUnits = [...battle.defenderFront, ...battle.defenderSupport, ...battle.defenderReserves];
       const atkOrgAvg = atkUnits.length > 0 ? atkUnits.reduce((s, u) => s + u.orgPermille, 0) / atkUnits.length : 0;
@@ -372,10 +516,7 @@ export class CombatBubbleLayer {
       const ownOrg = ownIsDef ? defOrgAvg : atkOrgAvg;
       const foeOrg = ownIsDef ? atkOrgAvg : defOrgAvg;
       const share = ownOrg + foeOrg > 0 ? Math.max(0.08, Math.min(0.92, ownOrg / (ownOrg + foeOrg))) : 0.5;
-      const barW = 44;
-      const barH = 6.2;
-      const barX = -barW * 0.5;
-      const barY = 28.0;
+      const barW = 44, barH = 6.2, barX = -barW * 0.5, barY = 28.0;
       const ownW = Math.round(barW * share);
       const ownBarCol = this.colorblind ? 0x3b9ad9 : 0x47b56a;
       const foeBarCol = this.colorblind ? 0xd96614 : 0xcf4134;
@@ -385,23 +526,33 @@ export class CombatBubbleLayer {
       g.rect(barX + ownW - 0.6, barY - 0.4, 1.2, barH + 0.8).fill(0xfaf2de);
       g.roundRect(barX - 1, barY - 1, barW + 2, barH + 2, 2.5).stroke({ width: 0.9, color: 0x8a7148 });
 
-      cont.addChild(g, rifles, txt);
-
       if (hasPincer && pincer.badgeTextZh) {
         const pw = Math.max(96, pincer.badgeTextZh.length * 8.4 + 14);
         const pyBadge = -SEAL_R - 17.5;
         g.roundRect(-pw * 0.5, pyBadge, pw, 15.5, 4)
           .fill({ color: 0x1b1410, alpha: 0.94 })
           .stroke({ width: 1.15, color: this.colorblind ? 0xe07818 : 0xcf4636 });
-        const pTxt = new Text({ text: pincer.badgeTextZh, style: PINCER_BADGE_STYLE });
-        pTxt.resolution = 2;
-        pTxt.anchor.set(0.5, 0.5);
-        pTxt.position.set(0, pyBadge + 7.8);
-        cont.addChild(pTxt);
+        if (node.lastPincerText !== pincer.badgeTextZh) {
+          node.lastPincerText = pincer.badgeTextZh;
+          node.pincerTxt.text = pincer.badgeTextZh;
+        }
+        node.pincerTxt.position.set(0, pyBadge + 7.8);
+        node.pincerTxt.visible = true;
+      } else {
+        node.pincerTxt.visible = false;
       }
-      if (isLod0) cont.scale.set(0.74);
-      cont.position.set(cx, cy);
-      this.sealGroup.addChild(cont);
+
+      node.root.scale.set(isLod0 ? 0.74 : 1);
+      node.root.position.set(cx, cy);
     }
+
+    for (let i = sealIdx; i < this.activeSeals; i++) {
+      const n = this.sealPool[i];
+      if (n) n.root.visible = false;
+    }
+    this.activeSeals = sealIdx;
+    this.hasBuilt = true;
+    this.dataDirty = false;
+    this.builtCam = { ...this.cam };
   }
 }

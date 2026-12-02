@@ -26,25 +26,31 @@ export interface L0BadgeDrawSpec {
   inCombat: boolean;
 }
 
-/** Draw L0 ArmyGroup / Army staff crest badge centered at (0, 0). */
-export function drawLod0GroupBadge(g: Graphics, spec: L0BadgeDrawSpec): void {
+export interface L0BadgeBaseSpec {
+  owner: string;
+  armyColor: string;
+  isArmyGroup: boolean;
+  relation: CounterRelation;
+  selected: boolean;
+  inCombat: boolean;
+}
+
+/** Draw static cacheable L0 ArmyGroup / Army plaque base centered at (0, 0). */
+export function drawLod0BadgeBase(g: Graphics, spec: L0BadgeBaseSpec): void {
   const w = L0_BADGE_W;
   const h = L0_BADGE_H;
   const x = -w * 0.5;
   const y = -h * 0.5;
   const rel = spec.relation;
 
-  // Soft ink shadow
   g.roundRect(x + 1.6, y + 2.2, w, h, 5).fill({ color: 0x0e0a08, alpha: 0.48 });
 
-  // Outer brass selection halo or combat ring
   if (spec.selected) {
     g.roundRect(x - 2.4, y - 2.4, w + 4.8, h + 4.8, 6.5).stroke({ width: 2.3, color: 0xf4cc68, alpha: 0.98 });
   } else if (spec.inCombat) {
     g.roundRect(x - 1.6, y - 1.6, w + 3.2, h + 3.2, 5.8).stroke({ width: 1.5, color: 0xd94e3b, alpha: 0.88 });
   }
 
-  // Dark walnut / slate-vellum command plaque (ArmyGroups get double-bevel brass trim)
   const bg =
     rel === 'own' ? 0x251f19
     : rel === 'ally' ? 0x1e2c3a
@@ -58,33 +64,35 @@ export function drawLod0GroupBadge(g: Graphics, spec: L0BadgeDrawSpec): void {
     : 0x8f7a55;
 
   g.roundRect(x, y, w, h, 4.5).fill(bg);
-  // Left command color ribbon
   g.roundRect(x + 1.2, y + 1.2, 4.6, h - 2.4, 2.2).fill(hexToInt(spec.armyColor));
-
-  // Miniature neutral 3:2 flag
   drawMiniFlag(g, spec.owner, x + 7.5, y + 4.2, 13.5, 9.2);
 
-  // ArmyGroup star/diamond command pip below flag
   if (spec.isArmyGroup) {
     const px = x + 14.2;
     const py = y + 17.5;
     g.poly([px, py - 2.5, px + 2.5, py, px, py + 2.5, px - 2.5, py]).fill(0xecd082);
   }
+  g.roundRect(x, y, w, h, 4.5).stroke({ width: spec.isArmyGroup ? 1.45 : 1.15, color: rim });
+}
 
-  // Supply status colored dot (top-right inside badge)
+/** Draw lightweight dynamic L0 overlay (supply dot, posture pill, twin avg bars). */
+export function drawLod0BadgeDynamicOverlay(g: Graphics, spec: L0BadgeDrawSpec): void {
+  const w = L0_BADGE_W;
+  const h = L0_BADGE_H;
+  const x = -w * 0.5;
+  const y = -h * 0.5;
+
   const supCol =
     spec.supplyStatus === 'starving' ? 0xe03a2f
     : spec.supplyStatus === 'low' ? 0xe8a838
     : 0x45b868;
   g.circle(x + w - 6.8, y + 6.5, 3.0).fill(supCol).stroke({ width: 0.8, color: 0x120e0b });
 
-  // Posture pill (bottom-right above bars: 推 = cinnabar/gold, 守 = slate)
   const isAdv = spec.posture === 'advance';
   g.roundRect(x + w - 18.5, y + 11.4, 15.5, 9.5, 2.2)
     .fill(isAdv ? 0x8a2c22 : 0x2d3b47)
     .stroke({ width: 0.75, color: isAdv ? 0xf0ba66 : 0x8aa3b8 });
 
-  // Bottom twin average Org & Strength bars
   const bx = x + 7.5;
   const bw = w - 10.5;
   const by = y + h - 6.2;
@@ -93,9 +101,12 @@ export function drawLod0GroupBadge(g: Graphics, spec: L0BadgeDrawSpec): void {
   g.rect(bx, by, bw, 4.6).fill(0x130f0c);
   g.rect(bx, by, Math.max(1, Math.round(bw * orgClamped)), 2.1).fill(orgClamped < 0.3 ? 0xd44032 : 0x42b468);
   g.rect(bx, by + 2.5, Math.max(1, Math.round(bw * strClamped)), 2.1).fill(strClamped < 0.3 ? 0xd44032 : 0xe5a23a);
+}
 
-  // Outer crisp border
-  g.roundRect(x, y, w, h, 4.5).stroke({ width: spec.isArmyGroup ? 1.45 : 1.15, color: rim });
+/** Draw L0 ArmyGroup / Army staff crest badge centered at (0, 0). */
+export function drawLod0GroupBadge(g: Graphics, spec: L0BadgeDrawSpec): void {
+  drawLod0BadgeBase(g, spec);
+  drawLod0BadgeDynamicOverlay(g, spec);
 }
 
 /** Draw subtle offset paper card edges behind a collapsed L1 multi-division stack (×N师). */

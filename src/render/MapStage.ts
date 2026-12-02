@@ -19,7 +19,7 @@ import { PocketLayer } from './PocketLayer';
 import { RoutePreviewLayer } from './RoutePreviewLayer';
 import { SupplyOverlayLayer } from './SupplyOverlayLayer';
 import { TerrainDetailLayer } from './TerrainDetailLayer';
-import { UnitCounterLayer, type CounterHitItem } from './UnitCounterLayer';
+import { UnitCounterLayer, type CounterHitItem, type CounterPerfMetrics } from './UnitCounterLayer';
 import type { RoutePreviewSpec } from '../ui/combatOrderHelper';
 import { buildOwnerIndexMap, fillProvinceLuts, type DiplomacyOverlayContext } from './lutPalette';
 import { createProvinceLutShader } from './shaders/provinceLut';
@@ -246,8 +246,8 @@ export class MapStage {
     this.labels = new CurvedLabelLayer(this.meta);
     this.industryOverlay = new IndustryOverlayLayer();
     this.supplyOverlay = new SupplyOverlayLayer(this.borders.getDecodedArcs());
-    this.counters = new UnitCounterLayer(this.meta);
-    this.combatBubbles = new CombatBubbleLayer(this.meta);
+    this.counters = new UnitCounterLayer(this.meta, this.app.renderer);
+    this.combatBubbles = new CombatBubbleLayer(this.meta, this.app.renderer);
     this.routePreview = new RoutePreviewLayer(this.meta);
 
     this.world.addChild(
@@ -535,6 +535,10 @@ export class MapStage {
 
   getCurrentLodTier(): UnitLodTier {
     return this.counters.getCurrentLodTier();
+  }
+
+  getCounterPerfMetrics(): CounterPerfMetrics {
+    return this.counters.getPerfMetrics();
   }
 
   setPlayerTag(tag: string): void {
