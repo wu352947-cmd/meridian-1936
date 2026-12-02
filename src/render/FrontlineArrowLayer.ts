@@ -116,7 +116,7 @@ export class FrontlineArrowLayer {
 
   advanceFlow(dtSec: number): void {
     if (!this.root.visible) return;
-    const hasActive = this.preview !== null || this.armies.some((a) => a.arrow?.active);
+    const hasActive = this.preview !== null || this.armies.some((a) => a.arrow && a.posture === 'advance');
     if (!hasActive) return;
     this.flowPhase = (this.flowPhase + dtSec * 0.72) % 1;
     this.redrawArrows();
@@ -290,10 +290,11 @@ export class FrontlineArrowLayer {
       const p3Prov = this.provById.get(army.arrow.targetProvId);
       if (!p0Prov || !p3Prov) continue;
 
+      const isAdvancing = army.posture === 'advance';
       const colorNum = hexToNum(army.color);
       // Pencil diagonal hatch on objective province in army's mineral color
       const targetRings = extractRegionBoundaryPolylines(this.arcs, new Set([p3Prov.id]), false);
-      drawPolygonPencilHatch(this.hatchG, targetRings, colorNum, 7.5 * s, 1.35 * s, army.arrow.active ? 0.44 : 0.24);
+      drawPolygonPencilHatch(this.hatchG, targetRings, colorNum, 7.5 * s, 1.35 * s, isAdvancing ? 0.44 : 0.24);
 
       // Snap arrow tail onto army's stitched frontline closest to start province
       const snapped = snapPointToFrontline([p0Prov.cx, p0Prov.cy], this.frontSamplesByArmy.get(army.id) ?? []);
@@ -305,7 +306,7 @@ export class FrontlineArrowLayer {
         army.arrow.bendOffsetX ?? 0,
         army.arrow.bendOffsetY ?? 0,
         false,
-        army.arrow.active,
+        isAdvancing,
       );
       if (curvePts.length >= 2) this.arrowSamplesByArmy.set(army.id, curvePts);
     }
@@ -388,7 +389,7 @@ export class FrontlineArrowLayer {
       const arrowPts = this.arrowSamplesByArmy.get(army.id);
       if (!arrowPts) continue;
       const shortName = shortenArmyNameZh(army.nameZh);
-      const postureZh = army.arrow.active ? '推进' : '坚守';
+      const postureZh = army.posture === 'advance' ? '推进' : '坚守';
       const labelText = `${shortName} · ${postureZh}`;
       tryPlaceArrowMidLabel(this.labelGroup, arrowPts, labelText, hexToNum(army.color), this.view, placed);
     }

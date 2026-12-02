@@ -1,6 +1,7 @@
 /**
- * Bottom-left Army Cards Bar (sits cleanly above OrderModeCapsule without blocking BottomCommandDock).
- * Shows army color tag, name, brigade count, commander monogram badge & trait. Click selects army & highlights frontline.
+ * Bottom-left Army Cards Bar (Combat Batch B):
+ * Shows army ribbon, name, brigade count, "托管 N / 亲率 M" split, and a single
+ * 推进 / 坚守 posture toggle button (no retreat posture in Batch B).
  */
 import { MAX_ARMY_BRIGADES } from '../../sim/data/brigadeTemplates';
 import { getCommanderDef } from '../../sim/data/commanders1936';
@@ -24,12 +25,23 @@ export function ArmyCardsBar({ actions }: Props) {
   const ownArmies = armySnap.armies.filter((a) => a.owner === tag);
   if (ownArmies.length === 0) return null;
 
+  const brigById = new Map(armySnap.brigades.map((b) => [b.id, b]));
+
   return (
     <div class="army-cards-bar" role="region" aria-label="集团军快捷卡片">
       {ownArmies.map((a) => {
         const isSel = selArmyId === a.id;
         const cmd = getCommanderDef(a.commanderId);
-        const leadTrait = cmd?.traits[0];
+        let manualCount = 0;
+        let autoCount = 0;
+        for (const bid of a.brigadeIds) {
+          const b = brigById.get(bid);
+          if (!b) continue;
+          if (b.manualOverride) manualCount += 1;
+          else autoCount += 1;
+        }
+        const isAdvance = a.posture === 'advance';
+        const nextPosture = isAdvance ? 'hold' : 'advance';
         return (
           <div
             key={a.id}
@@ -49,23 +61,27 @@ export function ArmyCardsBar({ actions }: Props) {
                 </span>
               </div>
               <div class="army-mini-sub">
-                <span class="army-mini-cmd">{cmd ? cmd.nameZh : '未委任将领'}</span>
-                {leadTrait && <span class="army-mini-trait">{leadTrait.nameZh}</span>}
+                <span class="army-mini-cmd">{cmd ? cmd.nameZh : '未委任'}</span>
+                <span class="army-mini-split mono-num" title="托管旅数 / 亲率直令旅数">
+                  托管 {autoCount} / 亲率 {manualCount}
+                </span>
               </div>
             </div>
-            {a.arrow && (
-              <button
-                type="button"
-                class={`army-arrow-play${a.arrow.active ? ' is-running' : ''}`}
-                title={a.arrow.active ? '暂停进攻计划' : '执行进攻计划'}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  actions.toggleArrowActive(a.id);
-                }}
-              >
-                {a.arrow.active ? '❚❚' : '▶'}
-              </button>
-            )}
+            <button
+              type="button"
+              class={`army-posture-btn ${isAdvance ? 'is-advance' : 'is-hold'}`}
+              title={
+                isAdvance
+                  ? '当前：推进（非亲率旅沿箭头进攻）· 点击切为坚守'
+                  : '当前：坚守（不主动进攻，守线累积堑壕与筹备）· 点击切为推进'
+              }
+              onClick={(e) => {
+                e.stopPropagation();
+                actions.setArmyPosture(a.id, nextPosture);
+              }}
+            >
+              {isAdvance ? '推进' : '坚守'}
+            </button>
           </div>
         );
       })}

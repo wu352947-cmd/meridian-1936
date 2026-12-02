@@ -87,6 +87,8 @@ export interface OffensiveArrowOrder {
   active: boolean;
 }
 
+export type ArmyPosture = 'advance' | 'hold';
+
 export interface ArmyState {
   id: number;
   owner: string;
@@ -96,6 +98,8 @@ export interface ArmyState {
   brigadeIds: number[];
   frontline: FrontlineOrder | null;
   arrow: OffensiveArrowOrder | null;
+  /** Army combat posture (Combat Batch B): 'advance' executes arrow attacks; 'hold' defends & digs in. */
+  posture: ArmyPosture;
   /** Whether motorized supply trucks (-3 supply impedance) are enabled for this army. */
   motorizedSupply: boolean;
 }
@@ -146,6 +150,7 @@ export interface ArmySnap {
   brigadeIds: number[];
   frontline: FrontlineOrder | null;
   arrow: OffensiveArrowOrder | null;
+  posture: ArmyPosture;
   /** Whether motorized supply trucks (-3 supply impedance) are enabled for this army. */
   motorizedSupply: boolean;
 }

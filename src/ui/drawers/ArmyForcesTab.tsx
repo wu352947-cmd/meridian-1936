@@ -130,15 +130,13 @@ export function ArmyForcesTab({ tag, armySnap, actions }: Props) {
                     >
                       画箭头
                     </button>
-                    {a.arrow && (
-                      <button
-                        type="button"
-                        class="staff-btn army-mini-btn"
-                        onClick={() => actions.toggleArrowActive(a.id)}
-                      >
-                        {a.arrow.active ? '暂停攻势' : '执行攻势'}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      class="staff-btn army-mini-btn"
+                      onClick={() => actions.setArmyPosture(a.id, a.posture === 'advance' ? 'hold' : 'advance')}
+                    >
+                      {a.posture === 'advance' ? '推进中' : '坚守中'}
+                    </button>
                     {a.arrow && (
                       <button
                         type="button"

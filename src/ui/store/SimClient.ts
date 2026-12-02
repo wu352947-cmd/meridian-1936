@@ -254,6 +254,10 @@ export class SimClient {
     this.sendCommand('TOGGLE_ARROW_ACTIVE', { armyId, active });
   }
 
+  setArmyPosture(armyId: number, posture: 'advance' | 'hold'): void {
+    this.sendCommand('SET_ARMY_POSTURE', { armyId, posture });
+  }
+
   assignCommander(armyId: number, commanderId: string | null): void {
     this.sendCommand('ASSIGN_COMMANDER', { armyId, commanderId });
   }

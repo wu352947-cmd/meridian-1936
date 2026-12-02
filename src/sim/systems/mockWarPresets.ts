@@ -115,8 +115,8 @@ export function applyMockWarPreset(
     army.setOffensiveArrow('GER', southArmy.id, 250, warsaw.id, 28, -8, combat.getController);
   }
   if (key === 'GER_POL_HOLD') {
-    if (northArmy.arrow) northArmy.arrow.active = false;
-    if (southArmy.arrow) southArmy.arrow.active = false;
+    army.setArmyPosture('GER', northArmy.id, 'hold');
+    army.setArmyPosture('GER', southArmy.id, 'hold');
   }
 
   // Optional encirclement showcase preset: GER pincer closes around Greater Poland (389, 390)
@@ -146,8 +146,8 @@ export function applyMockWarPreset(
     restPol.forEach((b, idx) => resetBrigPosition(b, eastProvs[idx % eastProvs.length]!, 0, 120));
 
     army.refreshFrontlines(combat.getController);
-    if (southArmy.arrow) southArmy.arrow.active = false;
-    if (northArmy.arrow) northArmy.arrow.active = false;
+    army.setArmyPosture('GER', northArmy.id, 'hold');
+    army.setArmyPosture('GER', southArmy.id, 'hold');
   }
 
   combat.scanPockets(army);

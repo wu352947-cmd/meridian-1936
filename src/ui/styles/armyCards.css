@@ -118,25 +118,46 @@
   font-size: 9.5px;
 }
 
-.army-arrow-play {
-  width: 22px;
-  height: 22px;
-  border-radius: 3px;
-  border: 1px solid #7E6A47;
-  background: #27211B;
-  color: #D7C7A8;
-  font-size: 9px;
-  cursor: pointer;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.army-mini-split {
+  padding: 0 4px;
+  border-radius: 2px;
+  background: rgba(20, 16, 12, 0.65);
+  border: 1px solid rgba(154, 131, 88, 0.36);
+  color: #E7D6B4;
+  font-size: 9.5px;
 }
 
-.army-arrow-play.is-running {
-  background: rgba(78, 138, 87, 0.34);
-  border-color: #6DB377;
-  color: #C4F0C8;
+.army-posture-btn {
+  min-width: 40px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 3px;
+  border: 1px solid #7E6A47;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.army-posture-btn.is-advance {
+  background: linear-gradient(180deg, rgba(168, 56, 40, 0.88), rgba(124, 36, 26, 0.94));
+  border-color: #E58C72;
+  color: #FFF4E2;
+}
+
+.army-posture-btn.is-hold {
+  background: linear-gradient(180deg, rgba(55, 72, 86, 0.86), rgba(34, 46, 56, 0.94));
+  border-color: #87A6BD;
+  color: #DCEAF5;
+}
+
+.army-posture-btn:hover {
+  filter: brightness(1.12);
 }
 
 /* Lift province card cleanly above both OrderModeCapsule and ArmyCardsBar */

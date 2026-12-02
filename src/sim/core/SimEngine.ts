@@ -25,6 +25,7 @@ import {
   type ReorderConstructionPayload,
   type ResolveEventOptionPayload,
   type SelectCountryPayload,
+  type SetArmyPosturePayload,
   type SetDatePayload,
   type SetGovernanceLawPayload,
   type SetHistoricalAiPayload,
@@ -394,7 +395,7 @@ export class SimEngine {
       // Advance 16 real ticks (4 days -> 1936-01-05) before launching offensive so clock date genuinely advances
       this.stepMany(16);
       for (const a of this.army.getArmiesFor('GER')) {
-        if (a.arrow) a.arrow.active = true;
+        this.army.setArmyPosture('GER', a.id, 'advance');
       }
       for (let i = 0; i < 240; i++) {
         this.stepTick();
@@ -1000,7 +1001,20 @@ export class SimEngine {
       case 'UNLOCK_MANUAL_OVERRIDE': {
         const { brigadeId } = cmd.payload as UnlockManualOverridePayload;
         const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
-        if (this.army.unlockManualOverride(actor, brigadeId)) this.armyRevision += 1;
+        if (this.army.unlockManualOverride(actor, brigadeId)) {
+          const b = this.army.getBrigade(brigadeId);
+          const army = b && b.armyId !== null ? this.army.getArmy(b.armyId) : undefined;
+          if (army?.frontline) {
+            const spdMod = this.getCombinedModifiers(actor).army_speed;
+            this.army.dispatchArmyFrontline(
+              army,
+              spdMod,
+              this.combat.getController,
+              (pid) => this.supply.getCap(pid),
+            );
+          }
+          this.armyRevision += 1;
+        }
         break;
       }
       case 'BIND_FRONTLINE': {
@@ -1039,6 +1053,12 @@ export class SimEngine {
         const { armyId, active } = cmd.payload as ToggleArrowActivePayload;
         const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
         if (this.army.toggleOffensiveArrowActive(actor, armyId, active)) this.armyRevision += 1;
+        break;
+      }
+      case 'SET_ARMY_POSTURE': {
+        const { armyId, posture } = cmd.payload as SetArmyPosturePayload;
+        const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
+        if (this.army.setArmyPosture(actor, armyId, posture)) this.armyRevision += 1;
         break;
       }
       case 'ASSIGN_COMMANDER': {

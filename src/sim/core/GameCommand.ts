@@ -4,6 +4,7 @@
  */
 import type { SimSpeed } from './ClockCalendar';
 import type { BrigadeType } from '../data/brigadeTemplates';
+import type { ArmyPosture } from '../systems/armyTypes';
 import type { DiplomacyActionKind, LendLeaseEqType } from '../systems/diplomacyTypes';
 import type { GovernanceLawId, GovernanceSlot } from '../systems/governanceTypes';
 import type { BuildingType, EquipmentType } from '../systems/industryTypes';
@@ -37,6 +38,7 @@ export type CommandType =
   | 'SET_OFFENSIVE_ARROW'
   | 'CLEAR_OFFENSIVE_ARROW'
   | 'TOGGLE_ARROW_ACTIVE'
+  | 'SET_ARMY_POSTURE'
   | 'ASSIGN_COMMANDER'
   | 'TOGGLE_ARMY_MOTORIZED_SUPPLY'
   | 'START_DIRECTIVE'
@@ -211,6 +213,11 @@ export interface ToggleArrowActivePayload {
   active?: boolean;
 }
 
+export interface SetArmyPosturePayload {
+  armyId: number;
+  posture: ArmyPosture;
+}
+
 export interface AssignCommanderPayload {
   armyId: number;
   commanderId: string | null;
@@ -304,6 +311,7 @@ export type GameCommandPayload =
   | SetOffensiveArrowPayload
   | ClearOffensiveArrowPayload
   | ToggleArrowActivePayload
+  | SetArmyPosturePayload
   | AssignCommanderPayload
   | ToggleArmyMotorizedSupplyPayload
   | StartDirectivePayload

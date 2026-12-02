@@ -240,6 +240,7 @@ export function toArmySnap(a: ArmyState): ArmySnap {
     arrow: a.arrow
       ? { ...a.arrow, waypointProvIds: a.arrow.waypointProvIds.slice() }
       : null,
+    posture: a.posture,
     motorizedSupply: a.motorizedSupply,
   };
 }
@@ -260,7 +261,13 @@ export function mixArmyStateHash(
   }
   mix(armies.length);
   for (const a of armies) {
-    mix(a.id + (a.brigadeIds.length << 12) + (a.commanderId ? a.commanderId.length << 20 : 0) + (a.motorizedSupply ? 1 << 28 : 0));
+    mix(
+      a.id +
+        (a.brigadeIds.length << 12) +
+        (a.commanderId ? a.commanderId.length << 20 : 0) +
+        (a.motorizedSupply ? 1 << 28 : 0) +
+        (a.posture === 'advance' ? 1 << 29 : 0),
+    );
     mix((a.frontline?.friendlyProvIds.length ?? 0) + ((a.arrow?.targetProvId ?? 0) << 8));
   }
   mix(training.length);

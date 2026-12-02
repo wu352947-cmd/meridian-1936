@@ -7,7 +7,7 @@ import type { SimSpeed } from '../../sim/core/ClockCalendar';
 import type { TickerDispatch } from '../../sim/core/SimEngine';
 import type { SimNationSnapshot, WorldSnapshot } from '../../sim/core/SnapshotCodec';
 import type { BrigadeType } from '../../sim/data/brigadeTemplates';
-import type { ArmySystemSnapshot } from '../../sim/systems/armyTypes';
+import type { ArmyPosture, ArmySystemSnapshot } from '../../sim/systems/armyTypes';
 import type { CombatSystemSnapshot } from '../../sim/systems/combatTypes';
 import type {
   DeclareWarPreview,
@@ -164,6 +164,7 @@ export interface AppActions {
   setOffensiveArrow: (armyId: number, startProvId: number | null, targetProvId: number, bendX?: number, bendY?: number) => void;
   clearOffensiveArrow: (armyId: number) => void;
   toggleArrowActive: (armyId: number, active?: boolean) => void;
+  setArmyPosture: (armyId: number, posture: ArmyPosture) => void;
   assignCommander: (armyId: number, commanderId: string | null) => void;
   toggleArmyMotorizedSupply: (armyId: number, enabled?: boolean) => void;
   toggleColorblindMode: (enabled?: boolean) => void;

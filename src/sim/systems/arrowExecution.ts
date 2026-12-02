@@ -54,7 +54,7 @@ export function updateBrigadeReadinessTick(
       }
       b.entrenchPermille = clampInt(b.entrenchPermille + dailyStep30, 0, entrenchCap);
 
-      if (army?.frontline && army.arrow && army.frontline.friendlyProvIds.includes(b.provinceId)) {
+      if (army?.frontline && army.frontline.friendlyProvIds.includes(b.provinceId)) {
         b.planPermille = clampInt(b.planPermille + dailyStep30, 0, COMBAT_DEFINES.planMaxCapPermille);
       }
     } else {
@@ -83,13 +83,15 @@ export function executeOffensiveArrowsTick(
   const { getController, areAtWar, onInitiateAttack } = hooks;
 
   for (const army of armies) {
+    if (army.posture !== 'advance') continue;
     const arrow = army.arrow;
     if (!arrow || !arrow.active) continue;
     if (!areAtWar(army.owner, arrow.targetTag)) continue;
 
-    // Goal already captured -> pause arrow cleanly
+    // Goal already captured -> pause arrow & switch back to hold cleanly
     if (getController(arrow.targetProvId) === army.owner) {
       arrow.active = false;
+      army.posture = 'hold';
       continue;
     }
 

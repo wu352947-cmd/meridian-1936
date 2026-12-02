@@ -37,7 +37,7 @@ import {
   type LegacySavePayload,
   type MigratedSavePayload,
 } from '../core/SaveMigration';
-import type { ArmyState, ArmySystemSnapshot, BrigadeState, TrainingOrderState } from './armyTypes';
+import type { ArmyPosture, ArmyState, ArmySystemSnapshot, BrigadeState, TrainingOrderState } from './armyTypes';
 import {
   advanceTrainingOrdersDaily,
   createTrainingOrder,
@@ -114,6 +114,7 @@ export class ArmySystem {
       brigadeIds: [],
       frontline: null,
       arrow: null,
+      posture: 'hold',
       motorizedSupply: false,
     };
     this.armies.push(a);
@@ -336,6 +337,16 @@ export class ArmySystem {
     );
     if (!order) return false;
     army.arrow = order;
+    army.posture = order.active ? 'advance' : 'hold';
+    return true;
+  }
+
+  setArmyPosture(owner: string, armyId: number, posture: ArmyPosture): boolean {
+    const army = this.armyById.get(armyId);
+    if (!army || army.owner !== owner) return false;
+    if (posture !== 'advance' && posture !== 'hold') return false;
+    army.posture = posture;
+    if (army.arrow) army.arrow.active = posture === 'advance';
     return true;
   }
 
@@ -343,6 +354,7 @@ export class ArmySystem {
     const army = this.armyById.get(armyId);
     if (!army || army.owner !== owner || !army.arrow) return false;
     army.arrow.active = typeof active === 'boolean' ? active : !army.arrow.active;
+    army.posture = army.arrow.active ? 'advance' : 'hold';
     return true;
   }
 
@@ -769,6 +781,7 @@ export class ArmySystem {
       brigadeIds: [...a.brigadeIds],
       frontline: a.frontline,
       arrow: a.arrow,
+      posture: a.posture,
       motorizedSupply: a.motorizedSupply,
     }));
     this.armyById.clear();

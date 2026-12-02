@@ -9,6 +9,7 @@ import {
   type LegacySavePayload,
 } from '../src/sim/core/SaveMigration';
 import { SNAPSHOT_VERSION } from '../src/sim/core/SnapshotCodec';
+import { SimEngine } from '../src/sim/core/SimEngine';
 import { getCapitalProvince } from '../src/sim/data/provinces1936';
 import {
   buildFrontlineOrder,
@@ -133,5 +134,97 @@ describe('Combat Batch B — Simplified Frontline, Single Arrow & Save Migration
     expect(loadedGer1.frontline).not.toBeNull();
     expect(splitFrontlineComponents(loadedGer1.frontline!.friendlyProvIds).length).toBe(1);
     expect(loadedGer1.arrow?.targetProvId).toBe(384);
+  });
+
+  it('4. enforces advance vs hold posture: hold never attacks and digs in, advance attacks along arrow', () => {
+    const eng = new SimEngine(19390901, 'GER');
+    eng.resetScenario({ scenarioId: '1936', countryTag: 'GER', seed: 19390901, mockWar: 'GER_POL_HOLD', paused: true });
+    const armySys = eng.getArmySystemForTest();
+    const gerArmies = armySys.getArmiesFor('GER');
+    for (const a of gerArmies) expect(a.posture).toBe('hold');
+
+    const sampleBrig = armySys.getBrigade(gerArmies[0]!.brigadeIds[0]!)!;
+    const entrenchBefore = sampleBrig.entrenchPermille;
+    const planBefore = sampleBrig.planPermille;
+
+    // Step 12 ticks (3 days) in hold posture -> zero battles initiated, entrenchment & planning grow
+    for (let t = 0; t < 12; t++) eng.stepTick();
+    expect(eng.getCombatSnapshot().battles.length).toBe(0);
+    expect(eng.getCombatSnapshot().occupiedProvinces.filter((o) => o.controller === 'GER').length).toBe(0);
+    expect(sampleBrig.entrenchPermille).toBeGreaterThan(entrenchBefore);
+    expect(sampleBrig.planPermille).toBeGreaterThanOrEqual(planBefore);
+
+    // Switch primary army to advance via SET_ARMY_POSTURE -> attacks along offensive arrow
+    eng.applyImmediate({
+      tick: eng.tick,
+      actorTag: 'GER',
+      type: 'SET_ARMY_POSTURE',
+      payload: { armyId: gerArmies[0]!.id, posture: 'advance' },
+    });
+    expect(gerArmies[0]!.posture).toBe('advance');
+    expect(gerArmies[0]!.arrow?.active).toBe(true);
+
+    let sawBattleOrGain = false;
+    for (let t = 0; t < 20; t++) {
+      eng.stepTick();
+      const c = eng.getCombatSnapshot();
+      if (c.battles.length > 0 || c.occupiedProvinces.some((o) => o.controller === 'GER')) {
+        sawBattleOrGain = true;
+        break;
+      }
+    }
+    expect(sawBattleOrGain).toBe(true);
+  });
+
+  it('5. shields manualOverride brigades from frontline/arrow AI and reassigns them immediately on return-to-frontline', () => {
+    const eng = new SimEngine(19390902, 'GER');
+    eng.resetScenario({ scenarioId: '1936', countryTag: 'GER', seed: 19390902, mockWar: 'GER_POL_HOLD', paused: true });
+    const armySys = eng.getArmySystemForTest();
+    const ger1 = armySys.getArmiesFor('GER')[0]!;
+    const manualId = ger1.brigadeIds[0]!;
+    const manualBrig = armySys.getBrigade(manualId)!;
+
+    // Order manual march to Berlin (231, away from frontline) while army is in advance posture
+    eng.applyImmediate({
+      tick: eng.tick,
+      actorTag: 'GER',
+      type: 'SET_ARMY_POSTURE',
+      payload: { armyId: ger1.id, posture: 'advance' },
+    });
+    eng.applyImmediate({
+      tick: eng.tick,
+      actorTag: 'GER',
+      type: 'MARCH_BRIGADES',
+      payload: { brigadeIds: [manualId], targetProvId: 231 },
+    });
+    expect(manualBrig.manualOverride).toBe(true);
+    expect(manualBrig.moveTargetProvId).toBe(231);
+
+    // Step 4 ticks -> frontline & advance arrow must NOT override manual brigade
+    for (let t = 0; t < 4; t++) {
+      eng.stepTick();
+      if (manualBrig.provinceId !== 231) {
+        expect(manualBrig.manualOverride).toBe(true);
+        expect(manualBrig.moveTargetProvId).toBe(231);
+        expect(manualBrig.inCombatBattleId).toBeNull();
+      }
+    }
+
+    // Place brigade in rear province (231) with manualOverride still locked, then trigger UNLOCK_MANUAL_OVERRIDE ("归队")
+    manualBrig.provinceId = 231;
+    manualBrig.path = [];
+    manualBrig.moveTargetProvId = null;
+    manualBrig.manualOverride = true;
+    eng.applyImmediate({
+      tick: eng.tick,
+      actorTag: 'GER',
+      type: 'UNLOCK_MANUAL_OVERRIDE',
+      payload: { brigadeId: manualId },
+    });
+
+    expect(manualBrig.manualOverride).toBe(false);
+    // Immediately dispatched back to one of army's frontline provinces
+    const frontSet = new Set(ger1.frontline!.friendlyProvIds);
+    expect(manualBrig.moveTargetProvId !== null && frontSet.has(manualBrig.moveTargetProvId)).toBe(true);
   });
 });

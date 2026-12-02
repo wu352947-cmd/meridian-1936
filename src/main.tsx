@@ -305,6 +305,9 @@ async function bootstrap(): Promise<void> {
     toggleArrowActive: (armyId, active) => {
       sim?.toggleArrowActive(armyId, active);
     },
+    setArmyPosture: (armyId, posture) => {
+      sim?.setArmyPosture(armyId, posture);
+    },
     assignCommander: (armyId, commanderId) => {
       sim?.assignCommander(armyId, commanderId);
     },
