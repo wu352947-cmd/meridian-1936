@@ -7,6 +7,7 @@ import type { SimSpeed } from '../../sim/core/ClockCalendar';
 import type { TickerDispatch } from '../../sim/core/SimEngine';
 import type { SimNationSnapshot, WorldSnapshot } from '../../sim/core/SnapshotCodec';
 import type { BrigadeType } from '../../sim/data/brigadeTemplates';
+import type { DivisionKind } from '../../sim/data/divisionKinds';
 import type { ArmyPosture, ArmySystemSnapshot } from '../../sim/systems/armyTypes';
 import type { CombatSystemSnapshot } from '../../sim/systems/combatTypes';
 import type {
@@ -148,11 +149,15 @@ export interface AppActions {
   cancelResearch: (slotIndex: number) => void;
   setOrderToolMode: (mode: OrderToolMode) => void;
   selectBrigades: (ids: number[], armyId?: number | null) => void;
-  queueTraining: (template: BrigadeType, deployProvId?: number, armyId?: number | null) => void;
+  selectDivision: (divisionId: number, focusCamera?: boolean) => void;
+  queueTraining: (template: BrigadeType, deployProvId?: number, armyId?: number | null, divisionId?: number | null) => void;
   cancelTraining: (orderId: number) => void;
-  createArmy: (nameZh?: string) => void;
+  createArmy: (nameZh?: string, armyGroupId?: number | null) => void;
   disbandArmy: (armyId: number) => void;
   assignBrigadeArmy: (brigadeId: number, armyId: number | null) => void;
+  reassignDivision: (divisionId: number, armyId: number | null) => void;
+  recallOverseasDivision: (opts: { regionZh?: string; kind?: DivisionKind; deployProvId?: number }) => void;
+  triggerGeneralMobilization: (enabled?: boolean) => void;
   marchBrigades: (brigadeIds: number[], targetProvId: number) => void;
   marchBrigadesVia: (brigadeIds: number[], waypointProvIds: number[]) => void;
   orderBreakout: (brigadeIds: number[], targetProvId: number) => void;
@@ -162,6 +167,7 @@ export interface AppActions {
   saveControlGroup: (slot: number) => void;
   recallControlGroup: (slot: number, focusCamera?: boolean) => boolean;
   unlockManualOverride: (brigadeId: number) => void;
+  unlockDivisionManualOverride: (divisionId: number) => void;
   returnBrigadesToFrontline: (brigadeIds: number[]) => void;
   bindFrontline: (armyId: number, targetTag: string) => void;
   clearFrontline: (armyId: number) => void;

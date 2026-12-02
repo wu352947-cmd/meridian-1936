@@ -127,6 +127,79 @@ export function selectSameTypeInProvince(
     .sort((a, b) => a - b);
 }
 
+export interface DivisionClickSelection {
+  brigadeIds: number[];
+  divisionId: number | null;
+  armyId: number | null;
+  singleBrigadeMode: boolean;
+}
+
+/**
+ * Sandbox Batch S1 map counter click selection:
+ * - Default click selects the ENTIRE division (all member brigades highlighted & ordered together).
+ * - Alt+click selects a SINGLE brigade (orders issued to it trigger single-brigade manualOverride).
+ */
+export function resolveDivisionClickSelection(
+  hitBrigadeIds: readonly number[],
+  allBrigades: readonly Pick<BrigadeSnap, 'id' | 'owner' | 'divisionId' | 'armyId'>[],
+  playerTag: string,
+  altKey = false,
+): DivisionClickSelection {
+  const hitSet = new Set(hitBrigadeIds);
+  const hitOwn = allBrigades
+    .filter((b) => b.owner === playerTag && hitSet.has(b.id))
+    .sort((a, b) => a.id - b.id);
+  if (hitOwn.length === 0) {
+    return { brigadeIds: [], divisionId: null, armyId: null, singleBrigadeMode: false };
+  }
+  const lead = hitOwn[0]!;
+  if (altKey) {
+    return {
+      brigadeIds: [lead.id],
+      divisionId: lead.divisionId,
+      armyId: lead.armyId,
+      singleBrigadeMode: true,
+    };
+  }
+  if (lead.divisionId !== null) {
+    const divBrigs = allBrigades
+      .filter((b) => b.owner === playerTag && b.divisionId === lead.divisionId)
+      .sort((a, b) => a.id - b.id);
+    if (divBrigs.length > 0) {
+      return {
+        brigadeIds: divBrigs.map((b) => b.id),
+        divisionId: lead.divisionId,
+        armyId: divBrigs[0]!.armyId,
+        singleBrigadeMode: false,
+      };
+    }
+  }
+  return {
+    brigadeIds: hitOwn.map((b) => b.id),
+    divisionId: null,
+    armyId: lead.armyId,
+    singleBrigadeMode: false,
+  };
+}
+
+/** Return the shared divisionId if all selected own brigades belong to one division; else null. */
+export function getSharedDivisionId(
+  selectedIds: readonly number[],
+  allBrigades: readonly Pick<BrigadeSnap, 'id' | 'owner' | 'divisionId'>[],
+  playerTag: string,
+): number | null {
+  if (selectedIds.length === 0) return null;
+  const selSet = new Set(selectedIds);
+  let shared: number | null = null;
+  for (const b of allBrigades) {
+    if (b.owner !== playerTag || !selSet.has(b.id)) continue;
+    if (b.divisionId === null) return null;
+    if (shared === null) shared = b.divisionId;
+    else if (shared !== b.divisionId) return null;
+  }
+  return shared;
+}
+
 /** Save a control group (slots 1..9). Pure immutable update. */
 export function saveControlGroup(
   groups: ControlGroupMap,

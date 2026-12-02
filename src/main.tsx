@@ -39,6 +39,7 @@ import {
   planMergeBrigades,
   planSplitBrigades,
   recallControlGroup,
+  resolveDivisionClickSelection,
   saveControlGroup,
   selectSameTypeInProvince,
 } from './ui/selectionGroupHelper';
@@ -222,20 +223,41 @@ async function bootstrap(): Promise<void> {
       if (!stillHasEncircled) breakoutTargetingSig.value = false;
       syncArmyStage();
     },
-    queueTraining: (template, deployProvId, armyId) => {
-      sim?.queueTraining(template, deployProvId, armyId);
+    selectDivision: (divisionId, focusCamera = false) => {
+      const army = simArmySig.value;
+      if (!army) return;
+      const div = army.divisions.find((d) => d.id === divisionId && d.owner === simPlayerTagSig.value);
+      if (!div || div.brigadeIds.length === 0) return;
+      actions.selectBrigades(div.brigadeIds, div.armyId);
+      if (div.provinceId !== null) stage?.selectProvince(div.provinceId);
+      if (focusCamera && stage) {
+        const pt = computeGroupCentroid(div.brigadeIds, army.brigades);
+        if (pt) stage.setCamera(pt.x, pt.y, Math.max(stage.getCamera().zoom, 1.85));
+      }
+    },
+    queueTraining: (template, deployProvId, armyId, divisionId) => {
+      sim?.queueTraining(template, deployProvId, armyId, divisionId);
     },
     cancelTraining: (orderId) => {
       sim?.cancelTraining(orderId);
     },
-    createArmy: (nameZh) => {
-      sim?.createArmy(nameZh);
+    createArmy: (nameZh, armyGroupId) => {
+      sim?.createArmy(nameZh, armyGroupId);
     },
     disbandArmy: (armyId) => {
       sim?.disbandArmy(armyId);
     },
     assignBrigadeArmy: (brigadeId, armyId) => {
       sim?.assignBrigadeArmy(brigadeId, armyId);
+    },
+    reassignDivision: (divisionId, armyId) => {
+      sim?.reassignDivision(divisionId, armyId);
+    },
+    recallOverseasDivision: (opts) => {
+      sim?.recallOverseasDivision(opts);
+    },
+    triggerGeneralMobilization: (enabled = true) => {
+      sim?.triggerGeneralMobilization(enabled);
     },
     marchBrigades: (brigadeIds, targetProvId) => {
       routeWaypointsSig.value = [];
@@ -307,6 +329,9 @@ async function bootstrap(): Promise<void> {
     },
     unlockManualOverride: (brigadeId) => {
       sim?.unlockManualOverride(brigadeId);
+    },
+    unlockDivisionManualOverride: (divisionId) => {
+      sim?.unlockDivisionManualOverride(divisionId);
     },
     returnBrigadesToFrontline: (brigadeIds) => {
       for (const bid of brigadeIds) sim?.unlockManualOverride(bid);
@@ -700,10 +725,21 @@ async function bootstrap(): Promise<void> {
       onOverlayBoxesChange: (boxes) => {
         mapOverlayBoxesSig.value = boxes;
       },
-      onClickCounter: (hit) => {
+      onClickCounter: (hit, modifiers) => {
         if (screenModeSig.value !== 'game') return;
         if (hit.owner === simPlayerTagSig.value) {
-          actions.selectBrigades(hit.brigadeIds, hit.armyId);
+          const army = simArmySig.value;
+          if (army) {
+            const sel = resolveDivisionClickSelection(
+              hit.brigadeIds,
+              army.brigades,
+              simPlayerTagSig.value,
+              Boolean(modifiers?.altKey),
+            );
+            actions.selectBrigades(sel.brigadeIds, sel.armyId);
+          } else {
+            actions.selectBrigades(hit.brigadeIds, hit.armyId);
+          }
           stage?.selectProvince(hit.provinceId);
           return;
         }

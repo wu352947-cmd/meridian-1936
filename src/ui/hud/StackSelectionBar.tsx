@@ -4,6 +4,7 @@
  */
 import { BRIGADE_TEMPLATES } from '../../sim/data/brigadeTemplates';
 import { getSimProvince } from '../../sim/data/provinces1936';
+import { getSharedDivisionId } from '../selectionGroupHelper';
 import {
   breakoutTargetingSig,
   controlGroupsSig,
@@ -36,9 +37,14 @@ export function StackSelectionBar({ actions }: Props) {
   const selectedBrigs = ownBrigades.filter((b) => selSet.has(b.id));
   const provIds = Array.from(new Set(selectedBrigs.map((b) => b.provinceId)));
   const singleProvId = provIds.length === 1 ? provIds[0]! : null;
-  const provBrigades = singleProvId !== null
-    ? ownBrigades.filter((b) => b.provinceId === singleProvId).sort((a, b) => a.id - b.id)
-    : selectedBrigs.sort((a, b) => a.id - b.id);
+  const sharedDivId = getSharedDivisionId(selIds, ownBrigades, playerTag);
+  const sharedDiv = sharedDivId !== null ? armySnap.divisions.find((d) => d.id === sharedDivId) : null;
+  const provBrigades =
+    sharedDiv
+      ? ownBrigades.filter((b) => b.divisionId === sharedDiv.id).sort((a, b) => a.id - b.id)
+      : singleProvId !== null
+        ? ownBrigades.filter((b) => b.provinceId === singleProvId).sort((a, b) => a.id - b.id)
+        : selectedBrigs.sort((a, b) => a.id - b.id);
 
   const armyColorById = new Map(armySnap.armies.map((a) => [a.id, a.color]));
   const distinctStacksInProv = new Set(provBrigades.map((b) => b.armyId ?? -1)).size;
@@ -47,9 +53,11 @@ export function StackSelectionBar({ actions }: Props) {
   const lockedIds = selectedBrigs.filter((b) => b.manualOverride).map((b) => b.id);
   const encircledSelected = selectedBrigs.filter((b) => b.encircled);
   const breakoutActive = breakoutTargetingSig.value && encircledSelected.length > 0;
-  const titleText =
-    singleProvId !== null
-      ? `${getSimProvince(singleProvId)?.nameZh ?? `#${singleProvId}`} · 已选 ${selectedBrigs.length}/${provBrigades.length} 旅`
+  const provLabel = singleProvId !== null ? (getSimProvince(singleProvId)?.nameZh ?? `#${singleProvId}`) : '多省编队';
+  const titleText = sharedDiv
+    ? `${sharedDiv.nameZh} · ${provLabel} · ${selectedBrigs.length}/${sharedDiv.brigadeIds.length}旅`
+    : singleProvId !== null
+      ? `${provLabel} · 已选 ${selectedBrigs.length}/${provBrigades.length} 旅`
       : `多省编队 · 已选 ${selectedBrigs.length} 旅`;
 
   const toggleOne = (id: number) => {
@@ -122,8 +130,14 @@ export function StackSelectionBar({ actions }: Props) {
                 <button
                   type="button"
                   class="staff-btn stack-act-btn is-gold"
-                  onClick={() => actions.returnBrigadesToFrontline(lockedIds)}
-                  title="清除手操锁，回归集团军战线托管"
+                  onClick={() => {
+                    if (sharedDiv && selectedBrigs.length === sharedDiv.brigadeIds.length) {
+                      actions.unlockDivisionManualOverride(sharedDiv.id);
+                    } else {
+                      actions.returnBrigadesToFrontline(lockedIds);
+                    }
+                  }}
+                  title="清除亲率手操锁，全师/分队回归集团军托管（Alt+点击地图可选单旅）"
                 >
                   归队
                 </button>
@@ -148,7 +162,7 @@ export function StackSelectionBar({ actions }: Props) {
                 <label key={b.id} class={`stack-brig-item${checked ? ' is-checked' : ''}`}>
                   <input type="checkbox" checked={checked} onChange={() => toggleOne(b.id)} />
                   <span class="stack-army-dot" style={`background:${aCol}`} />
-                  <span class="stack-tmpl-tag">{tmpl.shortZh}</span>
+                  <span class="stack-tmpl-tag">{b.displayLabelZh ?? tmpl.shortZh}</span>
                   <span class="stack-brig-name">{b.nameZh}</span>
                   {b.encircled && (
                     <span class="stack-enc-tag" title={`已被包围 ${b.encircledDays} 天`}>

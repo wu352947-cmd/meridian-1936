@@ -7,6 +7,7 @@ import type { GameCommand, InitScenarioPayload } from '../../sim/core/GameComman
 import { decodeSnapshot, type WorldSnapshot } from '../../sim/core/SnapshotCodec';
 import type { TickerDispatch } from '../../sim/core/SimEngine';
 import type { BrigadeType } from '../../sim/data/brigadeTemplates';
+import type { DivisionKind } from '../../sim/data/divisionKinds';
 import { PLAYABLE_TAG_LIST } from '../../sim/data/nations1936';
 import type { ArmySystemSnapshot } from '../../sim/systems/armyTypes';
 import type { CombatSystemSnapshot } from '../../sim/systems/combatTypes';
@@ -196,16 +197,16 @@ export class SimClient {
     this.sendCommand('CANCEL_RESEARCH', { slotIndex });
   }
 
-  queueTraining(template: BrigadeType, deployProvId?: number, armyId?: number | null): void {
-    this.sendCommand('QUEUE_TRAINING', { template, deployProvId, armyId });
+  queueTraining(template: BrigadeType, deployProvId?: number, armyId?: number | null, divisionId?: number | null): void {
+    this.sendCommand('QUEUE_TRAINING', { template, deployProvId, armyId, divisionId });
   }
 
   cancelTraining(orderId: number): void {
     this.sendCommand('CANCEL_TRAINING', { orderId });
   }
 
-  createArmy(nameZh?: string): void {
-    this.sendCommand('CREATE_ARMY', { nameZh });
+  createArmy(nameZh?: string, armyGroupId?: number | null): void {
+    this.sendCommand('CREATE_ARMY', { nameZh, armyGroupId });
   }
 
   disbandArmy(armyId: number): void {
@@ -214,6 +215,18 @@ export class SimClient {
 
   assignBrigadeArmy(brigadeId: number, armyId: number | null): void {
     this.sendCommand('ASSIGN_BRIGADE_ARMY', { brigadeId, armyId });
+  }
+
+  reassignDivision(divisionId: number, armyId: number | null): void {
+    this.sendCommand('REASSIGN_DIVISION', { divisionId, armyId });
+  }
+
+  recallOverseasDivision(opts: { regionZh?: string; kind?: DivisionKind; deployProvId?: number }): void {
+    this.sendCommand('RECALL_OVERSEAS_DIVISION', opts);
+  }
+
+  triggerGeneralMobilization(enabled = true): void {
+    this.sendCommand('TRIGGER_GENERAL_MOBILIZATION', { enabled });
   }
 
   marchBrigades(brigadeIds: number[], targetProvId: number): void {
@@ -230,6 +243,10 @@ export class SimClient {
 
   unlockManualOverride(brigadeId: number): void {
     this.sendCommand('UNLOCK_MANUAL_OVERRIDE', { brigadeId });
+  }
+
+  unlockDivisionManualOverride(divisionId: number): void {
+    this.sendCommand('UNLOCK_MANUAL_OVERRIDE', { divisionId });
   }
 
   bindFrontline(armyId: number, targetTag: string): void {

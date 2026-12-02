@@ -44,7 +44,7 @@ export interface MapStageCallbacks {
   onHoverProvince: (prov: ProvinceRecord | null) => void;
   onSelectProvince: (prov: ProvinceRecord | null) => void;
   onCameraChange: (cam: { x: number; y: number; zoom: number }) => void;
-  onClickCounter?: (hit: CounterHitItem) => void;
+  onClickCounter?: (hit: CounterHitItem, modifiers?: { altKey: boolean; shiftKey: boolean }) => void;
   onDoubleClickCounter?: (hit: CounterHitItem) => void;
   onMergeCounters?: (source: CounterHitItem, target: CounterHitItem) => void;
   onClickBattle?: (battle: ProvinceBattleSnap) => void;
@@ -957,7 +957,7 @@ export class MapStage {
         } else {
           this.lastCounterClickKey = cKey;
           this.lastCounterClickMs = now;
-          this.cbs.onClickCounter?.(src);
+          this.cbs.onClickCounter?.(src, { altKey: e.altKey, shiftKey: e.shiftKey });
         }
         return;
       }
@@ -992,7 +992,7 @@ export class MapStage {
           } else {
             this.lastCounterClickKey = cKey;
             this.lastCounterClickMs = now;
-            this.cbs.onClickCounter(hit);
+            this.cbs.onClickCounter(hit, { altKey: e.altKey, shiftKey: e.shiftKey });
           }
           return;
         }

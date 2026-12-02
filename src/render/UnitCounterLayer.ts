@@ -53,6 +53,7 @@ const ENCIRCLED_CORNER_STYLE = new TextStyle({
 export interface CounterHitItem {
   owner: string;
   armyId: number | null;
+  divisionId: number | null;
   provinceId: number;
   brigadeIds: number[];
   leadType: BrigadeType;
@@ -394,7 +395,7 @@ export class UnitCounterLayer {
       const ids = list.map((b) => b.id);
       boxes.push({
         key, ax: sx, ay: sy, x: sx, y: sy, w: ARMY_BADGE_W, h: ARMY_BADGE_H,
-        item: { owner: first.owner, armyId, provinceId: medoid.id, brigadeIds: ids, leadType: first.template, sx, sy, w: ARMY_BADGE_W, h: ARMY_BADGE_H },
+        item: { owner: first.owner, armyId, divisionId: null, provinceId: medoid.id, brigadeIds: ids, leadType: first.template, sx, sy, w: ARMY_BADGE_W, h: ARMY_BADGE_H },
         leadType: first.template,
         orgRatio: orgSum / (cnt * 1000),
         strRatio: strSum / (cnt * 1000),
@@ -419,15 +420,26 @@ export class UnitCounterLayer {
   private buildProvinceStackBoxes(armyColorById: Map<number, string>, vw: number, vh: number): LayoutBox[] {
     const stacks = new Map<string, BrigadeSnap[]>();
     const hasActiveConflict = this.enemyTags.size > 0 || this.frontlineTargetTags.size > 0;
+    // Track divisions containing selected own brigades so their member brigade cards fan out & highlight together
+    const selectedDivIds = new Set<number>();
+    for (const b of this.brigades) {
+      if (b.owner === this.playerTag && b.divisionId !== null && this.selectedBrigadeIds.has(b.id)) {
+        selectedDivIds.add(b.divisionId);
+      }
+    }
+    const expandSelectedDiv = selectedDivIds.size === 1;
     for (const b of this.brigades) {
       const rel = this.resolveRelation(b.owner);
       // Mid-zoom declutter: hide unrelated neutral countries when player is at war or watching a frontline
       if (rel === 'neutral' && hasActiveConflict) continue;
-      // Separate player stacks by armyId (including independent split stacks) so split groups render side-by-side
-      const k =
-        b.owner === this.playerTag
-          ? `${b.provinceId}:${b.owner}:${b.armyId ?? 'indep'}`
-          : `${b.provinceId}:${b.owner}`;
+      let k: string;
+      if (b.owner === this.playerTag && expandSelectedDiv && b.divisionId !== null && selectedDivIds.has(b.divisionId)) {
+        k = `${b.provinceId}:${b.owner}:D${b.divisionId}:B${b.id}`;
+      } else if (b.owner === this.playerTag) {
+        k = `${b.provinceId}:${b.owner}:${b.armyId ?? 'indep'}`;
+      } else {
+        k = `${b.provinceId}:${b.owner}`;
+      }
       const list = stacks.get(k) ?? [];
       list.push(b);
       stacks.set(k, list);
@@ -470,7 +482,18 @@ export class UnitCounterLayer {
       }
       boxes.push({
         key, ax: sx, ay: sy, x: sx, y: sy, w: COUNTER_W, h: COUNTER_H,
-        item: { owner: first.owner, armyId, provinceId: first.provinceId, brigadeIds: ids, leadType: lead, sx, sy, w: COUNTER_W, h: COUNTER_H },
+        item: {
+          owner: first.owner,
+          armyId,
+          divisionId: first.divisionId,
+          provinceId: first.provinceId,
+          brigadeIds: ids,
+          leadType: lead,
+          sx,
+          sy,
+          w: COUNTER_W,
+          h: COUNTER_H,
+        },
         leadType: lead,
         orgRatio: orgSum / (list.length * 1000),
         strRatio: strSum / (list.length * 1000),
