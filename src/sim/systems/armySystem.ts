@@ -64,6 +64,12 @@ import {
   toOverseasRecallSnap,
 } from './divisionHelpers';
 import {
+  advanceOverseasRecallsDaily,
+  createOverseasRecallOrder,
+  stepBrigadeReinforcementDaily,
+  type RecalledDivisionEvent,
+} from './overseasAndReinforce';
+import {
   advanceTrainingOrdersDaily,
   createTrainingOrder,
   MIN_DEPLOY_ORG_PERMILLE,
@@ -100,8 +106,10 @@ export class ArmySystem {
   private nextArmyGroupId = 1;
   private nextTrainingId = 1;
   private nextArrowId = 1;
+  private nextRecallId = 1;
   private brigadeOrdinalByTag = new Map<string, number>();
   private newDivOrdinalByTag = new Map<string, number>();
+  private recalledOrdinalByTag = new Map<string, number>();
 
   reset(): void {
     this.brigades = [];
@@ -122,8 +130,10 @@ export class ArmySystem {
     this.nextArmyGroupId = 1;
     this.nextTrainingId = 1;
     this.nextArrowId = 1;
+    this.nextRecallId = 1;
     this.brigadeOrdinalByTag.clear();
     this.newDivOrdinalByTag.clear();
+    this.recalledOrdinalByTag.clear();
 
     for (const profile of getAllOpeningNationProfiles()) {
       const oob = getOpeningOobForNation(profile);
@@ -748,6 +758,73 @@ export class ArmySystem {
         this.dispatchArmyFrontline(army, getSpeedMod(army.owner), hooks?.getController, hooks?.getSupplyCap);
       }
     }
+  }
+
+  recallOverseasDivision(
+    owner: string,
+    opts?: { regionZh?: string; kind?: DivisionKind; deployProvId?: number },
+  ): OverseasRecallOrderState | null {
+    const ord = createOverseasRecallOrder({
+      id: this.nextRecallId++,
+      owner,
+      pools: this.overseasPools,
+      regionZh: opts?.regionZh,
+      kind: opts?.kind,
+      deployProvId: opts?.deployProvId,
+    });
+    if (!ord) return null;
+    this.overseasRecalls.push(ord);
+    return ord;
+  }
+
+  stepDailyOverseasRecalls(): RecalledDivisionEvent[] {
+    if (this.overseasRecalls.length === 0) return [];
+    const { remaining, arrived } = advanceOverseasRecallsDaily(this.overseasRecalls);
+    this.overseasRecalls = remaining;
+    const events: RecalledDivisionEvent[] = [];
+
+    for (const ord of arrived) {
+      const prov = getSimProvince(ord.deployProvId);
+      const deployId =
+        prov && prov.owner === ord.owner ? prov.id : (getCapitalProvince(ord.owner)?.id ?? ord.deployProvId);
+      let destArmy = this.armies.find((a) => a.owner === ord.owner && a.divisionIds.length < MAX_ARMY_DIVISIONS) ?? null;
+      if (!destArmy) {
+        destArmy = this.createArmy(ord.owner, `${ord.owner} 调回预备集团军`);
+      }
+      const seq = (this.recalledOrdinalByTag.get(ord.owner) ?? 0) + 1;
+      this.recalledOrdinalByTag.set(ord.owner, seq);
+      const prefix = ord.owner === 'SOV' ? '远东调回' : '海外调回';
+      const suffix = DIVISION_KIND_SPECS[ord.kind].unitSuffixZh;
+      const div = this.spawnDivisionInternal({
+        owner: ord.owner,
+        nameZh: `${prefix}第${seq}${suffix}`,
+        kind: ord.kind,
+        cadre: 'cadre',
+        fillCapPermille: getPeacetimeFillCap('cadre'),
+        startStrengthPermille: getPeacetimeFillCap('cadre'),
+        startOrgPermille: 750,
+        armyId: destArmy.id,
+        sourceId: 'overseas_recall',
+        verified: true,
+        provinceId: deployId,
+      });
+      events.push({
+        owner: ord.owner,
+        divisionId: div.id,
+        nameZh: div.nameZh,
+        kind: div.kind,
+        regionZh: ord.regionZh,
+        provinceNameZh: getSimProvince(deployId)?.nameZh ?? `#${deployId}`,
+      });
+    }
+    return events;
+  }
+
+  stepDailyReinforcement(
+    isMobilized: (tag: string) => boolean,
+    getAvailableManpower: (tag: string) => number,
+  ): number {
+    return stepBrigadeReinforcementDaily(this.brigades, this.divisionById, isMobilized, getAvailableManpower);
   }
 
   stepDaily(getTrainingTimeMod: (tag: string) => number): DeployedBrigadeEvent[] {

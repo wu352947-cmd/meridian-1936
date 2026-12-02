@@ -24,6 +24,7 @@ import {
   type QueueConstructionPayload,
   type QueueTrainingPayload,
   type ReassignDivisionPayload,
+  type RecallOverseasDivisionPayload,
   type ReorderConstructionPayload,
   type ResolveEventOptionPayload,
   type SelectCountryPayload,
@@ -763,8 +764,13 @@ export class SimEngine {
 
     // Batch 03 daily industrial production, construction & auto-trade settlement
     const completed = this.industry.stepDaily(this.getCohesionMap());
-    // Batch 05 daily brigade training progression & deployment
+    // Batch 05 + Sandbox S1 daily brigade training, overseas recalls & peacetime/wartime fillCap reinforcement
     const deployedEvents = this.army.stepDaily((tag) => this.getCombinedModifiers(tag).training_time);
+    const recalledEvents = this.army.stepDailyOverseasRecalls();
+    this.army.stepDailyReinforcement(
+      (tag) => this.isNationMobilized(tag),
+      (tag) => this.manpower.getAvailableManpower(tag),
+    );
     // Batch 06 + Combat Batch B daily encircled pocket pressure, countdown & surrender wipeout
     this.combat.stepDailyEncirclement(this.tick, this.army, {
       getModifiers: (tag) => this.getCombinedModifiers(tag),
@@ -808,6 +814,11 @@ export class SimEngine {
         const tName = BRIGADE_TEMPLATES[dev.template].nameZh;
         const pct = Math.round(dev.strengthPermille / 10);
         this.pushDispatch('info', `新编${tName}结训部署至${dev.provinceNameZh}（满编 ${pct}%）`, dev.owner);
+      }
+    }
+    for (const rev of recalledEvents) {
+      if (rev.owner === this.playerTag) {
+        this.pushDispatch('alert', `${rev.regionZh}调回部队《${rev.nameZh}》已抵${rev.provinceNameZh}归建`, rev.owner);
       }
     }
 
@@ -1147,6 +1158,22 @@ export class SimEngine {
         const { divisionId, armyId } = cmd.payload as ReassignDivisionPayload;
         const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
         if (this.army.reassignDivisionToArmy(actor, divisionId, armyId)) this.armyRevision += 1;
+        break;
+      }
+      case 'RECALL_OVERSEAS_DIVISION': {
+        const { regionZh, kind, deployProvId } = cmd.payload as RecallOverseasDivisionPayload;
+        const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
+        const ord = this.army.recallOverseasDivision(actor, { regionZh, kind, deployProvId });
+        if (ord) {
+          this.armyRevision += 1;
+          if (actor === this.playerTag) {
+            this.pushDispatch(
+              'info',
+              `已下令从${ord.regionZh}调回 1 个师（预计 ${ord.totalDays} 日后抵${getSimProvince(ord.deployProvId)?.nameZh ?? '本土'}）`,
+              actor,
+            );
+          }
+        }
         break;
       }
       case 'TRIGGER_GENERAL_MOBILIZATION': {
@@ -1591,7 +1618,6 @@ export class SimEngine {
   isNationMobilized(tag: string): boolean {
     const gov = this.governance.getState(tag);
     return (
-      gov.atWar ||
       this.combat.getHostileTagsFor(tag).size > 0 ||
       this.army.isGeneralMobilized(tag) ||
       gov.economyLaw === 'total_mob' ||
