@@ -15,6 +15,10 @@ import {
   computeUnitCombatBreakdown,
   partitionCombatSlots,
 } from '../sim/systems/combatMath';
+import {
+  BREAKOUT_ATTACK_BONUS_PERMILLE,
+  BREAKOUT_FAIL_EXTRA_LOSS_PERMILLE,
+} from '../sim/systems/encirclementDefines';
 import { createEmptyModifiers } from '../sim/systems/modifierTypes';
 import { getWeatherCombatEffect } from '../sim/systems/weatherSystem';
 import type { OrderAccessContext } from './combatOrderHelper';
@@ -60,6 +64,7 @@ export interface AttackOddsEstimate {
   defenderCount: number;
   attackDirections: number;
   etaDays: number;
+  isBreakout?: boolean;
   factors: OddsFactorItem[];
 }
 
@@ -74,6 +79,8 @@ export interface EvaluateAttackOddsInput {
   etaDays: number;
   /** Optional first-hop entry province when marching remotely into target. */
   approachProvId?: number;
+  /** True when evaluating an encircled Breakout assault (+25% attack). */
+  isBreakout?: boolean;
 }
 
 function approxSupplyMult(b: BrigadeSnap): number {
@@ -117,10 +124,14 @@ export function evaluateAttackOdds(inp: EvaluateAttackOddsInput): AttackOddsEsti
       defenderCount: 0,
       attackDirections,
       etaDays: inp.etaDays,
-      factors: [
-        { labelZh: '无敌军守备，可直接推进', tone: 'good', weight: 100 },
-        { labelZh: `地形：${TERRAIN_ZH[target.terrain]}`, tone: 'neutral', weight: 10 },
-      ],
+      isBreakout: Boolean(inp.isBreakout),
+      factors: ([
+        ...(inp.isBreakout
+          ? [{ labelZh: `突围 +${Math.round(BREAKOUT_ATTACK_BONUS_PERMILLE / 10)}%（占领即打通退路）`, tone: 'good' as const, weight: 120 }]
+          : []),
+        { labelZh: '无敌军守备，可直接推进', tone: 'good' as const, weight: 100 },
+        { labelZh: `地形：${TERRAIN_ZH[target.terrain]}`, tone: 'neutral' as const, weight: 10 },
+      ] as OddsFactorItem[]).slice(0, 3),
     };
   }
 
@@ -177,6 +188,7 @@ export function evaluateAttackOdds(inp: EvaluateAttackOddsInput): AttackOddsEsti
       supply: { multPermille: supMult, supplyValue: b.supplyValue, status: b.supplyStatus },
       weather: { multPermille: wfx.attackMultPermille, labelZh: wfx.labelZh, noteZh: wfx.noteZh },
       isNight,
+      breakoutBonusPermille: inp.isBreakout && b.encircled ? BREAKOUT_ATTACK_BONUS_PERMILLE : undefined,
     });
     if (bd.armorAdvantage) atkArmorAdv = true;
     const armScale = bd.armorAdvantage ? 1.2 : 1;
@@ -218,6 +230,11 @@ export function evaluateAttackOdds(inp: EvaluateAttackOddsInput): AttackOddsEsti
   const band = mapScoreToOddsBand(score);
 
   const factors: OddsFactorItem[] = [];
+  if (inp.isBreakout) {
+    const bonPct = Math.round(BREAKOUT_ATTACK_BONUS_PERMILLE / 10);
+    const failPct = Math.round(BREAKOUT_FAIL_EXTRA_LOSS_PERMILLE / 10);
+    factors.push({ labelZh: `突围 +${bonPct}%（失败额外损 ${failPct}%）`, tone: 'good', weight: 120 });
+  }
   if (attackDirections >= 2) {
     const addF = slotCap.frontline - baseCap.frontline;
     const addS = slotCap.support - baseCap.support;
@@ -276,6 +293,7 @@ export function evaluateAttackOdds(inp: EvaluateAttackOddsInput): AttackOddsEsti
     defenderCount: defenders.length,
     attackDirections,
     etaDays: inp.etaDays,
+    isBreakout: Boolean(inp.isBreakout),
     factors: factors.slice(0, 3),
   };
 }

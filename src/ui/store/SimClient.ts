@@ -224,6 +224,10 @@ export class SimClient {
     this.sendCommand('MARCH_BRIGADES_VIA', { brigadeIds, waypointProvIds });
   }
 
+  orderBreakout(brigadeIds: number[], targetProvId: number): void {
+    this.sendCommand('ORDER_BREAKOUT', { brigadeIds, targetProvId });
+  }
+
   unlockManualOverride(brigadeId: number): void {
     this.sendCommand('UNLOCK_MANUAL_OVERRIDE', { brigadeId });
   }

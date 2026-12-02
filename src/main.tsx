@@ -58,6 +58,7 @@ import {
   activeDrawerSig,
   applyWorldSnapshot,
   autotestModeSig,
+  breakoutTargetingSig,
   colorblindModeSig,
   controlGroupsSig,
   directiveModalOpenSig,
@@ -213,6 +214,12 @@ async function bootstrap(): Promise<void> {
       if (armyId !== undefined) selectedArmyIdSig.value = armyId;
       routeWaypointsSig.value = [];
       routePendingTargetSig.value = null;
+      const army = simArmySig.value;
+      const idSet = new Set(ids);
+      const stillHasEncircled = Boolean(
+        army && army.brigades.some((b) => b.owner === simPlayerTagSig.value && idSet.has(b.id) && b.encircled),
+      );
+      if (!stillHasEncircled) breakoutTargetingSig.value = false;
       syncArmyStage();
     },
     queueTraining: (template, deployProvId, armyId) => {
@@ -240,6 +247,20 @@ async function bootstrap(): Promise<void> {
       routeWaypointsSig.value = [];
       routePendingTargetSig.value = null;
       sim?.marchBrigadesVia(brigadeIds, waypointProvIds);
+      syncOrderHighlights();
+    },
+    orderBreakout: (brigadeIds, targetProvId) => {
+      breakoutTargetingSig.value = false;
+      routeWaypointsSig.value = [];
+      routePendingTargetSig.value = null;
+      sim?.orderBreakout(brigadeIds, targetProvId);
+      syncOrderHighlights();
+    },
+    toggleBreakoutTargeting: (enabled) => {
+      const next = typeof enabled === 'boolean' ? enabled : !breakoutTargetingSig.value;
+      breakoutTargetingSig.value = next;
+      routeWaypointsSig.value = [];
+      routePendingTargetSig.value = null;
       syncOrderHighlights();
     },
     splitSelectedBrigades: () => {
@@ -401,8 +422,14 @@ async function bootstrap(): Promise<void> {
       return;
     }
     const ctx = buildOrderAccessContext(pTag, simCombatSig.value, simDiplomacySig.value);
-    const hl = computeNeighborOrderHighlights(selectedBrigs, pTag, ctx);
-    stage.setOrderNeighborHighlights(hl.moveProvIds, hl.attackProvIds);
+    const encircledBrigs = selectedBrigs.filter((b) => b.encircled);
+    if (breakoutTargetingSig.value && encircledBrigs.length > 0) {
+      const hl = computeNeighborOrderHighlights(encircledBrigs, pTag, ctx);
+      stage.setOrderNeighborHighlights(null, hl.attackProvIds);
+    } else {
+      const hl = computeNeighborOrderHighlights(selectedBrigs, pTag, ctx);
+      stage.setOrderNeighborHighlights(hl.moveProvIds, hl.attackProvIds);
+    }
 
     const wps = routeWaypointsSig.value;
     const pending = routePendingTargetSig.value;
@@ -560,6 +587,17 @@ async function bootstrap(): Promise<void> {
       if (selectedBrigs.length === 0) return false;
 
       const ctx = buildOrderAccessContext(pTag, simCombatSig.value, simDiplomacySig.value);
+      if (breakoutTargetingSig.value && provId !== null) {
+        const encircledBrigs = selectedBrigs.filter((b) => b.encircled);
+        const hl = computeNeighborOrderHighlights(encircledBrigs, pTag, ctx);
+        if (encircledBrigs.length > 0 && hl.attackProvIds.has(provId)) {
+          actions.orderBreakout(encircledBrigs.map((b) => b.id), provId);
+          return true;
+        }
+        breakoutTargetingSig.value = false;
+        syncOrderHighlights();
+        return true;
+      }
       const kind = classifyOrderTarget(provId, selectedBrigs, pTag, ctx);
       if (
         provId !== null &&

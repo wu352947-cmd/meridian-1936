@@ -43,6 +43,8 @@ export const selectedBattleProvIdSig = signal<number | null>(null);
 export const routeWaypointsSig = signal<number[]>([]);
 export const routePendingTargetSig = signal<number | null>(null);
 export const hoverAttackProvIdSig = signal<number | null>(null);
+/** Combat Batch B: true while selecting an adjacent enemy target province for Breakout order. */
+export const breakoutTargetingSig = signal<boolean>(false);
 export const controlGroupsSig = signal<Record<number, number[]>>({});
 
 export const simReadySig = signal<boolean>(false);
@@ -153,6 +155,8 @@ export interface AppActions {
   assignBrigadeArmy: (brigadeId: number, armyId: number | null) => void;
   marchBrigades: (brigadeIds: number[], targetProvId: number) => void;
   marchBrigadesVia: (brigadeIds: number[], waypointProvIds: number[]) => void;
+  orderBreakout: (brigadeIds: number[], targetProvId: number) => void;
+  toggleBreakoutTargeting: (enabled?: boolean) => void;
   splitSelectedBrigades: () => void;
   mergeSelectedBrigades: (brigadeIds?: number[], preferredArmyId?: number | null) => void;
   saveControlGroup: (slot: number) => void;

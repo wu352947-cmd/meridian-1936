@@ -20,6 +20,7 @@ import {
   type InitScenarioPayload,
   type MarchBrigadesPayload,
   type MarchBrigadesViaPayload,
+  type OrderBreakoutPayload,
   type QueueConstructionPayload,
   type QueueTrainingPayload,
   type ReorderConstructionPayload,
@@ -1022,6 +1023,28 @@ export class SimEngine {
         if (this.army.marchBrigadesVia(actor, brigadeIds, waypointProvIds, spdMod, hostile, this.combat.getController, access) > 0) {
           this.armyRevision += 1;
         }
+        break;
+      }
+      case 'ORDER_BREAKOUT': {
+        const { brigadeIds, targetProvId } = cmd.payload as OrderBreakoutPayload;
+        const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
+        const launched = this.combat.orderBreakout(actor, brigadeIds, targetProvId, this.tick, this.army, {
+          getModifiers: (tag) => this.getCombinedModifiers(tag),
+          addCasualties: (tag, men) => this.manpower.addCasualties(tag, men),
+          refundEquipment: (tag, eq, units) => this.industry.refundEquipment(tag, eq, units),
+          onDispatch: (kind, textZh, focusTag) => this.pushDispatch(kind, textZh, focusTag),
+          onControllerChanged: (provId, newCtrl, t) => {
+            const vp = Math.max(1, getSimProvince(provId)?.vp ?? 1);
+            recordWarContribution(this.diplomacy, newCtrl, 'vpCaptured', vp);
+            this.supply.markOccupied(provId, t);
+            this.recomputeSupplyNetwork(false);
+          },
+          onBrigadesWipedOut: (victorTag, _victimTag, count) => {
+            recordWarContribution(this.diplomacy, victorTag, 'brigadesDestroyed', count);
+            this.diplomacyRevision += 1;
+          },
+        });
+        if (launched > 0) this.armyRevision += 1;
         break;
       }
       case 'UNLOCK_MANUAL_OVERRIDE': {

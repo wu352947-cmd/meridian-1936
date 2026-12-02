@@ -5,6 +5,7 @@
 import { BRIGADE_TEMPLATES } from '../../sim/data/brigadeTemplates';
 import { getSimProvince } from '../../sim/data/provinces1936';
 import {
+  breakoutTargetingSig,
   controlGroupsSig,
   selectedBrigadeIdsSig,
   simArmySig,
@@ -44,6 +45,8 @@ export function StackSelectionBar({ actions }: Props) {
   const distinctSelectedStacks = new Set(selectedBrigs.map((b) => b.armyId ?? -1)).size;
   const canMerge = distinctSelectedStacks >= 2 || (singleProvId !== null && distinctStacksInProv >= 2);
   const lockedIds = selectedBrigs.filter((b) => b.manualOverride).map((b) => b.id);
+  const encircledSelected = selectedBrigs.filter((b) => b.encircled);
+  const breakoutActive = breakoutTargetingSig.value && encircledSelected.length > 0;
   const titleText =
     singleProvId !== null
       ? `${getSimProvince(singleProvId)?.nameZh ?? `#${singleProvId}`} · 已选 ${selectedBrigs.length}/${provBrigades.length} 旅`
@@ -105,6 +108,16 @@ export function StackSelectionBar({ actions }: Props) {
               >
                 合并
               </button>
+              {encircledSelected.length > 0 && (
+                <button
+                  type="button"
+                  class={`staff-btn stack-act-btn is-breakout${breakoutActive ? ' is-active' : ''}`}
+                  onClick={() => actions.toggleBreakoutTargeting(!breakoutActive)}
+                  title="选择相邻敌控省发起突围（攻击 +25%，失败额外损失 15%）"
+                >
+                  {breakoutActive ? '选突围方向…' : '突围'}
+                </button>
+              )}
               {lockedIds.length > 0 && (
                 <button
                   type="button"
@@ -137,6 +150,11 @@ export function StackSelectionBar({ actions }: Props) {
                   <span class="stack-army-dot" style={`background:${aCol}`} />
                   <span class="stack-tmpl-tag">{tmpl.shortZh}</span>
                   <span class="stack-brig-name">{b.nameZh}</span>
+                  {b.encircled && (
+                    <span class="stack-enc-tag" title={`已被包围 ${b.encircledDays} 天`}>
+                      被围{b.encircledDays}天
+                    </span>
+                  )}
                   {b.manualOverride && <span class="stack-lock-tag">亲率</span>}
                   <span class="stack-org-mini mono-num">组{Math.round(b.orgPermille / 10)}%</span>
                 </label>

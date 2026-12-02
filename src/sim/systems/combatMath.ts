@@ -69,6 +69,8 @@ export interface BreakdownInput {
   supply?: { multPermille: number; supplyValue: number; status: SupplyStatus; noteZh?: string };
   weather?: { multPermille: number; labelZh: string; noteZh?: string };
   isNight?: boolean;
+  /** Optional breakout offensive bonus in permille (Combat Batch B, e.g. +250 = +25%). */
+  breakoutBonusPermille?: number;
 }
 
 function getTechCombatMod(template: BrigadeType, isAttacking: boolean, mods: Readonly<NationModifiers>): { atk: number; guard: number } {
@@ -160,6 +162,15 @@ export function computeUnitCombatBreakdown(inp: BreakdownInput): CombatUnitBreak
       enabled: nightEnabled,
       noteZh: nightEnabled ? (inp.isNight ? '夜间 ×0.75' : '昼间无罚') : '未启用',
     },
+    ...(inp.isAttacking && inp.breakoutBonusPermille && inp.breakoutBonusPermille > 0
+      ? [{
+          key: 'breakout',
+          labelZh: '突围攻势',
+          multPermille: FIXED_SCALE + inp.breakoutBonusPermille,
+          enabled: true,
+          noteZh: `突围 +${Math.round(inp.breakoutBonusPermille / 10)}%`,
+        }]
+      : []),
   ];
 
   let effAtkFixed = baseAtkFixed;

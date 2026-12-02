@@ -9,6 +9,7 @@ import { evaluateAttackOdds } from '../attackOddsHelper';
 import { buildOrderAccessContext, buildRoutePreview } from '../combatOrderHelper';
 import { cameraSig, hoveredProvSig, mapOverlayBoxesSig } from '../mapStore';
 import {
+  breakoutTargetingSig,
   hoverAttackProvIdSig,
   selectedBrigadeIdsSig,
   simArmySig,
@@ -51,6 +52,8 @@ export function AttackOddsHoverCard() {
   const approachProvId =
     preview.fullPathProvIds.length >= 2 ? preview.fullPathProvIds[preview.fullPathProvIds.length - 2] : undefined;
 
+  const isBreakoutMode = breakoutTargetingSig.value && selectedBrigs.some((b) => b.encircled);
+
   const est = evaluateAttackOdds({
     selectedBrigades: selectedBrigs,
     allBrigades: armySnap.brigades,
@@ -61,6 +64,7 @@ export function AttackOddsHoverCard() {
     simTick: simTickSig.value,
     etaDays: preview.totalDays,
     approachProvId,
+    isBreakout: isBreakoutMode,
   });
   if (!est) return null;
 
@@ -115,7 +119,10 @@ export function AttackOddsHoverCard() {
     >
       <div class="odds-head">
         <div class="odds-title-wrap">
-          <span class="odds-prov-name">进攻 {est.targetNameZh}</span>
+          <span class="odds-prov-name">
+            {est.isBreakout ? `突围 ${est.targetNameZh}` : `进攻 ${est.targetNameZh}`}
+            {est.isBreakout && <span class="odds-breakout-tag">突围 +25%</span>}
+          </span>
           <span class="odds-def-meta">
             {defName}守军 {est.defenderCount} 旅 · 约 {est.etaDays} 天抵达
           </span>

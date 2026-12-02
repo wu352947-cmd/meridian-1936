@@ -4,6 +4,8 @@
  * Pure TypeScript — zero DOM/PIXI dependencies.
  */
 import type { SeededRng } from '../core/SeededRng';
+import { BRIGADE_TEMPLATES } from '../data/brigadeTemplates';
+import { COMBAT_DEFINES } from '../data/combatDefines';
 import { getSimProvince, SIM_PROVINCES } from '../data/provinces1936';
 import { assignBrigadePath } from './armyMovement';
 import type { ArmySystem } from './armySystem';
@@ -18,7 +20,11 @@ import type {
   EncirclementWarningSnap,
   WipeoutEvent,
 } from './combatTypes';
-import { ENCIRCLED_ORG_LOSS_PERMILLE_PER_DAY, ENCIRCLED_SURRENDER_DAYS } from './encirclementDefines';
+import {
+  BREAKOUT_FAIL_EXTRA_LOSS_PERMILLE,
+  ENCIRCLED_ORG_LOSS_PERMILLE_PER_DAY,
+  ENCIRCLED_SURRENDER_DAYS,
+} from './encirclementDefines';
 import { scanEncirclementWarnings } from './encirclementWarning';
 import type { EquipmentType } from './industryTypes';
 import type { NationModifiers } from './modifierTypes';
@@ -183,6 +189,7 @@ export class LandCombatSystem {
         startTick: tick,
         fortLevelOverride: this.fortOverrides.get(targetProvId),
         attackerFromProv: new Map(),
+        breakoutAttackerIds: new Set(),
         attackerFront: [],
         attackerSupport: [],
         attackerReserves: [],
@@ -199,6 +206,64 @@ export class LandCombatSystem {
     brigade.inCombatBattleId = battle.id;
     brigade.entrenchPermille = 0;
     return 'started';
+  }
+
+  /**
+   * Execute a Breakout attack for encircled brigades toward an adjacent enemy-controlled province
+   * (Combat Batch B §5). Strictly validates each brigade is currently encircled.
+   */
+  orderBreakout(
+    owner: string,
+    brigadeIds: readonly number[],
+    targetProvId: number,
+    tick: number,
+    army: ArmySystem,
+    adapter: CombatTickAdapter,
+  ): number {
+    const tgt = getSimProvince(targetProvId);
+    if (!tgt) return 0;
+    const defTag = this.getController(targetProvId);
+    if (!this.areAtWar(owner, defTag)) return 0;
+
+    const eligible = brigadeIds
+      .map((id) => army.getBrigade(id))
+      .filter((b): b is BrigadeState => {
+        if (!b || b.owner !== owner || !b.encircled || b.retreating || b.orgPermille <= 0) return false;
+        const cur = getSimProvince(b.provinceId);
+        return Boolean(cur && cur.neighbors.includes(targetProvId));
+      })
+      .sort((a, b) => a.id - b.id);
+    if (eligible.length === 0) return 0;
+
+    let launched = 0;
+    const hostile = this.getHostileTagsFor(owner);
+    const baseSpeedMod = adapter.getModifiers(owner).army_speed;
+
+    for (const b of eligible) {
+      b.manualOverride = true;
+      const res = this.startOrJoinAttack(b, targetProvId, tick, army);
+      if (res === 'started') {
+        const battle = this.battles.get(targetProvId);
+        if (battle) {
+          if (!battle.breakoutAttackerIds) battle.breakoutAttackerIds = new Set();
+          battle.breakoutAttackerIds.add(b.id);
+        }
+        launched += 1;
+      } else if (res === 'occupy_empty') {
+        const spd = army.getArmySpeedMod(b.owner, b.armyId, baseSpeedMod);
+        if (assignBrigadePath(b, targetProvId, spd, true, hostile, this.getController)) {
+          launched += 1;
+        }
+      }
+    }
+    if (launched > 0) {
+      adapter.onDispatch?.(
+        'info',
+        `突围作战打响！${launched} 支被围旅向 ${tgt.nameZh} 发起突围攻势（攻击 +25%）`,
+        owner,
+      );
+    }
+    return launched;
   }
 
   /** Advance readiness, offensive arrow attacks, and all active province battles by 1 tick. */
@@ -322,9 +387,44 @@ export class LandCombatSystem {
     };
 
     if (outcome === 'defender_won') {
+      let breakoutFailedCount = 0;
       for (const a of attackers) {
         a.path = [];
         a.moveTargetProvId = null;
+        if (battle.breakoutAttackerIds?.has(a.id)) {
+          breakoutFailedCount += 1;
+          const prevStr = a.strengthPermille;
+          a.strengthPermille = Math.max(50, a.strengthPermille - BREAKOUT_FAIL_EXTRA_LOSS_PERMILLE);
+          a.orgPermille = Math.max(0, a.orgPermille - BREAKOUT_FAIL_EXTRA_LOSS_PERMILLE);
+          const extraStrLoss = prevStr - a.strengthPermille;
+          if (extraStrLoss > 0) {
+            const tmpl = BRIGADE_TEMPLATES[a.template];
+            const extraMen = Math.floor(
+              (tmpl.manpower * extraStrLoss * COMBAT_DEFINES.strLossManpowerSharePermille) / 1_000_000,
+            );
+            if (extraMen > 0) {
+              casRec.atkMen += extraMen;
+              adapter.addCasualties(a.owner, extraMen);
+            }
+            for (const req of tmpl.equipment) {
+              const eqLost = Math.floor(
+                (req.amount * extraStrLoss * COMBAT_DEFINES.strLossEquipmentSharePermille) / 1_000_000,
+              );
+              if (eqLost > 0) {
+                const rec = this.destroyedEq.get(a.owner) ?? {};
+                rec[req.type] = (rec[req.type] ?? 0) + eqLost;
+                this.destroyedEq.set(a.owner, rec);
+              }
+            }
+          }
+        }
+      }
+      if (breakoutFailedCount > 0) {
+        adapter.onDispatch?.(
+          'alert',
+          `突围受挫！${provName} 方向突围失利，${breakoutFailedCount} 旅蒙受额外 15% 损失`,
+          battle.attackerTag,
+        );
       }
       recordSummary(false, 0, 0);
       return;

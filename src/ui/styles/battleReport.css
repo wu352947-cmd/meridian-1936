@@ -578,3 +578,42 @@
   color: #DFB763;
   flex-shrink: 0;
 }
+
+/* Combat Batch B: Breakout button, encircled badge & hover card tag */
+.stack-act-btn.is-breakout {
+  background: linear-gradient(180deg, rgba(176, 58, 36, 0.9), rgba(128, 34, 20, 0.96));
+  border-color: #F0A358;
+  color: #FFF4DC;
+  font-weight: 700;
+}
+
+.stack-act-btn.is-breakout.is-active {
+  background: linear-gradient(180deg, rgba(212, 118, 32, 0.95), rgba(164, 62, 22, 0.98));
+  border-color: #FBE08B;
+  box-shadow: 0 0 0 1.5px rgba(251, 224, 139, 0.55);
+}
+
+.stack-enc-tag {
+  padding: 0 4px;
+  border-radius: 2px;
+  background: rgba(186, 46, 36, 0.34);
+  border: 1px solid #DF6656;
+  color: #FFD0C8;
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.odds-breakout-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(214, 130, 34, 0.3);
+  border: 1px solid #F2B54B;
+  color: #FDE5A4;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 700;
+  vertical-align: middle;
+}

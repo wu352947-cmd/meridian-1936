@@ -17,6 +17,7 @@ import {
   partitionCombatSlots,
 } from './combatMath';
 import type { BattleSlotUnitSnap, CombatUnitBreakdown, ProvinceBattleSnap } from './combatTypes';
+import { BREAKOUT_ATTACK_BONUS_PERMILLE } from './encirclementDefines';
 import type { EquipmentType } from './industryTypes';
 import type { NationModifiers } from './modifierTypes';
 import type { BrigadeSupplyEffect } from './supplyTypes';
@@ -30,6 +31,8 @@ export interface ActiveBattleState {
   startTick: number;
   fortLevelOverride?: number;
   attackerFromProv: Map<number, number>;
+  /** Attacking brigade IDs executing an encircled Breakout order (+25% attack, +15% fail loss). */
+  breakoutAttackerIds?: Set<number>;
   attackerFront: number[];
   attackerSupport: number[];
   attackerReserves: number[];
@@ -198,6 +201,8 @@ export function resolveBattleTick(
         : { multPermille: FIXED_SCALE, supplyValue: b.supplyValue, status: b.supplyStatus, noteZh: `S=${b.supplyValue} 正常` },
       weather: { multPermille: wfx.attackMultPermille, labelZh: wfx.labelZh, noteZh: wfx.noteZh },
       isNight,
+      breakoutBonusPermille:
+        isAttacking && battle.breakoutAttackerIds?.has(bid) ? BREAKOUT_ATTACK_BONUS_PERMILLE : undefined,
     });
     breakdowns.set(bid, bd);
     return bd;

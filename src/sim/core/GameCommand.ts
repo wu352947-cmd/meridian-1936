@@ -32,6 +32,7 @@ export type CommandType =
   | 'ASSIGN_BRIGADE_ARMY'
   | 'MARCH_BRIGADES'
   | 'MARCH_BRIGADES_VIA'
+  | 'ORDER_BREAKOUT'
   | 'UNLOCK_MANUAL_OVERRIDE'
   | 'BIND_FRONTLINE'
   | 'CLEAR_FRONTLINE'
@@ -183,6 +184,11 @@ export interface MarchBrigadesViaPayload {
   waypointProvIds: number[];
 }
 
+export interface OrderBreakoutPayload {
+  brigadeIds: number[];
+  targetProvId: number;
+}
+
 export interface UnlockManualOverridePayload {
   brigadeId: number;
 }
@@ -305,6 +311,7 @@ export type GameCommandPayload =
   | AssignBrigadeArmyPayload
   | MarchBrigadesPayload
   | MarchBrigadesViaPayload
+  | OrderBreakoutPayload
   | UnlockManualOverridePayload
   | BindFrontlinePayload
   | ClearFrontlinePayload
