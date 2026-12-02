@@ -32,3 +32,16 @@
 
 - **1936 中性合规几何国旗 SVG、首都版画剪影、陆战印章、后勤气候图标与方略橡胶印章**（[src/assets/flags/neutralFlags.ts](src/assets/flags/neutralFlags.ts)、[src/assets/landmarks/capitalLandmarks.ts](src/assets/landmarks/capitalLandmarks.ts)、[src/assets/icons/combatIcons.ts](src/assets/icons/combatIcons.ts)、[src/assets/icons/logisticsIcons.ts](src/assets/icons/logisticsIcons.ts)、[src/assets/icons/directiveStamps.ts](src/assets/icons/directiveStamps.ts)）：本项目 100% 原创纯几何 SVG 绘制（MIT / CC0）。德意志采用黑白红横三色配中心直臂铁十字（Balkenkreuz），意大利采用三色配萨伏依蓝盾（无束棒），苏联采用简化金星红旗，日本采用日之丸，西班牙国民派采用红-黄-红简旗（无鹰徽），维希行政区（`VIC`）采用三色配中性纹章金盾几何章（Batch 09 精校为完整金盾三色旗）；零领袖肖像，全仓库严禁任何纳粹卐字、SS 符文、束棒或旭日战旗。补给源星标、海港锚标、缺粮油桶警报、季节冰霜/泥渍纹理、外交 4px 边界内发光与宣战警戒斜纹及 20 枚国家方略几何印章全部由自绘矢量与程序化着色器生成。
 - **核心开源引擎与工具**：PixiJS v8 (MIT)、Preact & `@preact/signals` (MIT)、Vite (MIT)、Vitest (MIT)、TopoJSON Client (ISC)、Mapshaper (MPL-2.0，仅构建期离线编译使用)、Shapely / PyProj / Pillow / NumPy / SciPy / fontTools（仅离线地图与字体编译期使用）。
+
+---
+
+## 4. 1936 历史陆军编制参考出处（Historical OOB References）
+
+沙盘批 S1 的 1936-01-01 开局师级编制与 1936 年扩编事件仅引用下列公开历史资料及档案综述（完整逐项口径、URL 与 `verified` 核实标记见 [docs/OOB_SOURCES.md](docs/OOB_SOURCES.md)）：
+
+- **GER（德意志国）**：德文维基 *Aufrüstung der Wehrmacht*（Herbst 1935 与 Herbst 1936 编制综述，CC BY-SA 4.0）
+- **FRA（法兰西）**：B. H. Liddell Hart, *The Spectator*（1936-12-18，历史报刊文献）
+- **GBR（大不列颠）**：UK Parliament Hansard（1936-05-21，英国议会公开记录，Open Parliament Licence）及 British Military History（Regular Army 1930/1937 公开史料整理）
+- **SOV（苏维埃联盟）**：俄文维基 1936-01-01 红军步兵师总表（CC BY-SA 4.0）、RKKA.ru（RGVA ф.40442 оп.2а д.121 索引）及《哈桑湖之战》ОКДВА 1937-01-01 编成节选（均标 `verified: false` 待一手档案复核）
+- **POL（波兰）**：波兰文维基 *Wojsko Polskie (II RP)*（CC BY-SA 4.0）及 wp39.struktury.net *Wielkie jednostki kawalerii 1930–1936*
+- **ITA（意大利）**：Baldelli, Istituto del Nastro Azzurro / CESVAM（1934 巴伊斯特罗基陆军编制及 1936-06-02“特伦托”摩托化师组建史料）

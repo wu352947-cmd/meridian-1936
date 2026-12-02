@@ -626,11 +626,12 @@ export class SimEngine {
     this.seqNo += 1;
 
     // Batch 05/06/07: 6-hour tick land movement (with mud & low-supply modifiers), frontline dispatch & combat
-    const preStackCounts = countBrigadesByOwnerProv(this.army.getAllBrigades());
+    let preStackCounts: Map<string, number> | null = null;
     this.army.stepTick((tag) => this.getCombinedModifiers(tag).army_speed, {
       getController: this.combat.getController,
       getSupplyCap: (pid) => this.supply.getCap(pid),
       getMarchMultPermille: (b, toProvId) => {
+        if (!preStackCounts) preStackCounts = countBrigadesByOwnerProv(this.army.getAllBrigades());
         const n = preStackCounts.get(`${b.owner}:${b.provinceId}`) ?? 1;
         const supMult = evaluateSupplyEffect(this.supply.getSupply(b.provinceId), n, b.zeroSupplyTicks).speedMultPermille;
         const wxMult = getWeatherMarchMultPermille(toProvId, this.tick);
@@ -669,13 +670,14 @@ export class SimEngine {
       },
     });
 
-    const combatStackCounts = countBrigadesByOwnerProv(this.army.getAllBrigades());
+    let combatStackCounts: Map<string, number> | null = null;
     const combatChanged = this.combat.stepTick(this.tick, this.rng, this.army, {
       getModifiers: (tag) => this.getCombinedModifiers(tag),
       addCasualties: (tag, men) => this.manpower.addCasualties(tag, men),
       refundEquipment: (tag, eq, units) => this.industry.refundEquipment(tag, eq, units),
       onDispatch: (kind, textZh, focusTag) => this.pushDispatch(kind, textZh, focusTag),
       getSupplyEffect: (b) => {
+        if (!combatStackCounts) combatStackCounts = countBrigadesByOwnerProv(this.army.getAllBrigades());
         const n = combatStackCounts.get(`${b.owner}:${b.provinceId}`) ?? 1;
         return evaluateSupplyEffect(this.supply.getSupply(b.provinceId), n, b.zeroSupplyTicks);
       },

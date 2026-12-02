@@ -1,6 +1,6 @@
 # 《子午线 1936：碎裂大陆》（Meridian 1936）
 
-基于 **Vite + TypeScript (strict) + PixiJS v8 + Preact (`@preact/signals`) + Web Worker** 构建的 1936 欧洲历史大战略网页工程（当前已完成 **Batch 01–09** 全部系统及 **作战批 A & 作战批 B：亲率直令、单条战线/单箭头/推进坚守单按钮、真实被包围 6 天歼灭、即将合围割点预警、突围指令与口袋可视化**）。
+基于 **Vite + TypeScript (strict) + PixiJS v8 + Preact (`@preact/signals`) + Web Worker** 构建的 1936 欧洲历史大战略网页工程（当前已完成 **Batch 01–09**、**作战批 A & B** 及 **沙盘批 S1：1936-01-01 历史开局编制、集团军群—集团军—师司令部树、海外/远东账户与调回延迟、平时满编上限/总动员与 1936 扩编事件**）。
 
 ## 核心特性
 - **1936 欧洲参谋部亚麻制图（Batch 01）**：由公有领域 Natural Earth 经 LAEA 欧洲等积投影编译 **676 陆地省 + 62 海区**，GPU LUT 片元着色器 + 4 级语义缩放 LOD + 沿国土主脊贝塞尔弯曲国名 + O(1) 像素拾取。
@@ -16,6 +16,7 @@
 - **外交矩阵、欧洲危机度、宣战连锁预览与两轮制和约大会（Batch 09）**：构建稀疏双边关系矩阵 `[-100, +100]`、三大阵营（协约同盟/中欧钢铁同盟/东方共同体，并支持法国小协约/波兰海间联邦自建阵营）、欧洲危机度阀门（开局 5%、25%/50%/75% 宪政门槛、通牒 +8%、大国宣战 +20%、和平年回落 -2%）与全部 8 项外交行动（派驻使团、互不侵犯及 60 日撕毁公示、军事通行且严禁借道中立国越境攻敌、独立担保履约 +10% 动员/背弃 -20% 凝聚、战略禁运切断贸易、月度租借军需、阵营邀约/入盟、30/60 天最后通牒）；全透明确定性 AI 接受评分拆解（`SWI/SWE/TUR/IRE` 永久中立定力 `+120`）；核心 VP 投降公式 `T_cap = clamp(0.20 - 0.15*(Cohesion-0.50), 0.08, 0.35)`、流亡军管与末位主要大国投降触发行政工业区两轮制善后和约大会（吞并/附庸/解放/五年 20% 民工赔款，严格积分守恒与零内陆飞地连通约束，签字后自动触发 `CurvedLabelLayer.rebuildAffected()` 重绘新版图国名）及 1945 终局 `S/A/B/C` 统帅评级册；实装 `[F2 外交抽屉]`、点击外国领土自动打开外交与 4px 朱砂边界发光、`M4` 外交阵营透镜（含 `?cb=1` 色盲安全色表）、`DeclareWarPreviewModal`（目标红斜纹 + 担保/盟友琥珀虚线）、`PeaceConferenceModal` 与 `VictoryLedgerModal`。
 - **作战批 A：亲率直令、路线预览、进攻预估与战报卡（Combat Batch A）**：左键点选己方军牌即高亮邻省（绿=可进、红=可攻），选中后左键直接下令（保留右键），远处目标先显虚线路线与精确预计天数、再点确认；`Shift+左键` 追加多段途经点（确定性 `MARCH_BRIGADES_VIA`）；同省叠内逐旅勾选、双击军牌选同类型、`S` 对半拆分与同省拖放/按钮合并、`Ctrl+1…9` 编组存取与双击跳镜头；亲率旅带金锁与进度环并支持一键“归队”且停留照常积累筹备/堑壕；悬停可攻敌省弹出定性分档评估卡（大优/优势/均势/劣势/大劣 + 2–3 条主因，自动避让军牌与战斗印章）；战斗结束弹出 3 行战报卡（点击可展开战地简报明细）、进行中战斗显示实时双色组织度条，≥2 向进攻呈现全图可见的墨色朱砂弧形钳形箭头与“N向夹击 · 宽度 +X/+Y”印章。
 - **作战批 B：单条战线、真正合围、割点预警与突围（Combat Batch B）**：每个集团军严格收敛为 1 条连续深墨粗带战线（主色细描边区分，无多色叠线与沿线斜标签）+ 1 根进攻箭头（中段水平避让小铭牌）+ 集团军卡「推进 / 坚守」单切换按钮与「托管 N / 亲率 M」计数（附 v2 存档迁移）；实装集中常量 `encirclementDefines.ts` 驱动的真实被围状态（每日 −3% 组织度且禁自然恢复、满 6 天或组织度归零无路可退投降/覆灭并缴获 15% 装备、脱离立即清零，生成 3 行歼灭战报卡）；每日 O(V+E) 确定性 Tarjan 割点扫描触发即将合围预警（缺口省琥珀脉冲高亮 + 地图/电报提示 + AI 加固/撤出响应）；被围叠支持 `ORDER_BREAKOUT` 突围指令（攻击 +25%、胜则脱困、败则额外损 15%，复用邻省高亮与含“突围 +25%”预估卡）；升级口袋斜纹墨线填充、朱砂粗虚线外环、攻防双视角倒计时徽章与军牌“围”角标/组织度红条。
+- **沙盘批 S1：1936-01-01 历史开局编制与师级司令部树（Sandbox Batch S1）**：引入 `集团军群 → 集团军（≤8 师）→ 师 → 旅` 四级指挥体系（旅仍是战斗原子，战斗公式不变）与 **31 国 567 旅** 1936-01-01 历史开局编制（德 24+3+2 且莱茵兰非军事区零驻军/禁入、法 20+4+1 + 5 师海外账户、英 5+1 + 海外正规人力账户、苏欧 73+5 + 远东 OKDVA 账户、波 30+13、意 31+3+4、其余 25 国两两成师，未核实项均标 `verified:false` 并详见 [docs/OOB_SOURCES.md](docs/OOB_SOURCES.md)）；实装平时满编上限（现役 850‰ / 混合基干 600‰ / 领土 350‰，交战或 `TRIGGER_GENERAL_MOBILIZATION` 总动员解除至 1000‰）、海外/远东 `RECALL_OVERSEAS_DIVISION` 延迟调回、1936-06-02 意大利“特伦托”摩托化师与 1936-10-01 德国秋季 `+12` 基干步兵师扩编事件；地图左键默认选中整师（同师双旅扇出高亮、全师下令与整师归队，`Alt+左键` 单旅微操），F6 陆军抽屉新增「序列」树与海外驻军卡，升级存档迁移至 `SAVE_SCHEMA_VERSION = 3`（v2→v3 自动两两成师且不降满编）。详情见 [docs/PROGRESS_SANDBOX_S1.md](docs/PROGRESS_SANDBOX_S1.md)。
 - **开源合规与字体子集**：霞鹜文楷屏幕阅读版、思源黑体、JetBrains Mono、Cinzel（均为 SIL OFL 1.1）按字符集子集化为 WOFF2；全部资产登记于 [CREDITS.md](CREDITS.md) 与 `public/assets/ASSET_LICENSES.json`。
 
 ## 快速运行
@@ -37,7 +38,7 @@ npm test
 ```
 
 ## 陆军微操、快捷键与调试 URL 协议
-- **亲率直令与路线**：左键点军牌选中并高亮邻省（绿可进 / 红可攻）→ 左键点邻省直令（右键完全保留）；点远处省预览虚线路线与“约 N 天”，再点同一省确认；`Shift+左键` 追加途经点（松开后点终点或末途经点确认）；点海洋/非法省取消选择；选中亲率旅可点“归队”清除手操锁回战线托管。
+- **亲率直令与路线**：左键点军牌默认选中**整个师**（双旅扇出高亮、全师统一行军/进攻与归队；`Alt+左键` 选中单旅独立手操）并高亮邻省（绿可进 / 红可攻）→ 左键点邻省直令（右键完全保留）；点远处省预览虚线路线与“约 N 天”，再点同一省确认；`Shift+左键` 追加途经点（松开后点终点或末途经点确认）；点海洋/非法省取消选择；选中亲率师/旅可点“归队”清除手操锁回战线托管。
 - **选旅、拆分/合并与编组**：左下展开清单勾选单旅，双击军牌选同省同兵种，`Shift+拖拽` 框选；按 `S` 或点“拆分(S)”按旅数对半拆分为两组；将同省一叠拖到另一叠上或点“合并”并入同一集团军；`Ctrl+1…9` 保存编组、`1…9` 调出编组、双击数字键镜头跳至该组。
 - **时间控制（主界面）**：`Space` 暂停 / 继续，`Alt+1…4` 或 `[` / `]` 切换 `1×–4×` 倍速（未绑定编组时 `1–4` 亦可直接调速）
 - **参谋卷宗（主界面）**：`F1` 方略 / `F2` 外交 / `F3` 军工 / `F4` 科技 / `F5` 占领补给 / `F6` 集团军
@@ -56,6 +57,7 @@ npm test
   - 外交矩阵、宣战连锁预览、和约大会与终局评级调试：`?autotest=1&scenario=1936&country=GER&mapmode=diplomacy&date=1939-09-01&previewDeclareWar=POL`、`?autotest=1&mockPeaceConference=allies_win`、`?autotest=1&scenario=1936&country=GBR&date=1938-10-01&crisis=45&panel=diplomacy&diploTarget=SWI&hoverDiploAction=invite_faction`、`?autotest=1&scenario=1936&country=FRA&date=1939-09-05&mapmode=diplomacy` 或 `?autotest=1&scenario=1936&country=GBR&mockVictoryLedger=1`
   - 作战批 A（亲率路线预览、进攻预估、3 行战报卡、钳形与拆分编组）调试：`?autotest=1&country=GER&mockWar=GER_POL_HOLD&tick=24&selectStackProv=245&waypoints=388&previewMoveTo=384`、`?autotest=1&country=GER&mockWar=GER_POL_HOLD&tick=24&selectStackProv=245&hoverAttack=390`、`?autotest=1&country=GER&demoBattleReport=1`、`?autotest=1&country=GER&demoPincer=1` 或 `?autotest=1&country=GER&demoSplitGroups=1`
   - 作战批 B（1939-09 单条战线/推进坚守、合围预警、被围倒计时、突围与 6 天歼灭）调试：`?autotest=1&country=GER&date=1939-09-02&mockWar=GER_POL_HOLD&armyPosture=advance,hold&hideTicker=1`、`?autotest=1&country=GER&date=1939-09-01&demoEncircleWarning=1`、`?autotest=1&country=POL&date=1939-09-01&mockWar=GER_POL_POCKET&encircleDays=3`、`?autotest=1&country=POL&date=1939-09-01&demoBreakout=1&encircleDays=3&hoverAttack=403` 或 `?autotest=1&country=GER&date=1939-09-01&demoEncircleWipeout=1`
+  - 沙盘批 S1（1936-01-01 历史开局序列、整师选中、海外/远东账户调回与 1936-10 德国扩编）调试：`?autotest=1&scenario=1936&country=GER&panel=army&subtab=oob&hideTicker=1`、`?autotest=1&scenario=1936&country=GER&selectDivision=1&previewMoveTo=216&hideTicker=1`、`?autotest=1&scenario=1936&country=SOV&panel=army&subtab=oob&demoRecall=1&tick=12&hideTicker=1` 或 `?autotest=1&scenario=1936&country=GER&date=1936-10-15&panel=army&subtab=oob&hideTicker=1`
   - 地图与视角调试：`?autotest=1&mapmode=political|terrain|supply|diplomacy|industry|air_sea&cb=1&cam=x,y,zoom&selectProv=<id>&hoverProv=<id>&selectBattle=<provId>`
 - **无头截图（SwiftShader 1440×900）**：
   ```bash

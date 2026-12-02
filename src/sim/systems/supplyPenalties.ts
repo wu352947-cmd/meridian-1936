@@ -114,9 +114,25 @@ export function stepBrigadeSupplyTick(
   brigades: readonly BrigadeState[],
   hooks: AttritionHooks,
 ): void {
-  const stackCounts = countBrigadesByOwnerProv(brigades);
+  const ownerCode = new Map<string, number>();
+  let nextOwnerCode = 1;
+  const stackCounts = new Map<number, number>();
+  const codes = new Int32Array(brigades.length);
 
-  for (const b of brigades) {
+  for (let i = 0; i < brigades.length; i++) {
+    const b = brigades[i]!;
+    let oc = ownerCode.get(b.owner);
+    if (oc === undefined) {
+      oc = nextOwnerCode++;
+      ownerCode.set(b.owner, oc);
+    }
+    const key = (oc << 12) | (b.provinceId & 0xfff);
+    codes[i] = key;
+    stackCounts.set(key, (stackCounts.get(key) ?? 0) + 1);
+  }
+
+  for (let i = 0; i < brigades.length; i++) {
+    const b = brigades[i]!;
     const s = hooks.getSupply(b.provinceId);
     if (s === 0) {
       b.zeroSupplyTicks = Math.min(999, b.zeroSupplyTicks + 1);
@@ -124,8 +140,15 @@ export function stepBrigadeSupplyTick(
       b.zeroSupplyTicks = 0;
     }
 
-    const n = stackCounts.get(`${b.owner}:${b.provinceId}`) ?? 1;
-    const eff = evaluateSupplyEffect(s, n, b.zeroSupplyTicks);
+    const n = stackCounts.get(codes[i]!) ?? 1;
+    const clampedS = clampInt(Math.trunc(s), 0, SUPPLY_DEFINES.maxSupply);
+    if (clampedS >= SUPPLY_DEFINES.lowSupplyThreshold && n <= calcSupplyCap(clampedS)) {
+      b.supplyStatus = 'ok';
+      b.supplyValue = clampedS;
+      continue;
+    }
+
+    const eff = evaluateSupplyEffect(clampedS, n, b.zeroSupplyTicks);
     b.supplyStatus = eff.status;
     b.supplyValue = eff.supplyValue;
 
