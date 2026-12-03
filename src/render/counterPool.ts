@@ -13,7 +13,7 @@ export const COUNT_STYLE = new TextStyle({
 });
 export const L0_COUNT_STYLE = new TextStyle({
   fontFamily: 'MeridianMono, "JetBrains Mono", monospace',
-  fontSize: 10.5,
+  fontSize: 9.8,
   fontWeight: '700',
   fill: '#F5EDE0',
 });

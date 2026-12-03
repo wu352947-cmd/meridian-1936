@@ -17,7 +17,7 @@ import {
 } from './counterArtLod';
 
 const CARD_FRAME = new Rectangle(-30, -20, 60, 40);
-const L0_FRAME = new Rectangle(-48, -20, 96, 40);
+const L0_FRAME = new Rectangle(-58, -20, 116, 40);
 const MAX_CACHE_ENTRIES = 256;
 
 export interface CardTextureKeySpec {

@@ -10,7 +10,7 @@ import type { ArmyPosture } from '../sim/systems/armyTypes';
 import type { SupplyStatus } from '../sim/systems/supplyTypes';
 import { drawMiniFlag, hexToInt, type CounterRelation } from './counterArt';
 
-export const L0_BADGE_W = 86;
+export const L0_BADGE_W = 108;
 export const L0_BADGE_H = 30;
 
 export interface L0BadgeDrawSpec {

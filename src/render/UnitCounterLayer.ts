@@ -490,7 +490,7 @@ export class UnitCounterLayer {
         supplyStatus: box.supplyStatus, posture: box.posture,
         selected: box.selected, inCombat: box.inCombat,
       });
-      setPooledMainText(node, box.countLabel, 'l0', 2, -3.5);
+      setPooledMainText(node, box.countLabel, 'l0', 1, -3.5);
       const pStr = box.posture === 'advance' ? '推' : '守';
       const pTxt = ensureOptionalText(node, 'postureTxt', L0_POSTURE_STYLE, pStr);
       if (node.lastPostureText !== pStr) { node.lastPostureText = pStr; pTxt.text = pStr; }
