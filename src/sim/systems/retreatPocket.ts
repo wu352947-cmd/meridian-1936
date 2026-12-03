@@ -65,15 +65,24 @@ export function findRetreatProvince(
   return null;
 }
 
+export interface CapturedGenBatch {
+  eqType: EquipmentType;
+  units: number;
+  rawGenIndex: number;
+}
+
 export interface WipeoutLootSummary {
   manpowerLost: number;
   equipmentCaptured: Partial<Record<EquipmentType, number>>;
+  /** Sandbox S4: per-brigade captured equipment tagged with floor(eqGenMilli / 1000). */
+  equipmentCapturedByGen: CapturedGenBatch[];
 }
 
 /** Calculate 100% remaining manpower loss & 15% full-template equipment capture for encircled brigades. */
 export function computeEncirclementWipeout(brigades: readonly BrigadeState[]): WipeoutLootSummary {
   let manpowerLost = 0;
   const equipmentCaptured: Partial<Record<EquipmentType, number>> = {};
+  const equipmentCapturedByGen: CapturedGenBatch[] = [];
 
   for (const b of brigades) {
     const tmpl = BRIGADE_TEMPLATES[b.template];
@@ -82,10 +91,12 @@ export function computeEncirclementWipeout(brigades: readonly BrigadeState[]): W
       const capUnits = Math.floor((req.amount * COMBAT_DEFINES.encirclementCapturePermille) / 1000);
       if (capUnits > 0) {
         equipmentCaptured[req.type] = (equipmentCaptured[req.type] ?? 0) + capUnits;
+        const rawGenIndex = Math.floor(Math.max(0, b.eqGenMilli?.[req.type] ?? 0) / 1000);
+        equipmentCapturedByGen.push({ eqType: req.type, units: capUnits, rawGenIndex });
       }
     }
   }
-  return { manpowerLost, equipmentCaptured };
+  return { manpowerLost, equipmentCaptured, equipmentCapturedByGen };
 }
 
 /**

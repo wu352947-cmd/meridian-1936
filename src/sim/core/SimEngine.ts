@@ -808,7 +808,8 @@ export class SimEngine {
     const combatChanged = this.combat.stepTick(this.tick, this.rng, this.army, {
       getModifiers: (tag) => this.getCombinedModifiers(tag),
       addCasualties: (tag, men) => this.manpower.addCasualties(tag, men),
-      refundEquipment: (tag, eq, units) => this.industry.refundEquipment(tag, eq, units),
+      refundEquipment: (tag, eq, units, genIndex) => this.industry.refundEquipment(tag, eq, units, genIndex ?? 0),
+      getMaxUnlockedGen: (tag, eq) => this.industry.getLineMaxUnlockedGen(tag, eq),
       equipmentGenerationsEnabled: this.rules.equipmentGenerations,
       onDispatch: (kind, textZh, focusTag) => this.pushDispatch(kind, textZh, focusTag),
       getSupplyEffect: (b) => {
@@ -955,7 +956,9 @@ export class SimEngine {
     this.combat.stepDailyEncirclement(this.tick, this.army, {
       getModifiers: (tag) => this.getCombinedModifiers(tag),
       addCasualties: (tag, men) => this.manpower.addCasualties(tag, men),
-      refundEquipment: (tag, eq, units) => this.industry.refundEquipment(tag, eq, units),
+      refundEquipment: (tag, eq, units, genIndex) => this.industry.refundEquipment(tag, eq, units, genIndex ?? 0),
+      getMaxUnlockedGen: (tag, eq) => this.industry.getLineMaxUnlockedGen(tag, eq),
+      equipmentGenerationsEnabled: this.rules.equipmentGenerations,
       onDispatch: (kind, textZh, focusTag) => this.pushDispatch(kind, textZh, focusTag),
       onControllerChanged: (provId, newCtrl, t) => {
         const vp = Math.max(1, getSimProvince(provId)?.vp ?? 1);

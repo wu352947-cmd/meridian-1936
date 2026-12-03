@@ -3,9 +3,11 @@
  * 6-Hour Battle State Machine, Retreat, Encirclement Wipeout & Daily Pocket Scanning.
  * Pure TypeScript — zero DOM/PIXI dependencies.
  */
+import { clampInt, FIXED_SCALE } from '../core/FixedMath';
 import type { SeededRng } from '../core/SeededRng';
 import { BRIGADE_TEMPLATES } from '../data/brigadeTemplates';
 import { COMBAT_DEFINES } from '../data/combatDefines';
+import { getEquipmentGenList, getMaxGenIndex } from '../data/equipmentGenerations';
 import { getSimProvince, SIM_PROVINCES } from '../data/provinces1936';
 import { assignBrigadePath } from './armyMovement';
 import type { ArmySystem } from './armySystem';
@@ -34,7 +36,8 @@ import type { BrigadeSupplyEffect } from './supplyTypes';
 export interface CombatTickAdapter {
   getModifiers: (tag: string) => Readonly<NationModifiers>;
   addCasualties: (tag: string, men: number) => void;
-  refundEquipment: (tag: string, eqType: EquipmentType, units: number) => void;
+  refundEquipment: (tag: string, eqType: EquipmentType, units: number, genIndex?: number) => void;
+  getMaxUnlockedGen?: (tag: string, eqType: EquipmentType) => number;
   onDispatch?: (kind: 'info' | 'alert', textZh: string, focusTag?: string) => void;
   getSupplyEffect?: (b: BrigadeState) => BrigadeSupplyEffect;
   onControllerChanged?: (provId: number, newController: string, tick: number) => void;
@@ -62,6 +65,7 @@ export class LandCombatSystem {
   private recentBattleResults: BattleResultSummary[] = [];
   private battleCasualties = new Map<number, { atkMen: number; defMen: number }>();
   private destroyedEq = new Map<string, Partial<Record<EquipmentType, number>>>();
+  private destroyedEqByGen = new Map<string, Partial<Record<EquipmentType, number[]>>>();
   private nextBattleId = 1;
   private nextWipeoutId = 1;
   private nextResultId = 1;
@@ -84,6 +88,7 @@ export class LandCombatSystem {
     this.recentBattleResults = [];
     this.battleCasualties.clear();
     this.destroyedEq.clear();
+    this.destroyedEqByGen.clear();
     this.nextBattleId = 1;
     this.nextWipeoutId = 1;
     this.nextResultId = 1;
@@ -369,10 +374,8 @@ export class LandCombatSystem {
           },
           getSupplyEffect: adapter.getSupplyEffect,
           equipmentGenerationsEnabled: adapter.equipmentGenerationsEnabled,
-          recordEquipmentLoss: (tag, eq, u) => {
-            const rec = this.destroyedEq.get(tag) ?? {};
-            rec[eq] = (rec[eq] ?? 0) + u;
-            this.destroyedEq.set(tag, rec);
+          recordEquipmentLoss: (tag, eq, u, eqGenMilli) => {
+            this.recordEquipmentLossInternal(tag, eq, u, adapter.equipmentGenerationsEnabled !== false ? (eqGenMilli ?? 0) : 0);
           },
         });
         changed = true;
@@ -489,9 +492,8 @@ export class LandCombatSystem {
                 (req.amount * extraStrLoss * COMBAT_DEFINES.strLossEquipmentSharePermille) / 1_000_000,
               );
               if (eqLost > 0) {
-                const rec = this.destroyedEq.get(a.owner) ?? {};
-                rec[req.type] = (rec[req.type] ?? 0) + eqLost;
-                this.destroyedEq.set(a.owner, rec);
+                const gm = adapter.equipmentGenerationsEnabled !== false ? (a.eqGenMilli?.[req.type] ?? 0) : 0;
+                this.recordEquipmentLossInternal(a.owner, req.type, eqLost, gm);
               }
             }
           }
@@ -526,9 +528,7 @@ export class LandCombatSystem {
     } else if (defenders.length > 0) {
       const loot = computeEncirclementWipeout(defenders);
       adapter.addCasualties(battle.defenderTag, loot.manpowerLost);
-      for (const [eq, units] of Object.entries(loot.equipmentCaptured)) {
-        if (units && units > 0) adapter.refundEquipment(battle.attackerTag, eq as EquipmentType, units);
-      }
+      this.creditCapturedLoot(battle.attackerTag, loot.equipmentCapturedByGen, adapter);
       for (const d of defenders) army.removeBrigade(d.id);
       const ev: WipeoutEvent = {
         id: this.nextWipeoutId++,
@@ -637,9 +637,7 @@ export class LandCombatSystem {
       const loot = computeEncirclementWipeout(doomed);
       adapter.addCasualties(pocket.owner, loot.manpowerLost);
       if (victorTag) {
-        for (const [eq, units] of Object.entries(loot.equipmentCaptured)) {
-          if (units && units > 0) adapter.refundEquipment(victorTag, eq as EquipmentType, units);
-        }
+        this.creditCapturedLoot(victorTag, loot.equipmentCapturedByGen, adapter);
       }
 
       const maxDays = doomed.reduce((m, d) => Math.max(m, d.encircledDays), 0);
@@ -791,8 +789,63 @@ export class LandCombatSystem {
     return this.warnings;
   }
 
+  private recordEquipmentLossInternal(tag: string, eq: EquipmentType, units: number, eqGenMilli: number): void {
+    if (units <= 0) return;
+    const rec = this.destroyedEq.get(tag) ?? {};
+    rec[eq] = (rec[eq] ?? 0) + units;
+    this.destroyedEq.set(tag, rec);
+
+    const len = getEquipmentGenList(eq).length;
+    const maxMilli = (len - 1) * FIXED_SCALE;
+    const clamped = clampInt(Math.trunc(eqGenMilli), 0, maxMilli);
+    const lo = Math.floor(clamped / FIXED_SCALE);
+    const frac = clamped - lo * FIXED_SCALE;
+    const byTag = this.destroyedEqByGen.get(tag) ?? {};
+    const arr = byTag[eq] ?? new Array<number>(len).fill(0);
+    if (frac === 0 || lo >= len - 1) {
+      arr[lo] = (arr[lo] ?? 0) + units;
+    } else {
+      const hiUnits = Math.floor((units * frac + (FIXED_SCALE >> 1)) / FIXED_SCALE);
+      const loUnits = units - hiUnits;
+      arr[lo] = (arr[lo] ?? 0) + loUnits;
+      arr[lo + 1] = (arr[lo + 1] ?? 0) + hiUnits;
+    }
+    byTag[eq] = arr;
+    this.destroyedEqByGen.set(tag, byTag);
+  }
+
+  private creditCapturedLoot(
+    victorTag: string,
+    batches: readonly { eqType: EquipmentType; units: number; rawGenIndex: number }[],
+    adapter: CombatTickAdapter,
+  ): void {
+    const useEqGen = adapter.equipmentGenerationsEnabled !== false;
+    for (let i = 0; i < batches.length; i++) {
+      const batch = batches[i]!;
+      if (batch.units <= 0) continue;
+      if (!useEqGen) {
+        adapter.refundEquipment(victorTag, batch.eqType, batch.units, 0);
+        continue;
+      }
+      const maxSpec = getMaxGenIndex(batch.eqType);
+      const maxUnlocked = adapter.getMaxUnlockedGen ? adapter.getMaxUnlockedGen(victorTag, batch.eqType) : maxSpec;
+      const cappedGen = clampInt(batch.rawGenIndex, 0, Math.min(maxSpec, maxUnlocked + 1));
+      adapter.refundEquipment(victorTag, batch.eqType, batch.units, cappedGen);
+    }
+  }
+
   getDestroyedEquipment(tag: string): Partial<Record<EquipmentType, number>> {
     return { ...(this.destroyedEq.get(tag) ?? {}) };
+  }
+
+  getDestroyedEquipmentByGen(tag: string): Partial<Record<EquipmentType, number[]>> {
+    const src = this.destroyedEqByGen.get(tag);
+    if (!src) return {};
+    const out: Partial<Record<EquipmentType, number[]>> = {};
+    for (const [k, arr] of Object.entries(src)) {
+      if (arr) out[k as EquipmentType] = arr.slice();
+    }
+    return out;
   }
 
   getActiveBattles(): ActiveBattleState[] {

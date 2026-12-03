@@ -56,7 +56,7 @@ export interface BattleStepContext {
   getArmy: (id: number) => ArmyState | undefined;
   getModifiers: (tag: string) => Readonly<NationModifiers>;
   addCasualties: (tag: string, men: number) => void;
-  recordEquipmentLoss: (tag: string, eqType: EquipmentType, units: number, genIndex?: number) => void;
+  recordEquipmentLoss: (tag: string, eqType: EquipmentType, units: number, eqGenMilli?: number) => void;
   getSupplyEffect?: (b: BrigadeState) => BrigadeSupplyEffect;
   equipmentGenerationsEnabled?: boolean;
 }
@@ -252,7 +252,9 @@ export function resolveBattleTick(
         if (menLost > 0) ctx.addCasualties(b.owner, menLost);
         for (const req of tmpl.equipment) {
           const eqLost = Math.floor((req.amount * actualLoss * COMBAT_DEFINES.strLossEquipmentSharePermille) / 1_000_000);
-          if (eqLost > 0) ctx.recordEquipmentLoss(b.owner, req.type, eqLost);
+          if (eqLost > 0) {
+            ctx.recordEquipmentLoss(b.owner, req.type, eqLost, useEqGen ? (b.eqGenMilli?.[req.type] ?? 0) : 0);
+          }
         }
       }
     }

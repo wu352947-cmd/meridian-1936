@@ -103,7 +103,7 @@ export interface AttritionHooks {
   getSupply: (provId: number) => number;
   /** Returns winter attrition multiplier in permille (1000 normal, 2000 severe winter, 1500 cold-resistant). */
   getAttritionMultPermille: (provId: number, ownerTag: string, template: BrigadeState['template']) => number;
-  onEquipmentLost?: (tag: string, eqType: EquipmentType, units: number) => void;
+  onEquipmentLost?: (tag: string, eqType: EquipmentType, units: number, eqGenMilli?: number) => void;
 }
 
 // Reusable workspace for zero-GC 6-hour supply stacking pass
@@ -254,7 +254,7 @@ export function stepBrigadeSupplyTick(
       if (actualDrop > 0 && hooks.onEquipmentLost) {
         for (const req of tmpl.equipment) {
           const eqLost = Math.floor((req.amount * actualDrop) / FIXED_SCALE);
-          if (eqLost > 0) hooks.onEquipmentLost(b.owner, req.type, eqLost);
+          if (eqLost > 0) hooks.onEquipmentLost(b.owner, req.type, eqLost, b.eqGenMilli?.[req.type] ?? 0);
         }
       }
     }
