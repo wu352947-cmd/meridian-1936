@@ -7,6 +7,12 @@ import { Container, Graphics, Rectangle, Sprite, Text, TextStyle, type Renderer,
 import { BATTLE_SEAL_SVG_SIZE, CROSSED_BAYONET_RIFLES_SVG } from '../assets/icons/combatIcons';
 import { computePincerWidthBonus } from '../sim/systems/battleSummaryHelper';
 import type { ProvinceBattleSnap } from '../sim/systems/combatTypes';
+import {
+  clusterBattleSeals,
+  isBattleSealPinned,
+  type BattleScreenItem,
+  type ClusterHoverBounds,
+} from './battleSealDeclutter';
 import { LOD_THRESHOLDS } from './lodDefines';
 import type { EuropeMapMeta, ProvinceRecord } from '../types/map';
 
@@ -58,6 +64,7 @@ function overlapArea(a: ScreenBox, b: ScreenBox, pad = 0): number {
 }
 
 interface StampHitBox { battle: ProvinceBattleSnap; sx: number; sy: number; r: number }
+export interface ClusterHitBox { key: string; battles: ProvinceBattleSnap[]; sx: number; sy: number; r: number }
 
 export class CombatBubbleLayer {
   readonly root = new Container();
@@ -74,8 +81,14 @@ export class CombatBubbleLayer {
   private playerTag = 'GER';
   private colorblind = false;
   private selectedProvId: number | null = null;
+  private selectedBrigadeIds: ReadonlySet<number> = new Set();
+  private selectedUnitProvIds: ReadonlySet<number> = new Set();
   private hitBoxes: StampHitBox[] = [];
   private baseHitCoords: Array<[number, number]> = [];
+  private clusterHitBoxes: ClusterHitBox[] = [];
+  private baseClusterCoords: Array<[number, number]> = [];
+  private hoveredClusterKey: string | null = null;
+  private expandedHoverBounds: ClusterHoverBounds | null = null;
   private avoidCounters: readonly ScreenBox[] = [];
   private countersByProv: ReadonlyMap<number, CounterAnchor[]> = new Map();
   private avoidLabels: readonly ScreenBox[] = [];
@@ -113,10 +126,18 @@ export class CombatBubbleLayer {
     this.avoidLabels = labelBoxes;
   }
 
-  setData(battles: ProvinceBattleSnap[], playerTag: string, selectedProvId: number | null): void {
+  setData(
+    battles: ProvinceBattleSnap[],
+    playerTag: string,
+    selectedProvId: number | null,
+    selectedBrigadeIds?: ReadonlySet<number>,
+    selectedUnitProvIds?: ReadonlySet<number>,
+  ): void {
     this.battles = battles;
     this.playerTag = playerTag;
     this.selectedProvId = selectedProvId;
+    this.selectedBrigadeIds = selectedBrigadeIds ?? new Set();
+    this.selectedUnitProvIds = selectedUnitProvIds ?? new Set();
     this.dataDirty = true;
     this.rebuild();
   }
@@ -143,6 +164,12 @@ export class CombatBubbleLayer {
           hb.sx = Math.round(base[0] + dxScreen);
           hb.sy = Math.round(base[1] + dyScreen);
         }
+        for (let i = 0; i < this.clusterHitBoxes.length; i++) {
+          const base = this.baseClusterCoords[i]!;
+          const cb = this.clusterHitBoxes[i]!;
+          cb.sx = Math.round(base[0] + dxScreen);
+          cb.sy = Math.round(base[1] + dyScreen);
+        }
         return;
       }
     }
@@ -158,8 +185,47 @@ export class CombatBubbleLayer {
     return null;
   }
 
+  hitTestCluster(sx: number, sy: number): ClusterHitBox | null {
+    if (!this.root.visible) return null;
+    for (let i = this.clusterHitBoxes.length - 1; i >= 0; i--) {
+      const c = this.clusterHitBoxes[i]!;
+      if (Math.abs(sx - c.sx) <= 28 && sy >= c.sy - 22 && sy <= c.sy + 32) return c;
+    }
+    return null;
+  }
+
+  setHoverScreenPoint(sx: number | null, sy: number | null): boolean {
+    if (!this.root.visible || sx === null || sy === null) {
+      if (this.hoveredClusterKey !== null) {
+        this.hoveredClusterKey = null;
+        this.expandedHoverBounds = null;
+        this.dataDirty = true;
+        this.rebuild();
+        return true;
+      }
+      return false;
+    }
+    const direct = this.hitTestCluster(sx, sy);
+    let nextKey: string | null = direct ? direct.key : null;
+    if (!nextKey && this.hoveredClusterKey && this.expandedHoverBounds) {
+      const b = this.expandedHoverBounds;
+      if (sx >= b.minX && sx <= b.maxX && sy >= b.minY && sy <= b.maxY) {
+        nextKey = this.hoveredClusterKey;
+      }
+    }
+    if (nextKey === this.hoveredClusterKey) return false;
+    this.hoveredClusterKey = nextKey;
+    this.dataDirty = true;
+    this.rebuild();
+    return true;
+  }
+
   getPlacedScreenBoxes(): ScreenBox[] {
-    return this.hitBoxes.map((h) => [h.sx - 24, h.sy - 21, h.sx + 24, h.sy + 37]);
+    const out: ScreenBox[] = this.hitBoxes.map((h) => [h.sx - 24, h.sy - 21, h.sx + 24, h.sy + 37]);
+    for (const c of this.clusterHitBoxes) {
+      out.push([c.sx - 26, c.sy - 22, c.sx + 26, c.sy + 30]);
+    }
+    return out;
   }
 
   private toScreen(wx: number, wy: number): [number, number] {
@@ -411,6 +477,9 @@ export class CombatBubbleLayer {
     this.tetherG.clear();
     this.hitBoxes = [];
     this.baseHitCoords = [];
+    this.clusterHitBoxes = [];
+    this.baseClusterCoords = [];
+    this.expandedHoverBounds = null;
     if (!this.root.visible || this.battles.length === 0) {
       for (let i = 0; i < this.activeSeals; i++) {
         const n = this.sealPool[i];
@@ -432,16 +501,96 @@ export class CombatBubbleLayer {
       if (!uniqueByProv.has(bt.provinceId)) uniqueByProv.set(bt.provinceId, bt);
     }
     const sorted = [...uniqueByProv.values()].sort((a, b) => a.provinceId - b.provinceId);
+    const screenItems: BattleScreenItem[] = [];
+    for (const battle of sorted) {
+      const p = this.provById.get(battle.provinceId);
+      if (!p) continue;
+      const [px, py] = this.toScreen(p.cx, p.cy);
+      if (px < -72 || px > vw + 72 || py < -72 || py > vh + 72) continue;
+      const pinned = isBattleSealPinned(
+        battle,
+        this.playerTag,
+        this.selectedProvId,
+        this.selectedBrigadeIds,
+        this.selectedUnitProvIds,
+      );
+      screenItems.push({ battle, px, py, pinned });
+    }
+
+    const decluttered = clusterBattleSeals(screenItems, {
+      zoom,
+      hoveredClusterKey: this.hoveredClusterKey,
+    });
+    this.expandedHoverBounds = decluttered.expandedHoverBounds;
+    if (!decluttered.expandedHoverBounds && this.hoveredClusterKey !== null) {
+      this.hoveredClusterKey = null;
+    }
+
     let sealIdx = 0;
 
-    for (const battle of sorted) {
+    for (const entry of decluttered.entries) {
+      if (entry.kind === 'cluster') {
+        const [cx, cy] = this.pickSidePosition(-1, entry.sx, entry.sy, placedBoxes, false);
+        const rScale = isLod0 ? 0.82 : 1.02;
+        this.clusterHitBoxes.push({
+          key: entry.key,
+          battles: entry.battles,
+          sx: cx,
+          sy: cy,
+          r: SEAL_R * rScale,
+        });
+        this.baseClusterCoords.push([cx, cy]);
+        placedBoxes.push([cx - 26, cy - 22, cx + 26, cy + 30]);
+
+        const node = this.acquireSealNode(sealIdx++);
+        const g = node.overlayG;
+        g.clear();
+        const sealTex = this.getSealBaseTexture(0xebd078);
+        if (sealTex) {
+          node.sealSprite.texture = sealTex;
+          node.sealSprite.visible = true;
+          node.fallbackWrap.visible = false;
+        } else {
+          node.sealSprite.visible = false;
+          node.fallbackWrap.visible = true;
+          node.fallbackWrap.removeChildren().forEach((c) => c.destroy({ children: true }));
+          const fg = new Graphics();
+          fg.poly(octPoints(SEAL_R)).fill(0xa92f25).stroke({ width: 1.6, color: 0x19120e, join: 'round' });
+          fg.poly(octPoints(SEAL_R - 3.7)).fill(0x221914);
+          node.fallbackWrap.addChild(fg);
+        }
+        // Double stacked brass rim signaling aggregated battle cluster
+        g.poly(octPoints(SEAL_R + 2.8)).stroke({ width: 1.9, color: 0xf2cb6c, alpha: 0.94, join: 'round' });
+        g.poly(octPoints(SEAL_R + 5.2)).stroke({ width: 0.9, color: 0x1b1410, alpha: 0.78, join: 'round' });
+
+        // Bottom pill with crisp vector crossed-swords glyph + "×N" count (zero missing-glyph risk)
+        g.roundRect(-24.5, 13.6, 49, 14.4, 4).fill({ color: 0x0e0a08, alpha: 0.55 });
+        g.roundRect(-25, 12.4, 50, 14.5, 4).fill(0x521d16).stroke({ width: 1.35, color: 0xf2cb6c });
+        const ix = -14.5;
+        const iy = 19.6;
+        g.moveTo(ix - 3.6, iy - 3.6).lineTo(ix + 3.6, iy + 3.6).stroke({ width: 1.45, color: 0xfbe5a4, cap: 'round' });
+        g.moveTo(ix + 3.6, iy - 3.6).lineTo(ix - 3.6, iy + 3.6).stroke({ width: 1.45, color: 0xfbe5a4, cap: 'round' });
+        g.moveTo(ix - 4.0, iy + 1.4).lineTo(ix - 1.2, iy + 4.0).stroke({ width: 1.15, color: 0xe6b85c });
+        g.moveTo(ix + 4.0, iy + 1.4).lineTo(ix + 1.2, iy + 4.0).stroke({ width: 1.15, color: 0xe6b85c });
+
+        const clusterLabel = `×${entry.battles.length}`;
+        if (node.lastScoreText !== clusterLabel) {
+          node.lastScoreText = clusterLabel;
+          node.scoreTxt.text = clusterLabel;
+        }
+        node.scoreTxt.position.set(6.5, 19.5);
+        node.pincerTxt.visible = false;
+        node.root.scale.set(rScale);
+        node.root.position.set(cx, cy);
+        continue;
+      }
+
+      const { battle, px, py } = entry;
       const p = this.provById.get(battle.provinceId);
       if (!p) continue;
       if (battle.attackDirections >= 2) {
         this.drawPincerArrows(battle, p);
       }
-      const [px, py] = this.toScreen(p.cx, p.cy);
-      if (px < -72 || px > vw + 72 || py < -72 || py > vh + 72) continue;
 
       const pincer = computePincerWidthBonus(battle.terrain, battle.attackDirections);
       const hasPincer = !isLod0 && battle.attackDirections >= 2;
@@ -507,6 +656,7 @@ export class CombatBubbleLayer {
       g.roundRect(-17.5, 13.8, 35, 13.2, 3.6).fill({ color: 0x0e0a08, alpha: 0.45 });
       g.roundRect(-18, 12.6, 36, 13.5, 3.6).fill(pillFill).stroke({ width: 1.25, color: pillEdge });
       if (node.lastScoreText !== scoreText) { node.lastScoreText = scoreText; node.scoreTxt.text = scoreText; }
+      node.scoreTxt.position.set(0, 19.4);
 
       const atkUnits = [...battle.attackerFront, ...battle.attackerSupport, ...battle.attackerReserves];
       const defUnits = [...battle.defenderFront, ...battle.defenderSupport, ...battle.defenderReserves];

@@ -606,12 +606,19 @@ export class MapStage {
       selectedArmyGroupId,
     );
     if (combat) {
+      const selBrigSet = new Set<number>(selectedBrigadeIds);
+      const selUnitProvs = new Set<number>();
+      if (selBrigSet.size > 0) {
+        for (const b of brigades) {
+          if (selBrigSet.has(b.id)) selUnitProvs.add(b.provinceId);
+        }
+      }
       this.combatBubbles.setAvoidContext(
         this.counters.getPlacedScreenBoxes(),
         this.counters.getPlacedCentersByProvince(),
         this.labels.getPlacedScreenBoxes(),
       );
-      this.combatBubbles.setData(combat.battles, this.playerTag, selectedBattleProvId);
+      this.combatBubbles.setData(combat.battles, this.playerTag, selectedBattleProvId, selBrigSet, selUnitProvs);
     }
     const vw = this.app.screen.width || 1440;
     const vh = this.app.screen.height || 900;
@@ -910,10 +917,11 @@ export class MapStage {
         this.setCamera(this.camX - dx / this.zoom, this.camY - dy / this.zoom, this.zoom);
       } else {
         this.hoverScreenPtr = { x: sx, y: sy };
+        const clusterChanged = this.combatBubbles.setHoverScreenPoint(sx, sy);
         const prevHov = this.hoveredProvId;
         const pid = this.pickAtScreen(e.clientX, e.clientY);
         this.hoverProvince(pid);
-        if (pid !== prevHov) this.emitOverlayBoxes();
+        if (pid !== prevHov || clusterChanged) this.emitOverlayBoxes();
       }
     },
       { passive: false },
@@ -1012,6 +1020,15 @@ export class MapStage {
           this.cbs.onClickBattle(battleHit);
           return;
         }
+        const clusterHit = this.combatBubbles.hitTestCluster(sx, sy);
+        if (clusterHit) {
+          const vw = this.app.screen.width || 1440;
+          const vh = this.app.screen.height || 900;
+          const wx = this.camX + (clusterHit.sx - vw * 0.5) / this.zoom;
+          const wy = this.camY + (clusterHit.sy - vh * 0.5) / this.zoom;
+          this.setCamera(wx, wy, Math.min(this.maxZoom, Math.max(this.zoom * 1.45, 1.92)));
+          return;
+        }
         const hit = this.counters.hitTestPoint(sx, sy);
         if (hit && this.cbs.onClickCounter) {
           const now = performance.now();
@@ -1040,7 +1057,10 @@ export class MapStage {
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
     canvas.addEventListener('pointerleave', () => {
-      if (!this.dragging) this.hoverProvince(null);
+      if (!this.dragging) {
+        this.hoverProvince(null);
+        this.combatBubbles.setHoverScreenPoint(null, null);
+      }
     });
 
     canvas.addEventListener(
