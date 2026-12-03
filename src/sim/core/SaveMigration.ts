@@ -6,19 +6,22 @@
  * Pure TypeScript — zero DOM/PIXI dependencies.
  */
 import { DIVISION_KIND_SPECS, inferDivisionKindFromTemplates } from '../data/divisionKinds';
+import { BUILTIN_DIVISION_TEMPLATE_SPECS } from '../data/divisionTemplateRules';
 import type {
   ArmyGroupState,
   ArmyState,
   BrigadeState,
   DivisionState,
+  DivisionTemplate,
   FrontlineOrder,
   OffensiveArrowOrder,
   OverseasPoolState,
   OverseasRecallOrderState,
+  TrainingOrderState,
 } from '../systems/armyTypes';
 import { mergeLegacyFrontlines } from '../systems/armyOrderSystem';
 
-export const SAVE_SCHEMA_VERSION = 3;
+export const SAVE_SCHEMA_VERSION = 4;
 
 export type ArmyPostureCompat = 'advance' | 'hold';
 
@@ -43,8 +46,10 @@ export interface LegacySavePayload {
   version: number;
   armies: LegacyArmySaveRecord[];
   brigades: Array<Omit<BrigadeState, 'divisionId'> & { divisionId?: number | null }>;
-  divisions?: DivisionState[];
+  divisions?: Array<Omit<DivisionState, 'templateId'> & { templateId?: number | null }>;
   armyGroups?: ArmyGroupState[];
+  divisionTemplates?: DivisionTemplate[];
+  training?: TrainingOrderState[];
   overseasPools?: OverseasPoolState[];
   overseasRecalls?: OverseasRecallOrderState[];
   generalMobilizedTags?: string[];
@@ -60,6 +65,8 @@ export interface MigratedSavePayload {
   brigades: BrigadeState[];
   divisions: DivisionState[];
   armyGroups: ArmyGroupState[];
+  divisionTemplates: DivisionTemplate[];
+  training: TrainingOrderState[];
   overseasPools: OverseasPoolState[];
   overseasRecalls: OverseasRecallOrderState[];
   generalMobilizedTags: string[];
@@ -170,7 +177,7 @@ export function migrateArmySaveState(raw: LegacySavePayload): MigratedSavePayloa
   if (hasV3Hierarchy) {
     divisions = raw.divisions!.map((d) => ({
       ...d,
-      templateId: typeof d.templateId === 'number' ? d.templateId : null,
+      templateId: fromVer >= 4 && typeof d.templateId === 'number' ? d.templateId : null,
       brigadeIds: [...d.brigadeIds],
     }));
     armyGroups = raw.armyGroups!.map((g) => ({ ...g, armyIds: [...g.armyIds] }));
@@ -224,12 +231,64 @@ export function migrateArmySaveState(raw: LegacySavePayload): MigratedSavePayloa
     }
   }
 
+  // v3 -> v4: preserve in-progress training orders intact and inject builtin templates per owner
+  const training: TrainingOrderState[] = Array.isArray(raw.training)
+    ? raw.training.map((o) => ({
+        ...o,
+        divisionId: typeof o.divisionId === 'number' ? o.divisionId : null,
+        divisionTemplateId: typeof o.divisionTemplateId === 'number' ? o.divisionTemplateId : null,
+        divisionSlots: Array.isArray(o.divisionSlots) ? [...o.divisionSlots] : undefined,
+        slotEquipRatioPermille: Array.isArray(o.slotEquipRatioPermille) ? [...o.slotEquipRatioPermille] : undefined,
+        equipmentTaken: { ...o.equipmentTaken },
+      }))
+    : [];
+
+  const divisionTemplates: DivisionTemplate[] =
+    fromVer >= 4 && Array.isArray(raw.divisionTemplates)
+      ? raw.divisionTemplates.map((t) => ({
+          ...t,
+          slots: [...t.slots],
+          builtin: Boolean(t.builtin),
+          createdTick: typeof t.createdTick === 'number' ? t.createdTick : 0,
+        }))
+      : [];
+
+  let nextTemplateId = divisionTemplates.reduce((m, t) => Math.max(m, t.id), 0) + 1;
+  const ownersSet = new Set<string>();
+  for (const a of armies) ownersSet.add(a.owner);
+  for (const d of divisions) ownersSet.add(d.owner);
+  for (const b of brigades) ownersSet.add(b.owner);
+  for (const o of training) ownersSet.add(o.owner);
+  for (const t of divisionTemplates) ownersSet.add(t.owner);
+
+  for (const owner of [...ownersSet].sort()) {
+    const existingBuiltinKeys = new Set<string>();
+    for (const t of divisionTemplates) {
+      if (t.owner === owner && t.builtin) existingBuiltinKeys.add(`${t.kind}:${t.nameZh}`);
+    }
+    for (const spec of BUILTIN_DIVISION_TEMPLATE_SPECS) {
+      const k = `${spec.kind}:${spec.nameZh}`;
+      if (existingBuiltinKeys.has(k)) continue;
+      divisionTemplates.push({
+        id: nextTemplateId++,
+        owner,
+        nameZh: spec.nameZh,
+        kind: spec.kind,
+        slots: [...spec.slots],
+        builtin: true,
+        createdTick: 0,
+      });
+    }
+  }
+
   return {
     version: SAVE_SCHEMA_VERSION,
     armies,
     brigades,
     divisions,
     armyGroups,
+    divisionTemplates,
+    training,
     overseasPools: Array.isArray(raw.overseasPools)
       ? raw.overseasPools.map((p) => ({ ...p, divisions: p.divisions.map((s) => ({ ...s })) }))
       : [],

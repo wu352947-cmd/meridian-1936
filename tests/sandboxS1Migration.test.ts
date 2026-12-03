@@ -36,7 +36,7 @@ function makeLegacyBrigade(id: number, owner: string, template: BrigadeState['te
 
 describe('Sandbox Batch S1 — Save Schema v3 Migration (Divisions & Army Groups)', () => {
   it('1. migrates legacy v2 saves by pairing brigades (same template preferred), setting fillCap=1000, and grouping armies per nation', () => {
-    expect(SAVE_SCHEMA_VERSION).toBe(3);
+    expect(SAVE_SCHEMA_VERSION).toBeGreaterThanOrEqual(3);
 
     const legacyV2: LegacySavePayload = {
       version: 2,
@@ -61,7 +61,7 @@ describe('Sandbox Batch S1 — Save Schema v3 Migration (Divisions & Army Groups
     };
 
     const migrated = migrateArmySaveState(legacyV2);
-    expect(migrated.version).toBe(3);
+    expect(migrated.version).toBe(SAVE_SCHEMA_VERSION);
     expect(migrated.migratedFromVersion).toBe(2);
 
     // Every single brigade receives a valid divisionId
@@ -109,7 +109,7 @@ describe('Sandbox Batch S1 — Save Schema v3 Migration (Divisions & Army Groups
     src.recallOverseasDivision('SOV', { kind: 'INF_DIV' });
     src.setGeneralMobilization('GER', true);
     const exported = src.exportSaveState();
-    expect(exported.version).toBe(3);
+    expect(exported.version).toBe(SAVE_SCHEMA_VERSION);
     expect(exported.divisions.length).toBe(src.getAllDivisions().length);
     expect(exported.armyGroups.length).toBe(src.getAllArmyGroups().length);
     expect(exported.overseasRecalls.length).toBe(1);

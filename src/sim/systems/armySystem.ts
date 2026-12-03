@@ -1790,6 +1790,13 @@ export class ArmySystem {
       brigades: this.brigades.map((b) => ({ ...b, path: [...b.path] })),
       divisions: this.divisions.map((d) => ({ ...d, brigadeIds: [...d.brigadeIds] })),
       armyGroups: this.armyGroups.map((g) => ({ ...g, armyIds: [...g.armyIds] })),
+      divisionTemplates: this.templateStore.exportAll(),
+      training: this.training.map((o) => ({
+        ...o,
+        divisionSlots: o.divisionSlots ? [...o.divisionSlots] : undefined,
+        slotEquipRatioPermille: o.slotEquipRatioPermille ? [...o.slotEquipRatioPermille] : undefined,
+        equipmentTaken: { ...o.equipmentTaken },
+      })),
       overseasPools: this.overseasPools.map((p) => ({ ...p, divisions: p.divisions.map((s) => ({ ...s })) })),
       overseasRecalls: this.overseasRecalls.map((r) => ({ ...r })),
       generalMobilizedTags: [...this.generalMobilizedTags].sort(),
@@ -1860,6 +1867,20 @@ export class ArmySystem {
     for (const r of this.overseasRecalls) if (r.id > maxRecallId) maxRecallId = r.id;
     this.nextRecallId = Math.max(this.nextRecallId, maxRecallId + 1);
     this.generalMobilizedTags = new Set(migrated.generalMobilizedTags);
+    this.templateStore.importAll(
+      migrated.divisionTemplates,
+      ALL_PLAYABLE_NATIONS_1936.map((n) => n.tag),
+    );
+    this.training = migrated.training.map((o) => ({
+      ...o,
+      divisionSlots: o.divisionSlots ? [...o.divisionSlots] : undefined,
+      slotEquipRatioPermille: o.slotEquipRatioPermille ? [...o.slotEquipRatioPermille] : undefined,
+      equipmentTaken: { ...o.equipmentTaken },
+    }));
+    let maxTrainId = 0;
+    for (const o of this.training) if (o.id > maxTrainId) maxTrainId = o.id;
+    this.nextTrainingId = Math.max(this.nextTrainingId, maxTrainId + 1);
+    this.refreshReorgDivisionIds();
     return migrated;
   }
 
