@@ -17,6 +17,8 @@ import {
   type DivisionCadre,
   type DivisionKind,
 } from '../data/divisionKinds';
+import { getDivisionMaxSlots } from '../data/divisionTemplateRules';
+import { ALL_PLAYABLE_NATIONS_1936 } from '../data/nations1936';
 import { getCommandersForNation, getCommanderSpeedBonusPermille } from '../data/commanders1936';
 import { getAllOpeningNationProfiles } from '../data/openingArmies1936';
 import { getOpeningOobForNation, resolveOpeningDivisionProvince } from '../data/oob1936';
@@ -53,10 +55,12 @@ import type {
   ArmySystemSnapshot,
   BrigadeState,
   DivisionState,
+  DivisionTemplate,
   OverseasPoolState,
   OverseasRecallOrderState,
   TrainingOrderState,
 } from './armyTypes';
+import { DivisionTemplateStore, type SaveTemplateInput, type TemplateOpResult } from './divisionTemplateStore';
 import {
   getBrigadeDisplayLabelZh,
   mixDivisionHierarchyHash,
@@ -114,6 +118,7 @@ export class ArmySystem {
   private brigadeOrdinalByTag = new Map<string, number>();
   private newDivOrdinalByTag = new Map<string, number>();
   private recalledOrdinalByTag = new Map<string, number>();
+  private readonly templateStore = new DivisionTemplateStore();
   readonly pathCache = new DeterministicPathCache();
   readonly activeTracker = new ActiveBrigadeTracker();
   private spatialIndexActive = false;
@@ -204,6 +209,7 @@ export class ArmySystem {
     this.newDivOrdinalByTag.clear();
     this.recalledOrdinalByTag.clear();
     this.pathCache.reset();
+    this.templateStore.reset(ALL_PLAYABLE_NATIONS_1936.map((n) => n.tag));
 
     for (const profile of getAllOpeningNationProfiles()) {
       const oob = getOpeningOobForNation(profile);
@@ -320,6 +326,7 @@ export class ArmySystem {
     sourceId: string;
     verified: boolean;
     provinceId: number;
+    templateId?: number | null;
     slots?: readonly BrigadeType[];
     mixedWithArtillery?: boolean;
     startOrgPermille?: number;
@@ -334,6 +341,7 @@ export class ArmySystem {
       owner: opts.owner,
       nameZh: opts.nameZh,
       kind: opts.kind,
+      templateId: opts.templateId ?? null,
       brigadeIds: [],
       armyId: null,
       fillCapPermille: fillCap,
@@ -932,8 +940,15 @@ export class ArmySystem {
       const str = Math.max(MIN_DEPLOY_STRENGTH_PERMILLE, o.equipmentRatioPermille);
       const org = Math.max(MIN_DEPLOY_ORG_PERMILLE, o.equipmentRatioPermille);
       const targetDiv = o.divisionId ? this.divisionById.get(o.divisionId) : undefined;
+      const targetDivMaxSlots = targetDiv
+        ? getDivisionMaxSlots(
+            targetDiv.kind,
+            targetDiv.templateId,
+            targetDiv.templateId !== null ? this.templateStore.get(targetDiv.templateId)?.slots.length : null,
+          )
+        : 0;
       let b: BrigadeState;
-      if (targetDiv && targetDiv.owner === o.owner && targetDiv.brigadeIds.length < DIVISION_KIND_SPECS[targetDiv.kind].maxSlots) {
+      if (targetDiv && targetDiv.owner === o.owner && targetDiv.brigadeIds.length < targetDivMaxSlots) {
         const isCav = DIVISION_KIND_SPECS[targetDiv.kind].isCavalryDisplay;
         b = this.spawnBrigadeInternal(
           o.owner,
@@ -1287,6 +1302,43 @@ export class ArmySystem {
     return this.divisionById.get(id);
   }
 
+  getDivisionTemplate(id: number): DivisionTemplate | undefined {
+    return this.templateStore.get(id);
+  }
+
+  getDivisionTemplatesFor(tag: string): DivisionTemplate[] {
+    this.templateStore.ensureBuiltinsFor(tag);
+    return this.templateStore.getForOwner(tag);
+  }
+
+  getAllDivisionTemplates(): readonly DivisionTemplate[] {
+    return this.templateStore.getAll();
+  }
+
+  saveDivisionTemplate(owner: string, inp: SaveTemplateInput): TemplateOpResult {
+    return this.templateStore.save(owner, inp);
+  }
+
+  isTemplateInUse(templateId: number): boolean {
+    for (const o of this.training) {
+      if (o.divisionId != null) {
+        const d = this.divisionById.get(o.divisionId);
+        if (d && d.templateId === templateId) return true;
+      }
+    }
+    return false;
+  }
+
+  deleteDivisionTemplate(owner: string, templateId: number): TemplateOpResult {
+    const res = this.templateStore.delete(owner, templateId, (id) => this.isTemplateInUse(id));
+    if (res.ok) {
+      for (const d of this.divisions) {
+        if (d.owner === owner && d.templateId === templateId) d.templateId = null;
+      }
+    }
+    return res;
+  }
+
   getDivisionsFor(tag: string): DivisionState[] {
     return this.divisions.filter((d) => d.owner === tag);
   }
@@ -1365,7 +1417,7 @@ export class ArmySystem {
         return toBrigadeSnap(b, getSpeedMod(b.owner), getBrigadeDisplayLabelZh(b, div));
       }),
       divisions: this.divisions.map((d) => {
-        const snap = toDivisionSnap(d, this.brigadeById, isMob(d.owner));
+        const snap = toDivisionSnap(d, this.brigadeById, isMob(d.owner), (id) => this.templateStore.get(id));
         const agg = divAggById.get(d.id);
         if (agg) {
           snap.leadTemplate = agg.leadTemplate;
@@ -1377,6 +1429,7 @@ export class ArmySystem {
         }
         return snap;
       }),
+      divisionTemplates: this.getDivisionTemplatesFor(playerTag).map((t) => ({ ...t, slots: [...t.slots] })),
       armies: this.armies.map((a) => {
         const snap = toArmySnap(a);
         const agg = armyAggById.get(a.id);
@@ -1516,5 +1569,20 @@ export class ArmySystem {
       this.overseasRecalls,
       this.generalMobilizedTags,
     );
+    this.templateStore.mixCustomHash(mix);
+    let anyTemplateLinked = false;
+    for (let i = 0; i < this.divisions.length; i++) {
+      if (this.divisions[i]!.templateId !== null) {
+        anyTemplateLinked = true;
+        break;
+      }
+    }
+    if (anyTemplateLinked) {
+      mix(0x53330002);
+      for (let i = 0; i < this.divisions.length; i++) {
+        const d = this.divisions[i]!;
+        if (d.templateId !== null) mix((d.id << 12) ^ d.templateId);
+      }
+    }
   }
 }

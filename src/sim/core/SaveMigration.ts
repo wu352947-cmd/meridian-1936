@@ -101,6 +101,7 @@ function pairBrigadesIntoDivisions(
       owner,
       nameZh: `第${ord}${DIVISION_KIND_SPECS[kind].unitSuffixZh}`,
       kind,
+      templateId: null,
       brigadeIds: pair.map((b) => b.id),
       armyId,
       fillCapPermille: 1000, // legacy save preserves 100% fill cap
@@ -167,7 +168,11 @@ export function migrateArmySaveState(raw: LegacySavePayload): MigratedSavePayloa
   let armyGroups: ArmyGroupState[] = [];
 
   if (hasV3Hierarchy) {
-    divisions = raw.divisions!.map((d) => ({ ...d, brigadeIds: [...d.brigadeIds] }));
+    divisions = raw.divisions!.map((d) => ({
+      ...d,
+      templateId: typeof d.templateId === 'number' ? d.templateId : null,
+      brigadeIds: [...d.brigadeIds],
+    }));
     armyGroups = raw.armyGroups!.map((g) => ({ ...g, armyIds: [...g.armyIds] }));
     for (const d of divisions) {
       for (const bid of d.brigadeIds) {

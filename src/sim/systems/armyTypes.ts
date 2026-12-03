@@ -7,11 +7,22 @@ import type { DivisionCadre, DivisionKind } from '../data/divisionKinds';
 import type { EquipmentType } from './industryTypes';
 import type { SupplyStatus } from './supplyTypes';
 
+export interface DivisionTemplate {
+  id: number;
+  owner: string;
+  nameZh: string;
+  kind: DivisionKind;
+  slots: BrigadeType[];
+  builtin: boolean;
+  createdTick: number;
+}
+
 export interface DivisionState {
   id: number;
   owner: string;
   nameZh: string;
   kind: DivisionKind;
+  templateId: number | null;
   brigadeIds: number[];
   armyId: number | null;
   fillCapPermille: number;
@@ -215,6 +226,9 @@ export interface DivisionSnap {
   owner: string;
   nameZh: string;
   kind: DivisionKind;
+  templateId: number | null;
+  templateNameZh: string | null;
+  maxSlots: number;
   brigadeIds: number[];
   armyId: number | null;
   fillCapPermille: number;
@@ -307,6 +321,8 @@ export interface ArmySystemSnapshot {
   brigades: BrigadeSnap[];
   /** All deployed division-level units across Europe (Sandbox Batch S1). */
   divisions: DivisionSnap[];
+  /** Player's builtin + custom division templates (Sandbox Batch S3). */
+  divisionTemplates: DivisionTemplate[];
   /** All armies (rendered for LOD 0 badges & frontlines/arrows). */
   armies: ArmySnap[];
   /** All army groups (Sandbox Batch S1). */

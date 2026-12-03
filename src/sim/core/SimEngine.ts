@@ -15,6 +15,7 @@ import {
   type ClearFrontlinePayload,
   type ClearOffensiveArrowPayload,
   type CreateArmyPayload,
+  type DeleteDivisionTemplatePayload,
   type DisbandArmyPayload,
   type GameCommand,
   type InitScenarioPayload,
@@ -27,6 +28,7 @@ import {
   type RecallOverseasDivisionPayload,
   type ReorderConstructionPayload,
   type ResolveEventOptionPayload,
+  type SaveDivisionTemplatePayload,
   type SelectCountryPayload,
   type SetArmyPosturePayload,
   type SetDatePayload,
@@ -1212,6 +1214,24 @@ export class SimEngine {
         if (this.army.cancelTraining(actor, orderId, this.getTrainingAdapter())) {
           this.syncNationsFromSystems();
           this.industryRevision += 1;
+          this.armyRevision += 1;
+        }
+        break;
+      }
+      case 'SAVE_DIVISION_TEMPLATE': {
+        const { id, nameZh, kind, slots } = cmd.payload as SaveDivisionTemplatePayload;
+        const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
+        const res = this.army.saveDivisionTemplate(actor, { id, nameZh, kind, slots, createdTick: this.tick });
+        if (res.ok) {
+          this.armyRevision += 1;
+        }
+        break;
+      }
+      case 'DELETE_DIVISION_TEMPLATE': {
+        const { templateId } = cmd.payload as DeleteDivisionTemplatePayload;
+        const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
+        const res = this.army.deleteDivisionTemplate(actor, templateId);
+        if (res.ok) {
           this.armyRevision += 1;
         }
         break;

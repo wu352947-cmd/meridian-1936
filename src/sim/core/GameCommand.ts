@@ -28,6 +28,8 @@ export type CommandType =
   | 'CANCEL_RESEARCH'
   | 'QUEUE_TRAINING'
   | 'CANCEL_TRAINING'
+  | 'SAVE_DIVISION_TEMPLATE'
+  | 'DELETE_DIVISION_TEMPLATE'
   | 'CREATE_ARMY'
   | 'DISBAND_ARMY'
   | 'ASSIGN_BRIGADE_ARMY'
@@ -171,6 +173,17 @@ export interface QueueTrainingPayload {
 
 export interface CancelTrainingPayload {
   orderId: number;
+}
+
+export interface SaveDivisionTemplatePayload {
+  id?: number | null;
+  nameZh: string;
+  kind?: DivisionKind;
+  slots: BrigadeType[];
+}
+
+export interface DeleteDivisionTemplatePayload {
+  templateId: number;
 }
 
 export interface CreateArmyPayload {
@@ -336,6 +349,8 @@ export type GameCommandPayload =
   | CancelResearchPayload
   | QueueTrainingPayload
   | CancelTrainingPayload
+  | SaveDivisionTemplatePayload
+  | DeleteDivisionTemplatePayload
   | CreateArmyPayload
   | DisbandArmyPayload
   | AssignBrigadeArmyPayload
