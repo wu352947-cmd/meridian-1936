@@ -1,9 +1,11 @@
 import { formatFixedNum, formatPermillePct } from '../../sim/core/FixedMath';
+import { getNationalEquipmentDisplay } from '../../sim/data/equipmentGenerations';
 import {
   EQUIPMENT_LIST,
   EQUIPMENT_SPECS,
   type EquipmentType,
   type IndustrySnapshot,
+  type ProductionLineSnap,
 } from '../../sim/systems/industryTypes';
 import type { AppActions } from '../store/simStore';
 
@@ -22,6 +24,21 @@ function fmtResNeeds(steel: number, oil: number, rare: number): string {
   if (oil > 0) parts.push(`油${oil}`);
   if (rare > 0) parts.push(`稀${rare}`);
   return parts.length > 0 ? parts.join(' ') : '无耗料';
+}
+
+function buildStockByGenItems(tag: string, line: ProductionLineSnap): Array<{ gen: number; nameZh: string; count: number }> {
+  const buckets = line.stockByGenFixed ?? [line.stockpileFixed];
+  const items: Array<{ gen: number; nameZh: string; count: number }> = [];
+  for (let g = buckets.length - 1; g >= 0; g--) {
+    const cnt = Math.floor((buckets[g] ?? 0) / 1000);
+    if (cnt > 0) {
+      items.push({ gen: g, nameZh: getNationalEquipmentDisplay(tag, line.type, g).nameZh, count: cnt });
+    }
+  }
+  if (items.length === 0) {
+    items.push({ gen: line.activeGen, nameZh: line.activeModelNameZh, count: 0 });
+  }
+  return items;
 }
 
 export function IndustryProductionTab({ ind, actions }: Props) {
@@ -51,6 +68,8 @@ export function IndustryProductionTab({ ind, actions }: Props) {
         const capPct = Math.round(line.masteryMaxPermille / 10);
         const stockInt = Math.floor(line.stockpileFixed / 1000);
         const dailyStr = formatFixedNum(line.dailyUnitsFixed, line.dailyUnitsFixed >= 10000 ? 1 : 2);
+        const stockItems = buildStockByGenItems(ind.tag, line);
+        const costExtraPct = Math.round((line.unitCostPermille - 1000) / 10);
 
         const setDelta = (delta: number) => {
           const next = Math.max(0, Math.min(maxForLine, line.factories + delta));
@@ -102,25 +121,21 @@ export function IndustryProductionTab({ ind, actions }: Props) {
               </div>
             </div>
 
+            <div class="prod-gen-row">
+              <span class="prod-gen-cur" title={`当前世代 gen${line.activeGen} · 已解锁最高 gen${line.maxUnlockedGen}`}>
+                <span class="prod-gen-label">当前世代</span>
+                <strong class="prod-gen-model">{line.activeModelNameZh}</strong>
+                <span class="prod-gen-year mono-num">（{line.activeModelYear}）</span>
+              </span>
+              <span class="prod-gen-tags mono-num">
+                {costExtraPct > 0 && <span class="prod-cost-pill">造价+{costExtraPct}%</span>}
+                {line.lockGen !== null && <span class="prod-lock-pill">锁gen{line.lockGen}</span>}
+              </span>
+            </div>
+
             <div class="prod-ctrl-row">
-              <button
-                type="button"
-                class="prod-step-btn mono-num"
-                disabled={line.factories <= 0}
-                onClick={() => setDelta(-5)}
-                title="减少 5 座"
-              >
-                -5
-              </button>
-              <button
-                type="button"
-                class="prod-step-btn mono-num"
-                disabled={line.factories <= 0}
-                onClick={() => setDelta(-1)}
-                title="减少 1 座"
-              >
-                -1
-              </button>
+              <button type="button" class="prod-step-btn mono-num" disabled={line.factories <= 0} onClick={() => setDelta(-5)} title="减少 5 座">-5</button>
+              <button type="button" class="prod-step-btn mono-num" disabled={line.factories <= 0} onClick={() => setDelta(-1)} title="减少 1 座">-1</button>
               <input
                 type="range"
                 class="prod-slider"
@@ -129,29 +144,10 @@ export function IndustryProductionTab({ ind, actions }: Props) {
                 value={line.factories}
                 disabled={maxForLine === 0}
                 aria-label={`${spec.nameZh} 工厂分配`}
-                onInput={(e) => {
-                  const v = Number((e.currentTarget as HTMLInputElement).value);
-                  actions.setLineFactories(line.type, v);
-                }}
+                onInput={(e) => actions.setLineFactories(line.type, Number((e.currentTarget as HTMLInputElement).value))}
               />
-              <button
-                type="button"
-                class="prod-step-btn mono-num"
-                disabled={poolFree <= 0}
-                onClick={() => setDelta(1)}
-                title="增加 1 座"
-              >
-                +1
-              </button>
-              <button
-                type="button"
-                class="prod-step-btn mono-num"
-                disabled={poolFree <= 0}
-                onClick={() => setDelta(5)}
-                title="增加 5 座"
-              >
-                +5
-              </button>
+              <button type="button" class="prod-step-btn mono-num" disabled={poolFree <= 0} onClick={() => setDelta(1)} title="增加 1 座">+1</button>
+              <button type="button" class="prod-step-btn mono-num" disabled={poolFree <= 0} onClick={() => setDelta(5)} title="增加 5 座">+5</button>
               <span class="prod-fac-count mono-num">{line.factories}厂</span>
             </div>
 
@@ -159,17 +155,48 @@ export function IndustryProductionTab({ ind, actions }: Props) {
               <div class="mastery-track" title={`产线熟练度 ${formatPermillePct(line.masteryPermille, 1)} / 上限 ${capPct}%`}>
                 <div class="mastery-fill" style={`width:${masteryPct}%`} />
                 <div class="mastery-cap-line" style={`left:${capPct}%`} />
-                <span class="mastery-label mono-num">
-                  熟练 {masteryPct}% / {capPct}%
-                </span>
+                <span class="mastery-label mono-num">熟练 {masteryPct}% / {capPct}%</span>
               </div>
-              <span class="mono-num" style="color:#8DC493;white-space:nowrap;">
-                +{dailyStr}/日
-              </span>
-              <span class="mono-num" style="color:#E8DCC8;white-space:nowrap;">
-                库 {stockInt.toLocaleString()}
-              </span>
+              <span class="mono-num" style="color:#8DC493;white-space:nowrap;">+{dailyStr}/日</span>
+              <span class="mono-num" style="color:#E8DCC8;white-space:nowrap;">总库 {stockInt.toLocaleString()}</span>
             </div>
+
+            <div class="prod-stock-gens mono-num" title="按世代分列库存（训练/补员优先消耗最新世代）">
+              {stockItems.map((it, idx) => (
+                <span key={it.gen} class={`prod-stock-item${it.gen === line.activeGen ? ' is-cur' : ''}`}>
+                  {idx > 0 && <span class="prod-stock-sep">·</span>}
+                  {it.nameZh} <strong>{it.count.toLocaleString()}</strong>
+                </span>
+              ))}
+            </div>
+
+            <details class="prod-adv-details">
+              <summary class="prod-adv-summary">
+                高级：{line.lockGen !== null ? `已锁定世代 ${line.lockGen}` : '默认跟随已解锁最高世代'}
+              </summary>
+              <div class="prod-adv-body">
+                <label class="prod-adv-label" for={`lock-gen-${line.type}`}>世代控制</label>
+                <select
+                  id={`lock-gen-${line.type}`}
+                  class="prod-switch-select"
+                  value={line.lockGen === null ? 'auto' : String(line.lockGen)}
+                  onChange={(e) => {
+                    const raw = (e.currentTarget as HTMLSelectElement).value;
+                    actions.setLineLockGen(line.type, raw === 'auto' ? null : Number(raw));
+                  }}
+                >
+                  <option value="auto">自动跟随最高世代 (gen{line.maxUnlockedGen})</option>
+                  {Array.from({ length: line.maxUnlockedGen + 1 }, (_, g) => {
+                    const disp = getNationalEquipmentDisplay(ind.tag, line.type, g);
+                    return (
+                      <option key={g} value={String(g)}>
+                        锁定 gen{g}：{disp.nameZh}（{disp.year}）
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            </details>
           </div>
         );
       })}

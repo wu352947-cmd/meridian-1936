@@ -302,6 +302,140 @@
   cursor: pointer;
 }
 
+/* Sandbox S4: Equipment Generation row, per-gen stockpile & collapsible advanced lockGen */
+.prod-gen-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 5px;
+  background: rgba(25, 22, 18, 0.72);
+  border-left: 2px solid #C5A059;
+  border-radius: 2px;
+  font-size: 10.5px;
+}
+
+.prod-gen-cur {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prod-gen-label {
+  color: var(--ui-text-muted);
+  font-size: 9.5px;
+  flex-shrink: 0;
+}
+
+.prod-gen-model {
+  color: #F4DEAB;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.prod-gen-year {
+  color: #B4A893;
+  font-size: 10px;
+  flex-shrink: 0;
+}
+
+.prod-gen-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.prod-cost-pill {
+  font-size: 9.5px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: rgba(197, 160, 89, 0.16);
+  border: 1px solid rgba(197, 160, 89, 0.42);
+  color: #E2C583;
+}
+
+.prod-lock-pill {
+  font-size: 9.5px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: rgba(184, 118, 45, 0.25);
+  border: 1px solid #C98B46;
+  color: #F6CF96;
+}
+
+.prod-stock-gens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 5px;
+  font-size: 10px;
+  color: #ABA293;
+  line-height: 1.35;
+}
+
+.prod-stock-item.is-cur {
+  color: #E6D8BE;
+}
+
+.prod-stock-item strong {
+  font-weight: 600;
+  color: inherit;
+}
+
+.prod-stock-sep {
+  margin-right: 4px;
+  color: #6E6558;
+}
+
+.prod-adv-details {
+  border-top: 1px dashed rgba(110, 93, 66, 0.32);
+  padding-top: 3px;
+}
+
+.prod-adv-summary {
+  font-size: 9.5px;
+  color: #9A9082;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+.prod-adv-summary::-webkit-details-marker {
+  display: none;
+}
+
+.prod-adv-summary::before {
+  content: '▸ ';
+  color: #C5A059;
+}
+
+.prod-adv-details[open] .prod-adv-summary::before {
+  content: '▾ ';
+}
+
+.prod-adv-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 3px 4px;
+  background: rgba(20, 18, 15, 0.7);
+  border-radius: 2px;
+}
+
+.prod-adv-label {
+  font-size: 10px;
+  color: var(--ui-text-secondary);
+  white-space: nowrap;
+}
+
 /* Construction queue & region builder */
 .build-proj-card {
   background: var(--ui-bg-elevated);

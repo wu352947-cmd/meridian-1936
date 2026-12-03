@@ -169,6 +169,7 @@ export interface AppActions {
   cancelConstruction: (projectId: number) => void;
   reorderConstruction: (projectId: number, direction: 'up' | 'down' | 'top') => void;
   setLineFactories: (eqType: EquipmentType, factories: number) => void;
+  setLineLockGen: (eqType: EquipmentType, lockGen: number | null) => void;
   switchProductionLine: (fromType: EquipmentType, toType: EquipmentType, count?: number) => void;
   toggleAutoTrade: (enabled?: boolean) => void;
   setGovernanceLaw: (slot: GovernanceSlot, lawId: GovernanceLawId) => void;

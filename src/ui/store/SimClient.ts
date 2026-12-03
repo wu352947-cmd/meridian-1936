@@ -181,6 +181,10 @@ export class SimClient {
     this.sendCommand('SET_LINE_FACTORIES', { eqType, factories });
   }
 
+  setLineLockGen(eqType: EquipmentType, lockGen: number | null): void {
+    this.sendCommand('SET_LINE_LOCK_GEN', { eqType, lockGen });
+  }
+
   switchProductionLine(fromType: EquipmentType, toType: EquipmentType, count?: number): void {
     this.sendCommand('SWITCH_PRODUCTION_LINE', { fromType, toType, count });
   }

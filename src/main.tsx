@@ -209,6 +209,9 @@ async function bootstrap(): Promise<void> {
     setLineFactories: (eqType, factories) => {
       sim?.setLineFactories(eqType, factories);
     },
+    setLineLockGen: (eqType, lockGen) => {
+      sim?.setLineLockGen(eqType, lockGen);
+    },
     switchProductionLine: (fromType, toType, count) => {
       sim?.switchProductionLine(fromType, toType, count);
     },
