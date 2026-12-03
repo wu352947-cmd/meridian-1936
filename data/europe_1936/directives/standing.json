@@ -1,0 +1,41 @@
+{
+  "standing": [
+    {
+      "id": "standing_mil_overdrive",
+      "title": "军工超负荷运转",
+      "icon": "gear",
+      "summaryZh": "军工车间产出 +10%",
+      "effects": [
+        { "type": "ADD_MODIFIER", "key": "mil_output", "value": 100, "labelZh": "军工产出 +10%" }
+      ]
+    },
+    {
+      "id": "standing_war_repair",
+      "title": "战伤工程抢修",
+      "icon": "rail",
+      "summaryZh": "建筑修复速度 +50%",
+      "effects": [
+        { "type": "ADD_MODIFIER", "key": "repair_speed", "value": 500, "labelZh": "建筑修复 +50%" }
+      ]
+    },
+    {
+      "id": "standing_convoy_yards",
+      "title": "海空护航建造",
+      "icon": "dock",
+      "summaryZh": "造船船坞产出 +15%",
+      "effects": [
+        { "type": "ADD_MODIFIER", "key": "dockyard_output", "value": 150, "labelZh": "船坞产出 +15%" }
+      ]
+    },
+    {
+      "id": "standing_pacification",
+      "title": "绥靖抚慰占领区",
+      "icon": "shield",
+      "summaryZh": "占领地抵抗每日 -0.3%",
+      "noteZh": "后续批次生效",
+      "effects": [
+        { "type": "ADD_MODIFIER", "key": "resistance_decay", "value": 3, "labelZh": "占领地抵抗每日 -0.3%（后续批次生效）" }
+      ]
+    }
+  ]
+}
