@@ -10,6 +10,7 @@ import { validateDivisionTemplateSlots } from '../data/divisionTemplateRules';
 import { getCapitalProvince, getSimProvince } from '../data/provinces1936';
 import type { DivisionTemplate, TrainingOrderSnap, TrainingOrderState } from './armyTypes';
 import { calcTemplateTrainDaysFixed } from './divisionTemplateMath';
+import type { GenConsumeResult } from './industryGenHelper';
 import type { EquipmentType } from './industryTypes';
 
 export const MIN_DEPLOY_STRENGTH_PERMILLE = 100; // 10% minimum cadre strength
@@ -19,6 +20,9 @@ export interface TrainingResourceAdapter {
   getAvailableManpower: (tag: string) => number;
   consumeEquipment: (tag: string, eqType: EquipmentType, units: number) => number;
   refundEquipment: (tag: string, eqType: EquipmentType, units: number) => void;
+  /** Sandbox S4 optional newest-first equipment consumer & per-generation refunder. */
+  consumeEquipmentNewest?: (tag: string, eqType: EquipmentType, units: number) => GenConsumeResult;
+  refundEquipmentAtGen?: (tag: string, eqType: EquipmentType, units: number, genIndex: number) => void;
 }
 
 export function calcTargetTrainDaysFixed(template: BrigadeType, trainingTimeModPermille: number): number {
@@ -53,12 +57,24 @@ export function createTrainingOrder(
   if (resolvedProv === null) return null;
 
   const equipmentTaken: Partial<Record<EquipmentType, number>> = {};
+  const equipmentTakenByGen: Partial<Record<EquipmentType, number[]>> = {};
+  const equipmentGenMilli: Partial<Record<EquipmentType, number>> = {};
   let worstRatio = FIXED_SCALE;
   let shortageType: EquipmentType | null = null;
 
   for (const req of spec.equipment) {
-    const taken = res.consumeEquipment(owner, req.type, req.amount);
+    let taken: number;
+    let avgGenMilli = 0;
+    if (res.consumeEquipmentNewest) {
+      const c = res.consumeEquipmentNewest(owner, req.type, req.amount);
+      taken = c.taken;
+      avgGenMilli = c.avgGenMilli;
+      equipmentTakenByGen[req.type] = c.byGen.slice();
+    } else {
+      taken = res.consumeEquipment(owner, req.type, req.amount);
+    }
     equipmentTaken[req.type] = taken;
+    equipmentGenMilli[req.type] = avgGenMilli;
     const ratio = req.amount > 0 ? Math.min(FIXED_SCALE, Math.floor((taken * FIXED_SCALE) / req.amount)) : FIXED_SCALE;
     if (ratio < worstRatio) {
       worstRatio = ratio;
@@ -77,6 +93,7 @@ export function createTrainingOrder(
     targetDaysFixed: calcTargetTrainDaysFixed(template, trainingTimeModPermille),
     manpowerAllocated: spec.manpower,
     equipmentTaken,
+    ...(res.consumeEquipmentNewest ? { equipmentTakenByGen, equipmentGenMilli } : {}),
     equipmentRatioPermille: worstRatio,
     shortageType,
   };
@@ -103,16 +120,31 @@ export function createDivisionTrainingOrder(
   if (resolvedProv === null) return null;
 
   const equipmentTaken: Partial<Record<EquipmentType, number>> = {};
+  const equipmentTakenByGen: Partial<Record<EquipmentType, number[]>> = {};
   const slotEquipRatioPermille: number[] = [];
+  const slotEquipGenMilli: Array<Partial<Record<EquipmentType, number>>> = [];
   let worstRatio = FIXED_SCALE;
   let shortageType: EquipmentType | null = null;
 
   for (const slotType of divTemplate.slots) {
     const spec = BRIGADE_TEMPLATES[slotType];
     let slotWorst = FIXED_SCALE;
+    const slotGen: Partial<Record<EquipmentType, number>> = {};
     for (const req of spec.equipment) {
-      const taken = res.consumeEquipment(owner, req.type, req.amount);
+      let taken: number;
+      let avgGenMilli = 0;
+      if (res.consumeEquipmentNewest) {
+        const c = res.consumeEquipmentNewest(owner, req.type, req.amount);
+        taken = c.taken;
+        avgGenMilli = c.avgGenMilli;
+        const prevArr = equipmentTakenByGen[req.type] ?? new Array<number>(c.byGen.length).fill(0);
+        for (let g = 0; g < c.byGen.length; g++) prevArr[g] = (prevArr[g] ?? 0) + c.byGen[g]!;
+        equipmentTakenByGen[req.type] = prevArr;
+      } else {
+        taken = res.consumeEquipment(owner, req.type, req.amount);
+      }
       equipmentTaken[req.type] = (equipmentTaken[req.type] ?? 0) + taken;
+      slotGen[req.type] = avgGenMilli;
       const ratio = req.amount > 0 ? Math.min(FIXED_SCALE, Math.floor((taken * FIXED_SCALE) / req.amount)) : FIXED_SCALE;
       if (ratio < slotWorst) slotWorst = ratio;
       if (ratio < worstRatio) {
@@ -121,6 +153,7 @@ export function createDivisionTrainingOrder(
       }
     }
     slotEquipRatioPermille.push(slotWorst);
+    slotEquipGenMilli.push(slotGen);
   }
 
   return {
@@ -135,6 +168,7 @@ export function createDivisionTrainingOrder(
     divisionKind: divTemplate.kind,
     divisionSlots: [...divTemplate.slots],
     slotEquipRatioPermille,
+    ...(res.consumeEquipmentNewest ? { equipmentTakenByGen, slotEquipGenMilli } : {}),
     progressDaysFixed: 0,
     targetDaysFixed: calcTemplateTrainDaysFixed(divTemplate.slots, trainingTimeModPermille),
     manpowerAllocated: totalManpower,
@@ -145,6 +179,16 @@ export function createDivisionTrainingOrder(
 }
 
 export function refundTrainingOrder(order: TrainingOrderState, res: TrainingResourceAdapter): void {
+  if (order.equipmentTakenByGen && res.refundEquipmentAtGen) {
+    for (const [k, arr] of Object.entries(order.equipmentTakenByGen)) {
+      if (!arr) continue;
+      for (let g = 0; g < arr.length; g++) {
+        const qty = arr[g] ?? 0;
+        if (qty > 0) res.refundEquipmentAtGen(order.owner, k as EquipmentType, qty, g);
+      }
+    }
+    return;
+  }
   for (const [k, qty] of Object.entries(order.equipmentTaken)) {
     if (qty && qty > 0) {
       res.refundEquipment(order.owner, k as EquipmentType, qty);

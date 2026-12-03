@@ -106,6 +106,8 @@ export interface BrigadeState {
   encircled: boolean;
   /** Consecutive integer days spent encircled (0 when connected; surrenders at ENCIRCLED_SURRENDER_DAYS). */
   encircledDays: number;
+  /** Sandbox S4: weighted average equipment generation in milli (genIndex * 1000) per required EquipmentType. */
+  eqGenMilli?: Partial<Record<EquipmentType, number>>;
 }
 
 export interface TrainingOrderState {
@@ -131,6 +133,12 @@ export interface TrainingOrderState {
   targetDaysFixed: number;
   manpowerAllocated: number;
   equipmentTaken: Partial<Record<EquipmentType, number>>;
+  /** Sandbox S4: exact units drawn per generation index for accurate refund on cancel. */
+  equipmentTakenByGen?: Partial<Record<EquipmentType, number[]>>;
+  /** Sandbox S4: weighted equipment generation mean (milli) for single-brigade training orders. */
+  equipmentGenMilli?: Partial<Record<EquipmentType, number>>;
+  /** Sandbox S4: per-slot equipment generation means (milli) for whole-division training orders. */
+  slotEquipGenMilli?: Array<Partial<Record<EquipmentType, number>>>;
   /** Minimum coverage ratio across required equipment types (0..1000 permille). */
   equipmentRatioPermille: number;
   shortageType: EquipmentType | null;
@@ -235,6 +243,8 @@ export interface BrigadeSnap {
   encircledDays: number;
   /** Optional display label (e.g. '骑兵' for CAV_DIV/CAV_BDE INF brigades in S1). */
   displayLabelZh?: string;
+  /** Sandbox S4: weighted average equipment generation in milli (genIndex * 1000) per required EquipmentType. */
+  eqGenMilli?: Partial<Record<EquipmentType, number>>;
 }
 
 export interface DivisionSnap {

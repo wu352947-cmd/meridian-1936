@@ -18,6 +18,9 @@ import type {
   OverseasRecallOrderState,
 } from './armyTypes';
 import { calcOverseasMaxRecallable, getEffectiveDivisionFillCap } from './divisionHelpers';
+import { blendEquipGenMilli, initBrigadeEqGenMilli } from './equipmentRetrofit';
+import type { GenConsumeResult } from './industryGenHelper';
+import type { EquipmentType } from './industryTypes';
 
 export interface RecalledDivisionEvent {
   owner: string;
@@ -105,11 +108,17 @@ export function advanceOverseasRecallsDaily(
  * - Wartime or General Mobilization lifts cap to 1000‰.
  * - Strictly bounded by available domestic manpower pool.
  */
+export interface ReinforceEquipmentHooks {
+  consumeEquipmentNewest: (tag: string, eqType: EquipmentType, units: number) => GenConsumeResult;
+  hasNonZeroGenStock: (tag: string, eqType: EquipmentType) => boolean;
+}
+
 export function stepBrigadeReinforcementDaily(
   brigades: readonly BrigadeState[],
   divisionById: ReadonlyMap<number, DivisionState>,
   isMobilized: (tag: string) => boolean,
   getAvailableManpower: (tag: string) => number,
+  equipHooks?: ReinforceEquipmentHooks,
 ): number {
   const spentMpByTag = new Map<string, number>();
   let reinforcedCount = 0;
@@ -122,7 +131,8 @@ export function stepBrigadeReinforcementDaily(
     const cap = div ? getEffectiveDivisionFillCap(div, isMobilized(b.owner)) : WARTIME_FILL_CAP_PERMILLE;
     if (b.strengthPermille >= cap) continue;
 
-    const tmplMp = BRIGADE_TEMPLATES[b.template].manpower;
+    const tmpl = BRIGADE_TEMPLATES[b.template];
+    const tmplMp = tmpl.manpower;
     const alreadySpent = spentMpByTag.get(b.owner) ?? 0;
     const availMp = Math.max(0, getAvailableManpower(b.owner) - alreadySpent);
     if (availMp <= 0) continue;
@@ -135,8 +145,35 @@ export function stepBrigadeReinforcementDaily(
     }
     if (delta <= 0) continue;
 
+    const prevStr = b.strengthPermille;
     b.strengthPermille = Math.min(cap, b.strengthPermille + delta);
     spentMpByTag.set(b.owner, alreadySpent + needMp);
+
+    // Sandbox S4: when upgraded generations are in play (stock or brigade > gen0),
+    // draw newest-generation equipment for reinforced strength & blend into eqGenMilli
+    // (preserves S1/Combat B 1936 gen0 manpower-only mobilization balance).
+    if (equipHooks) {
+      if (!b.eqGenMilli) b.eqGenMilli = initBrigadeEqGenMilli(b.template);
+      const actualDelta = b.strengthPermille - prevStr;
+      for (let j = 0; j < tmpl.equipment.length; j++) {
+        const req = tmpl.equipment[j]!;
+        const curGen = b.eqGenMilli[req.type] ?? 0;
+        if (curGen <= 0 && !equipHooks.hasNonZeroGenStock(b.owner, req.type)) continue;
+        const eqNeed = Math.floor((req.amount * actualDelta + 500) / 1000);
+        if (eqNeed <= 0) continue;
+        const res = equipHooks.consumeEquipmentNewest(b.owner, req.type, eqNeed);
+        if (res.taken > 0) {
+          const heldBefore = Math.floor((req.amount * prevStr) / 1000);
+          b.eqGenMilli[req.type] = blendEquipGenMilli(
+            heldBefore,
+            curGen,
+            res.taken,
+            res.avgGenMilli,
+          );
+        }
+      }
+    }
+
     reinforcedCount += 1;
   }
   return reinforcedCount;

@@ -7,6 +7,7 @@ import { FIXED_SCALE } from '../core/FixedMath';
 import type { SeededRng } from '../core/SeededRng';
 import { BRIGADE_TEMPLATES, getCombatSlotsForBattle } from '../data/brigadeTemplates';
 import { COMBAT_DEFINES, getProvinceFortLevel } from '../data/combatDefines';
+import { computeBrigadeEquipmentMultipliers } from '../data/equipmentGenerations';
 import { getSimProvince } from '../data/provinces1936';
 import { getRiverCrossing, worstRiverCrossing } from '../data/riverCrossings1936';
 import type { ArmyState, BrigadeState } from './armyTypes';
@@ -55,12 +56,22 @@ export interface BattleStepContext {
   getArmy: (id: number) => ArmyState | undefined;
   getModifiers: (tag: string) => Readonly<NationModifiers>;
   addCasualties: (tag: string, men: number) => void;
-  recordEquipmentLoss: (tag: string, eqType: EquipmentType, units: number) => void;
+  recordEquipmentLoss: (tag: string, eqType: EquipmentType, units: number, genIndex?: number) => void;
   getSupplyEffect?: (b: BrigadeState) => BrigadeSupplyEffect;
+  equipmentGenerationsEnabled?: boolean;
 }
 
-function getEffectivePiercing(b: BrigadeState, mods: Readonly<NationModifiers>): number {
-  const base = BRIGADE_TEMPLATES[b.template].piercing;
+function getEffectivePiercing(
+  b: BrigadeState,
+  mods: Readonly<NationModifiers>,
+  equipmentGenerationsEnabled = true,
+): number {
+  const tmplPrc = BRIGADE_TEMPLATES[b.template].piercing;
+  const prcMult =
+    equipmentGenerationsEnabled && b.eqGenMilli
+      ? computeBrigadeEquipmentMultipliers(b.template, b.eqGenMilli).piercingMult
+      : FIXED_SCALE;
+  const base = prcMult === FIXED_SCALE ? tmplPrc : Math.floor((tmplPrc * prcMult + 500) / FIXED_SCALE);
   return Math.floor((base * (FIXED_SCALE + mods.anti_tank_piercing)) / FIXED_SCALE);
 }
 
@@ -180,8 +191,9 @@ export function resolveBattleTick(
   const fortLevel = battle.fortLevelOverride ?? getProvinceFortLevel(battle.provinceId);
   const hasAtkArt = battle.attackerSupport.some((id) => ctx.getBrigade(id)?.template === 'ART');
 
-  const atkMaxPrc = Math.max(0, ...atkActive.map((id) => getEffectivePiercing(ctx.getBrigade(id)!, atkMods)));
-  const defMaxPrc = Math.max(0, ...defActive.map((id) => getEffectivePiercing(ctx.getBrigade(id)!, defMods)));
+  const useEqGen = ctx.equipmentGenerationsEnabled !== false;
+  const atkMaxPrc = Math.max(0, ...atkActive.map((id) => getEffectivePiercing(ctx.getBrigade(id)!, atkMods, useEqGen)));
+  const defMaxPrc = Math.max(0, ...defActive.map((id) => getEffectivePiercing(ctx.getBrigade(id)!, defMods, useEqGen)));
 
   const isNight = tickToDate(tick).isNight;
   const statScratch: FastCombatStatInput = {
@@ -217,6 +229,7 @@ export function resolveBattleTick(
       statScratch.weatherMultPermille = wfx.attackMultPermille;
       statScratch.breakoutBonusPermille =
         isAttacking && battle.breakoutAttackerIds?.has(bid) ? BREAKOUT_ATTACK_BONUS_PERMILLE : 0;
+      statScratch.eqGenMilli = useEqGen ? b.eqGenMilli : undefined;
       return statScratch;
     },
     rng,
@@ -272,7 +285,7 @@ export function resolveBattleTick(
 /** Lazily materialize full UI/report ProvinceBattleSnap (only when battle ends or snapshot is requested). */
 export function materializeBattleSnap(
   battle: ActiveBattleState,
-  ctx: Pick<BattleStepContext, 'getBrigade' | 'getArmy' | 'getModifiers' | 'getSupplyEffect'>,
+  ctx: Pick<BattleStepContext, 'getBrigade' | 'getArmy' | 'getModifiers' | 'getSupplyEffect' | 'equipmentGenerationsEnabled'>,
 ): ProvinceBattleSnap | null {
   if (battle.lastSnap) return battle.lastSnap;
   const tick = battle.lastResolvedTick;
@@ -286,13 +299,14 @@ export function materializeBattleSnap(
   const defMods = ctx.getModifiers(battle.defenderTag);
   const fortLevel = battle.fortLevelOverride ?? getProvinceFortLevel(battle.provinceId);
   const hasAtkArt = battle.attackerSupport.some((id) => ctx.getBrigade(id)?.template === 'ART');
+  const useEqGen = ctx.equipmentGenerationsEnabled !== false;
   const atkMaxPrc = Math.max(0, ...atkActive.map((id) => {
     const b = ctx.getBrigade(id);
-    return b ? getEffectivePiercing(b, atkMods) : 0;
+    return b ? getEffectivePiercing(b, atkMods, useEqGen) : 0;
   }));
   const defMaxPrc = Math.max(0, ...defActive.map((id) => {
     const b = ctx.getBrigade(id);
-    return b ? getEffectivePiercing(b, defMods) : 0;
+    return b ? getEffectivePiercing(b, defMods, useEqGen) : 0;
   }));
   const isNight = tickToDate(tick).isNight;
   const originProvIds = battle.lastOriginProvIds ?? [];
@@ -321,6 +335,7 @@ export function materializeBattleSnap(
       weather: { multPermille: wfx.attackMultPermille, labelZh: wfx.labelZh, noteZh: wfx.noteZh },
       isNight,
       breakoutBonusPermille: isAtk && battle.breakoutAttackerIds?.has(id) ? BREAKOUT_ATTACK_BONUS_PERMILLE : undefined,
+      eqGenMilli: useEqGen ? b.eqGenMilli : undefined,
     });
     return {
       brigadeId: b.id, owner: b.owner, nameZh: b.nameZh, template: b.template,

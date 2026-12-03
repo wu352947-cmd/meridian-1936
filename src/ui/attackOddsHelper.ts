@@ -7,6 +7,7 @@ import { tickToDate } from '../sim/core/ClockCalendar';
 import { FIXED_SCALE } from '../sim/core/FixedMath';
 import { BRIGADE_TEMPLATES, getCombatSlotsForBattle } from '../sim/data/brigadeTemplates';
 import { COMBAT_DEFINES, getProvinceFortLevel, RIVER_ZH, TERRAIN_ZH } from '../sim/data/combatDefines';
+import { computeBrigadeEquipmentMultipliers } from '../sim/data/equipmentGenerations';
 import { getSimProvince } from '../sim/data/provinces1936';
 import { getRiverCrossing, worstRiverCrossing } from '../sim/data/riverCrossings1936';
 import type { ArmySnap, BrigadeSnap } from '../sim/systems/armyTypes';
@@ -138,8 +139,14 @@ export function evaluateAttackOdds(inp: EvaluateAttackOddsInput): AttackOddsEsti
   const armyById = new Map(inp.armies.map((a) => [a.id, a]));
   const fortLevel = getProvinceFortLevel(target.id);
   const hasAtkArt = atkSlots.support.some((id) => brigMap.get(id)?.template === 'ART');
-  const atkMaxPrc = Math.max(0, ...atkActive.map((id) => BRIGADE_TEMPLATES[brigMap.get(id)!.template].piercing));
-  const defMaxPrc = Math.max(0, ...defActive.map((id) => BRIGADE_TEMPLATES[brigMap.get(id)!.template].piercing));
+  const effPrc = (id: number): number => {
+    const b = brigMap.get(id)!;
+    const base = BRIGADE_TEMPLATES[b.template].piercing;
+    const mult = b.eqGenMilli ? computeBrigadeEquipmentMultipliers(b.template, b.eqGenMilli).piercingMult : FIXED_SCALE;
+    return mult === FIXED_SCALE ? base : Math.floor((base * mult + 500) / FIXED_SCALE);
+  };
+  const atkMaxPrc = Math.max(0, ...atkActive.map(effPrc));
+  const defMaxPrc = Math.max(0, ...defActive.map(effPrc));
   const isNight = tickToDate(inp.simTick).isNight;
   const fallbackFrom = adjOrigins.values().next().value ?? attackers[0]!.provinceId;
 
@@ -167,6 +174,7 @@ export function evaluateAttackOdds(inp: EvaluateAttackOddsInput): AttackOddsEsti
       weather: { multPermille: wfx.attackMultPermille, labelZh: wfx.labelZh, noteZh: wfx.noteZh },
       isNight,
       breakoutBonusPermille: inp.isBreakout && b.encircled ? BREAKOUT_ATTACK_BONUS_PERMILLE : undefined,
+      eqGenMilli: b.eqGenMilli,
     });
     if (bd.armorAdvantage) atkArmorAdv = true;
     const armScale = bd.armorAdvantage ? 1.2 : 1;
@@ -196,6 +204,7 @@ export function evaluateAttackOdds(inp: EvaluateAttackOddsInput): AttackOddsEsti
       supply: { multPermille: supMult, supplyValue: b.supplyValue, status: b.supplyStatus },
       weather: { multPermille: wfx.attackMultPermille, labelZh: wfx.labelZh, noteZh: wfx.noteZh },
       isNight,
+      eqGenMilli: b.eqGenMilli,
     });
     if (bd.armorAdvantage) defArmorAdv = true;
     const armScale = bd.armorAdvantage ? 1.2 : 1;

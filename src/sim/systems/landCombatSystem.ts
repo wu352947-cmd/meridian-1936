@@ -39,6 +39,7 @@ export interface CombatTickAdapter {
   getSupplyEffect?: (b: BrigadeState) => BrigadeSupplyEffect;
   onControllerChanged?: (provId: number, newController: string, tick: number) => void;
   onBrigadesWipedOut?: (victorTag: string, victimTag: string, count: number) => void;
+  equipmentGenerationsEnabled?: boolean;
 }
 
 function warKey(a: string, b: string): string {
@@ -67,6 +68,7 @@ export class LandCombatSystem {
   private lastArmyRef: ArmySystem | null = null;
   private lastModsLookup: ((tag: string) => Readonly<NationModifiers>) | null = null;
   private lastSupplyLookup: ((b: BrigadeState) => BrigadeSupplyEffect) | undefined = undefined;
+  private lastEqGenEnabled = true;
 
   reset(): void {
     this.wars.clear();
@@ -319,6 +321,7 @@ export class LandCombatSystem {
     this.lastArmyRef = army;
     this.lastModsLookup = adapter.getModifiers;
     this.lastSupplyLookup = adapter.getSupplyEffect;
+    this.lastEqGenEnabled = adapter.equipmentGenerationsEnabled !== false;
     army.beginSpatialIndex();
     try {
       if (this.wars.size > 0) {
@@ -365,6 +368,7 @@ export class LandCombatSystem {
             adapter.addCasualties(tag, men);
           },
           getSupplyEffect: adapter.getSupplyEffect,
+          equipmentGenerationsEnabled: adapter.equipmentGenerationsEnabled,
           recordEquipmentLoss: (tag, eq, u) => {
             const rec = this.destroyedEq.get(tag) ?? {};
             rec[eq] = (rec[eq] ?? 0) + u;
@@ -432,6 +436,7 @@ export class LandCombatSystem {
           getArmy: (id) => army.getArmy(id),
           getModifiers: adapter.getModifiers,
           getSupplyEffect: adapter.getSupplyEffect,
+          equipmentGenerationsEnabled: adapter.equipmentGenerationsEnabled,
         });
       const summary: BattleResultSummary = {
         id: this.nextResultId++,
@@ -812,6 +817,7 @@ export class LandCombatSystem {
             getArmy: (id: number) => this.lastArmyRef!.getArmy(id),
             getModifiers: this.lastModsLookup,
             getSupplyEffect: this.lastSupplyLookup,
+            equipmentGenerationsEnabled: this.lastEqGenEnabled,
           }
         : null;
     const battles = this.getSortedBattleProvIds()

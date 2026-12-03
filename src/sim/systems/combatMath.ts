@@ -14,7 +14,9 @@ import {
   type RiverCrossingKind,
 } from '../data/combatDefines';
 import { getCommanderCombatBonusPermille } from '../data/commanders1936';
+import { computeBrigadeEquipmentMultipliers, NEUTRAL_EQUIP_MULTS } from '../data/equipmentGenerations';
 import type { CombatMultiplierFactor, CombatUnitBreakdown } from './combatTypes';
+import type { EquipmentType } from './industryTypes';
 import type { NationModifiers } from './modifierTypes';
 import type { SupplyStatus } from './supplyTypes';
 import { WEATHER_DEFINES } from './weatherSystem';
@@ -71,6 +73,8 @@ export interface BreakdownInput {
   isNight?: boolean;
   /** Optional breakout offensive bonus in permille (Combat Batch B, e.g. +250 = +25%). */
   breakoutBonusPermille?: number;
+  /** Sandbox S4: optional per-equipment generation mean (milli) multiplying base stats via existing channel. */
+  eqGenMilli?: Readonly<Partial<Record<EquipmentType, number>>>;
 }
 
 function getTechCombatMod(template: BrigadeType, isAttacking: boolean, mods: Readonly<NationModifiers>): { atk: number; guard: number } {
@@ -84,8 +88,11 @@ function getTechCombatMod(template: BrigadeType, isAttacking: boolean, mods: Rea
 /** Build full transparent multiplier chain & effective attack/guard in fixed-point (x1000). */
 export function computeUnitCombatBreakdown(inp: BreakdownInput): CombatUnitBreakdown {
   const tmpl = BRIGADE_TEMPLATES[inp.template];
-  const baseAtkFixed = tmpl.attack * FIXED_SCALE;
-  const baseGuardFixed = (inp.isAttacking ? tmpl.breakthrough : tmpl.defense) * FIXED_SCALE;
+  const eqMults = inp.eqGenMilli ? computeBrigadeEquipmentMultipliers(inp.template, inp.eqGenMilli) : NEUTRAL_EQUIP_MULTS;
+  const baseAtkFixed = mulFixed(tmpl.attack * FIXED_SCALE, eqMults.attackMult);
+  const guardMult = inp.isAttacking ? eqMults.breakthroughMult : eqMults.defenseMult;
+  const baseGuardFixed = mulFixed((inp.isAttacking ? tmpl.breakthrough : tmpl.defense) * FIXED_SCALE, guardMult);
+  const effArmor = eqMults.armorMult === FIXED_SCALE ? tmpl.armor : Math.floor((tmpl.armor * eqMults.armorMult + 500) / FIXED_SCALE);
 
   const strMult = clampInt(inp.strengthPermille, COMBAT_DEFINES.minStrengthMultPermille, FIXED_SCALE);
   const terrainMult = inp.isAttacking
@@ -193,9 +200,9 @@ export function computeUnitCombatBreakdown(inp: BreakdownInput): CombatUnitBreak
     effAtkFixed,
     baseGuardFixed,
     effGuardFixed,
-    armor: tmpl.armor,
+    armor: effArmor,
     enemyMaxPiercing: inp.enemyMaxPiercing,
-    armorAdvantage: tmpl.armor > 0 && tmpl.armor > inp.enemyMaxPiercing,
+    armorAdvantage: effArmor > 0 && effArmor > inp.enemyMaxPiercing,
     exposedArtPenalty,
     factors,
   };

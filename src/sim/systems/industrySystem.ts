@@ -673,6 +673,15 @@ export class IndustrySystem {
     return line ? line.stockByGen.slice() : [];
   }
 
+  hasNonZeroGenStock(tag: string, eqType: EquipmentType): boolean {
+    const line = this.nations.get(tag)?.lines[eqType];
+    if (!line || !this.equipmentGenerationsEnabled) return false;
+    for (let g = 1; g < line.stockByGen.length; g++) {
+      if (line.stockByGen[g]! >= FIXED_SCALE) return true;
+    }
+    return false;
+  }
+
   getNationSummary(tag: string): { civ: number; mil: number; doc: number; steelNet: number; oilNet: number; rareNet: number } | null {
     const n = this.nations.get(tag);
     if (!n) return null;

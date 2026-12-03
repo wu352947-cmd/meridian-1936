@@ -15,7 +15,9 @@ import {
   type RiverCrossingKind,
 } from '../data/combatDefines';
 import { getCommanderCombatBonusPermille } from '../data/commanders1936';
+import { computeBrigadeEquipmentMultipliers, NEUTRAL_EQUIP_MULTS } from '../data/equipmentGenerations';
 import type { BrigadeState } from './armyTypes';
+import type { EquipmentType } from './industryTypes';
 import type { NationModifiers } from './modifierTypes';
 import { WEATHER_DEFINES } from './weatherSystem';
 
@@ -58,13 +60,17 @@ export interface FastCombatStatInput {
   weatherMultPermille: number;
   isNight: boolean;
   breakoutBonusPermille: number;
+  eqGenMilli?: Readonly<Partial<Record<EquipmentType, number>>>;
 }
 
 /** Pure-integer combat stat evaluation — bit-identical to computeUnitCombatBreakdown, zero heap allocs. */
 function packUnitFastStats(idx: number, bid: number, inp: FastCombatStatInput): void {
   const tmpl = BRIGADE_TEMPLATES[inp.template];
-  const baseAtkFixed = tmpl.attack * FIXED_SCALE;
-  const baseGuardFixed = (inp.isAttacking ? tmpl.breakthrough : tmpl.defense) * FIXED_SCALE;
+  const eqMults = inp.eqGenMilli ? computeBrigadeEquipmentMultipliers(inp.template, inp.eqGenMilli) : NEUTRAL_EQUIP_MULTS;
+  const baseAtkFixed = mulFixed(tmpl.attack * FIXED_SCALE, eqMults.attackMult);
+  const guardMult = inp.isAttacking ? eqMults.breakthroughMult : eqMults.defenseMult;
+  const baseGuardFixed = mulFixed((inp.isAttacking ? tmpl.breakthrough : tmpl.defense) * FIXED_SCALE, guardMult);
+  const effArmor = eqMults.armorMult === FIXED_SCALE ? tmpl.armor : Math.floor((tmpl.armor * eqMults.armorMult + 500) / FIXED_SCALE);
 
   const strMult = clampInt(inp.strengthPermille, COMBAT_DEFINES.minStrengthMultPermille, FIXED_SCALE);
   const terrainMult = inp.isAttacking
@@ -123,7 +129,7 @@ function packUnitFastStats(idx: number, bid: number, inp: FastCombatStatInput): 
   slotEffAtk[idx] = effAtkFixed;
   slotGuardRem[idx] = effGuardFixed;
   slotMaxOrg[idx] = tmpl.maxOrg;
-  slotArmorAdv[idx] = tmpl.armor > 0 && tmpl.armor > inp.enemyMaxPiercing ? 1 : 0;
+  slotArmorAdv[idx] = effArmor > 0 && effArmor > inp.enemyMaxPiercing ? 1 : 0;
   slotOrgDmg[idx] = 0;
   slotStrDmg[idx] = 0;
 }

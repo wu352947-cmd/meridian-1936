@@ -67,6 +67,11 @@ import type {
 } from './armyTypes';
 import { DivisionTemplateStore, type SaveTemplateInput, type TemplateOpResult } from './divisionTemplateStore';
 import { computeDivisionReorgDiff, validateDivisionReorgState } from './divisionReorgHelper';
+import {
+  initBrigadeEqGenMilli,
+  stepBrigadeRetrofitDaily,
+  type RetrofitHooks,
+} from './equipmentRetrofit';
 import type { EquipmentType } from './industryTypes';
 import {
   getBrigadeDisplayLabelZh,
@@ -82,6 +87,7 @@ import {
   createOverseasRecallOrder,
   stepBrigadeReinforcementDaily,
   type RecalledDivisionEvent,
+  type ReinforceEquipmentHooks,
 } from './overseasAndReinforce';
 import { buildWorkerUnitAggregates, type WorkerAggregateBundle } from './workerAggregates';
 import {
@@ -147,6 +153,11 @@ export class ArmySystem {
   readonly pathCache = new DeterministicPathCache();
   readonly activeTracker = new ActiveBrigadeTracker();
   private spatialIndexActive = false;
+  private equipmentGenerationsEnabled = true;
+
+  setEquipmentGenerationsEnabled(enabled: boolean): void {
+    this.equipmentGenerationsEnabled = enabled;
+  }
 
   beginSpatialIndex(): void {
     this.activeTracker.rebuildProvinceIndex(this.brigades);
@@ -407,6 +418,7 @@ export class ArmySystem {
     strengthPermille: number,
     divisionId: number | null = null,
     overrideShortZh?: string,
+    eqGenMilli?: Readonly<Partial<Record<EquipmentType, number>>>,
   ): BrigadeState {
     const ord = (this.brigadeOrdinalByTag.get(owner) ?? 0) + 1;
     this.brigadeOrdinalByTag.set(owner, ord);
@@ -435,6 +447,7 @@ export class ArmySystem {
       supplyValue: 100,
       encircled: false,
       encircledDays: 0,
+      eqGenMilli: initBrigadeEqGenMilli(template, eqGenMilli),
     };
     this.brigades.push(b);
     this.brigadeById.set(b.id, b);
@@ -584,6 +597,7 @@ export class ArmySystem {
       accessTags,
       forbiddenProvIds,
       this.pathCache,
+      this.equipmentGenerationsEnabled,
     );
   }
 
@@ -614,6 +628,7 @@ export class ArmySystem {
           accessTags,
           forbiddenProvIds,
           this.pathCache,
+          this.equipmentGenerationsEnabled,
         )
       ) {
         moved += 1;
@@ -958,14 +973,32 @@ export class ArmySystem {
     const wasManualOverride = curBrigs.some((b) => b.manualOverride);
 
     // 1. Disband excess brigades without deleting the division shell, refunding 50% equipment & manpower
+    const disbandedBrigs = diff.disbandIds
+      .map((bid) => this.brigadeById.get(bid))
+      .filter((b): b is BrigadeState => b !== undefined);
     for (const bid of diff.disbandIds) {
       this.removeExcessBrigadeKeepDivision(div, bid);
     }
     if (diff.disbandManpowerLoss > 0 && res.recordDisbandManpowerLoss) {
       res.recordDisbandManpowerLoss(owner, diff.disbandManpowerLoss);
     }
-    for (const [eqType, qty] of Object.entries(diff.refundEquipment)) {
-      if (qty && qty > 0) res.refundEquipment(owner, eqType as EquipmentType, qty);
+    if (res.refundEquipmentAtGen && this.equipmentGenerationsEnabled) {
+      const refPerm = DIVISION_TEMPLATE_RULES.REORG_DISBAND_REFUND_PERMILLE;
+      for (const db of disbandedBrigs) {
+        const spec = BRIGADE_TEMPLATES[db.template];
+        for (const req of spec.equipment) {
+          const held = Math.floor((req.amount * db.strengthPermille) / 1000);
+          const retEq = Math.floor((held * refPerm) / 1000);
+          if (retEq > 0) {
+            const genIdx = Math.floor((db.eqGenMilli?.[req.type] ?? 0) / 1000);
+            res.refundEquipmentAtGen(owner, req.type, retEq, genIdx);
+          }
+        }
+      }
+    } else {
+      for (const [eqType, qty] of Object.entries(diff.refundEquipment)) {
+        if (qty && qty > 0) res.refundEquipment(owner, eqType as EquipmentType, qty);
+      }
     }
     if (div.armyId !== null) {
       const a = this.armyById.get(div.armyId);
@@ -982,6 +1015,8 @@ export class ArmySystem {
       getAvailableManpower: () => virtualAvail,
       consumeEquipment: res.consumeEquipment,
       refundEquipment: res.refundEquipment,
+      consumeEquipmentNewest: res.consumeEquipmentNewest,
+      refundEquipmentAtGen: res.refundEquipmentAtGen,
     };
     const deployProv = getSimProvince(anchorProvId)?.owner === owner ? anchorProvId : (getCapitalProvince(owner)?.id ?? anchorProvId);
     let queuedCount = 0;
@@ -1051,6 +1086,7 @@ export class ArmySystem {
         hooks?.onBeforeEnterProvince,
         hooks?.onEnteredProvince,
         hooks?.getMarchMultPermille,
+        this.equipmentGenerationsEnabled,
       );
     }
     let compCache: Map<string, Map<number, number>> | undefined;
@@ -1126,8 +1162,20 @@ export class ArmySystem {
   stepDailyReinforcement(
     isMobilized: (tag: string) => boolean,
     getAvailableManpower: (tag: string) => number,
+    equipHooks?: ReinforceEquipmentHooks,
   ): number {
-    return stepBrigadeReinforcementDaily(this.brigades, this.divisionById, isMobilized, getAvailableManpower);
+    return stepBrigadeReinforcementDaily(
+      this.brigades,
+      this.divisionById,
+      isMobilized,
+      getAvailableManpower,
+      this.equipmentGenerationsEnabled ? equipHooks : undefined,
+    );
+  }
+
+  stepDailyRetrofit(hooks: RetrofitHooks): number {
+    if (!this.equipmentGenerationsEnabled) return 0;
+    return stepBrigadeRetrofitDaily(this.brigades, hooks);
   }
 
   stepDaily(
@@ -1199,6 +1247,7 @@ export class ArmySystem {
             bStr,
             div.id,
             isCav ? '骑兵' : undefined,
+            o.slotEquipGenMilli?.[i],
           );
           div.brigadeIds.push(b.id);
         }
@@ -1253,6 +1302,7 @@ export class ArmySystem {
           joinStr,
           targetDiv.id,
           isCav ? '骑兵' : undefined,
+          o.equipmentGenMilli,
         );
         b.manualOverride = keepManual;
         targetDiv.brigadeIds.push(b.id);
@@ -1289,6 +1339,9 @@ export class ArmySystem {
           startStrengthPermille: str,
         });
         b = this.brigadeById.get(div.brigadeIds[0]!)!;
+        if (o.equipmentGenMilli) {
+          b.eqGenMilli = initBrigadeEqGenMilli(b.template, o.equipmentGenMilli);
+        }
       }
       events.push({
         owner: o.owner,
@@ -1687,6 +1740,7 @@ export class ArmySystem {
       this.armyById,
       this.armyGroups,
       (tag, aid) => this.getArmySpeedMod(tag, aid, getSpeedMod(tag)),
+      this.equipmentGenerationsEnabled,
     );
   }
 
@@ -1710,7 +1764,12 @@ export class ArmySystem {
       playerArmySpeedModPermille: getSpeedMod(playerTag),
       brigades: this.brigades.map((b) => {
         const div = b.divisionId !== null ? this.divisionById.get(b.divisionId) : undefined;
-        return toBrigadeSnap(b, getSpeedMod(b.owner), getBrigadeDisplayLabelZh(b, div));
+        return toBrigadeSnap(
+          b,
+          getSpeedMod(b.owner),
+          getBrigadeDisplayLabelZh(b, div),
+          this.equipmentGenerationsEnabled,
+        );
       }),
       divisions: this.divisions.map((d) => {
         const snap = toDivisionSnap(
@@ -1885,7 +1944,7 @@ export class ArmySystem {
   }
 
   mixHash(mix: (v: number) => void): void {
-    mixArmyStateHash(mix, this.brigades, this.armies, this.training);
+    mixArmyStateHash(mix, this.brigades, this.armies, this.training, this.equipmentGenerationsEnabled);
     mixDivisionHierarchyHash(
       mix,
       this.divisions,

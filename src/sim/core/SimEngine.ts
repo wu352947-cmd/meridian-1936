@@ -306,6 +306,7 @@ export class SimEngine {
       }
     }
 
+    this.army.setEquipmentGenerationsEnabled(this.rules.equipmentGenerations);
     this.army.reset();
     this.combat.reset();
     this.politics.reset();
@@ -808,6 +809,7 @@ export class SimEngine {
       getModifiers: (tag) => this.getCombinedModifiers(tag),
       addCasualties: (tag, men) => this.manpower.addCasualties(tag, men),
       refundEquipment: (tag, eq, units) => this.industry.refundEquipment(tag, eq, units),
+      equipmentGenerationsEnabled: this.rules.equipmentGenerations,
       onDispatch: (kind, textZh, focusTag) => this.pushDispatch(kind, textZh, focusTag),
       getSupplyEffect: (b) => {
         if (!combatStackCounts) combatStackCounts = buildFastStackCounts(this.army.getAllBrigades());
@@ -917,11 +919,25 @@ export class SimEngine {
         this.pushDispatch('info', `国家方略签批完成：《${ev.titleZh}》`, ev.tag);
       }
     }
-    // Sandbox S1: daily peacetime/wartime fillCap reinforcement before same-day expansion spawns
+    // Sandbox S1/S4: daily peacetime/wartime fillCap reinforcement (newest-first eq when enabled) before same-day expansion spawns
     this.army.stepDailyReinforcement(
       (tag) => this.isNationMobilized(tag),
       (tag) => this.manpower.getAvailableManpower(tag),
+      this.rules.equipmentGenerations
+        ? {
+            consumeEquipmentNewest: (tag, eq, u) => this.industry.consumeEquipmentNewest(tag, eq, u),
+            hasNonZeroGenStock: (tag, eq) => this.industry.hasNonZeroGenStock(tag, eq),
+          }
+        : undefined,
     );
+    // Sandbox S4: daily limited equipment retrofitting (<=5%/day, idle/supplied/non-encircled brigades only)
+    if (this.rules.equipmentGenerations) {
+      this.army.stepDailyRetrofit({
+        consumeStrictlyNewer: (tag, eq, maxU, curMilli) =>
+          this.industry.consumeEquipmentStrictlyNewer(tag, eq, maxU, curMilli),
+        refundAtGen: (tag, eq, u, genIdx) => this.industry.refundEquipmentAtGen(tag, eq, u, genIdx),
+      });
+    }
     this.events.stepDaily(this.buildEventAdapter());
     stepDailyDiplomacyBridge(this.buildDiplomacyHost());
     this.directiveRevision += 1;
@@ -1109,6 +1125,21 @@ export class SimEngine {
         this.industry.consumeEquipment(tag, eqType, units),
       refundEquipment: (tag: string, eqType: Parameters<IndustrySystem['refundEquipment']>[1], units: number) =>
         this.industry.refundEquipment(tag, eqType, units),
+      ...(this.rules.equipmentGenerations
+        ? {
+            consumeEquipmentNewest: (
+              tag: string,
+              eqType: Parameters<IndustrySystem['consumeEquipmentNewest']>[1],
+              units: number,
+            ) => this.industry.consumeEquipmentNewest(tag, eqType, units),
+            refundEquipmentAtGen: (
+              tag: string,
+              eqType: Parameters<IndustrySystem['refundEquipmentAtGen']>[1],
+              units: number,
+              genIndex: number,
+            ) => this.industry.refundEquipmentAtGen(tag, eqType, units, genIndex),
+          }
+        : {}),
     };
   }
 

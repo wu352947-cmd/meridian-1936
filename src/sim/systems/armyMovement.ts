@@ -3,9 +3,10 @@
  * Pure TypeScript, zero DOM/PIXI.
  */
 import { FIXED_SCALE } from '../core/FixedMath';
-import { BRIGADE_TEMPLATES } from '../data/brigadeTemplates';
 import { getSimProvince } from '../data/provinces1936';
 import type { ArmySnap, ArmyState, BrigadeSnap, BrigadeState, TrainingOrderState } from './armyTypes';
+import { cloneEqGenMilli, getBrigadeEffectiveSpeedTenth } from './equipmentRetrofit';
+import { EQUIPMENT_LIST } from './industryTypes';
 import type { DeterministicPathCache } from './pathCache';
 import {
   calcEdgeMarchTicksFixed,
@@ -22,6 +23,7 @@ export function applyResolvedPathToBrigade(
   speedModPermille: number,
   manualOverride: boolean,
   res: PathResult | null,
+  equipmentGenerationsEnabled = true,
 ): boolean {
   if (!res) return false;
   if (res.path.length === 0) {
@@ -32,12 +34,12 @@ export function applyResolvedPathToBrigade(
     b.manualOverride = false;
     return true;
   }
-  const tmpl = BRIGADE_TEMPLATES[b.template];
+  const speedTenth = getBrigadeEffectiveSpeedTenth(b, equipmentGenerationsEnabled);
   const from = getSimProvince(b.provinceId)!;
   const first = getSimProvince(res.path[0]!)!;
   b.path = res.path.slice();
   b.moveProgressFixed = 0;
-  b.moveEdgeCostFixed = calcEdgeMarchTicksFixed(from, first, tmpl.speedTenth, speedModPermille);
+  b.moveEdgeCostFixed = calcEdgeMarchTicksFixed(from, first, speedTenth, speedModPermille);
   b.moveTargetProvId = goalProvId;
   b.manualOverride = manualOverride;
   b.retreating = false;
@@ -55,13 +57,14 @@ export function assignBrigadePath(
   accessTags?: ReadonlySet<string>,
   forbiddenProvIds?: ReadonlySet<number>,
   pathCache?: DeterministicPathCache,
+  equipmentGenerationsEnabled = true,
 ): boolean {
-  const tmpl = BRIGADE_TEMPLATES[b.template];
+  const speedTenth = getBrigadeEffectiveSpeedTenth(b, equipmentGenerationsEnabled);
   const opts = {
     startProvId: b.provinceId,
     goalProvId,
     ownerTag: b.owner,
-    speedTenth: tmpl.speedTenth,
+    speedTenth,
     speedModPermille,
     hostileTags,
     accessTags,
@@ -69,7 +72,7 @@ export function assignBrigadePath(
     forbiddenProvIds,
   };
   const res = pathCache ? pathCache.findLandPath(opts) : findLandPath(opts);
-  return applyResolvedPathToBrigade(b, goalProvId, speedModPermille, manualOverride, res);
+  return applyResolvedPathToBrigade(b, goalProvId, speedModPermille, manualOverride, res, equipmentGenerationsEnabled);
 }
 
 /**
@@ -86,13 +89,14 @@ export function assignBrigadesSharedPath(
   accessTags?: ReadonlySet<string>,
   forbiddenProvIds?: ReadonlySet<number>,
   pathCache?: DeterministicPathCache,
+  equipmentGenerationsEnabled = true,
 ): number {
   const localDivMemo = pathCache?.legacyBypass ? null : new Map<string, PathResult | null>();
   let moved = 0;
   for (const b of brigades) {
     const spd = getSpeedMod(b);
-    const tmpl = BRIGADE_TEMPLATES[b.template];
-    const effSpd = calcEffectiveSpeedTenth(tmpl.speedTenth, spd);
+    const speedTenth = getBrigadeEffectiveSpeedTenth(b, equipmentGenerationsEnabled);
+    const effSpd = calcEffectiveSpeedTenth(speedTenth, spd);
     const divKey =
       localDivMemo && b.divisionId !== null
         ? `${b.divisionId}|${b.provinceId}|${goalProvId}|${effSpd}`
@@ -105,7 +109,7 @@ export function assignBrigadesSharedPath(
         startProvId: b.provinceId,
         goalProvId,
         ownerTag: b.owner,
-        speedTenth: tmpl.speedTenth,
+        speedTenth,
         speedModPermille: spd,
         hostileTags,
         accessTags,
@@ -115,7 +119,7 @@ export function assignBrigadesSharedPath(
       res = pathCache ? pathCache.findLandPath(opts) : findLandPath(opts);
       if (divKey !== null) localDivMemo!.set(divKey, res);
     }
-    if (applyResolvedPathToBrigade(b, goalProvId, spd, manualOverride, res)) {
+    if (applyResolvedPathToBrigade(b, goalProvId, spd, manualOverride, res, equipmentGenerationsEnabled)) {
       moved += 1;
     }
   }
@@ -132,13 +136,14 @@ export function assignBrigadeViaPath(
   accessTags?: ReadonlySet<string>,
   forbiddenProvIds?: ReadonlySet<number>,
   pathCache?: DeterministicPathCache,
+  equipmentGenerationsEnabled = true,
 ): boolean {
-  const tmpl = BRIGADE_TEMPLATES[b.template];
+  const speedTenth = getBrigadeEffectiveSpeedTenth(b, equipmentGenerationsEnabled);
   const opts = {
     startProvId: b.provinceId,
     waypointProvIds,
     ownerTag: b.owner,
-    speedTenth: tmpl.speedTenth,
+    speedTenth,
     speedModPermille,
     hostileTags,
     accessTags,
@@ -159,7 +164,7 @@ export function assignBrigadeViaPath(
   const first = getSimProvince(res.path[0]!)!;
   b.path = res.path;
   b.moveProgressFixed = 0;
-  b.moveEdgeCostFixed = calcEdgeMarchTicksFixed(from, first, tmpl.speedTenth, speedModPermille);
+  b.moveEdgeCostFixed = calcEdgeMarchTicksFixed(from, first, speedTenth, speedModPermille);
   b.moveTargetProvId = res.path[res.path.length - 1]!;
   b.manualOverride = manualOverride;
   b.retreating = false;
@@ -176,6 +181,7 @@ export function stepBrigadesMovementTick(
   onBeforeEnterProvince?: (b: BrigadeState, nextProvId: number) => StepEnterDecision,
   onEnteredProvince?: (b: BrigadeState, provId: number) => void,
   getMarchMultPermille?: (b: BrigadeState, toProvId: number) => number,
+  equipmentGenerationsEnabled = true,
 ): void {
   for (const b of brigades) {
     if (b.inCombatBattleId !== null) continue;
@@ -195,7 +201,7 @@ export function stepBrigadesMovementTick(
       }
     }
     const speedMod = getSpeedMod(b.owner, b.armyId);
-    const tmpl = BRIGADE_TEMPLATES[b.template];
+    const speedTenth = getBrigadeEffectiveSpeedTenth(b, equipmentGenerationsEnabled);
     if (b.moveEdgeCostFixed <= 0) {
       const cur = getSimProvince(b.provinceId);
       const nxt = getSimProvince(b.path[0]!);
@@ -206,7 +212,7 @@ export function stepBrigadesMovementTick(
         b.retreating = false;
         continue;
       }
-      b.moveEdgeCostFixed = calcEdgeMarchTicksFixed(cur, nxt, tmpl.speedTenth, speedMod);
+      b.moveEdgeCostFixed = calcEdgeMarchTicksFixed(cur, nxt, speedTenth, speedMod);
     }
 
     b.entrenchPermille = 0;
@@ -255,7 +261,7 @@ export function stepBrigadesMovementTick(
         b.retreating = false;
         break;
       }
-      b.moveEdgeCostFixed = calcEdgeMarchTicksFixed(nextFrom, nextTo, tmpl.speedTenth, speedMod);
+      b.moveEdgeCostFixed = calcEdgeMarchTicksFixed(nextFrom, nextTo, speedTenth, speedMod);
     }
   }
 }
@@ -264,6 +270,7 @@ export function toBrigadeSnap(
   b: BrigadeState,
   speedModPermille: number,
   displayLabelZh?: string,
+  equipmentGenerationsEnabled = true,
 ): BrigadeSnap {
   const movingToProvId = b.path.length > 0 ? b.path[0]! : null;
   const moveProgressPermille =
@@ -275,9 +282,10 @@ export function toBrigadeSnap(
     b.path,
     b.moveProgressFixed,
     b.moveEdgeCostFixed,
-    BRIGADE_TEMPLATES[b.template].speedTenth,
+    getBrigadeEffectiveSpeedTenth(b, equipmentGenerationsEnabled),
     speedModPermille,
   );
+  const eqGenCopy = cloneEqGenMilli(b.eqGenMilli);
   return {
     id: b.id,
     owner: b.owner,
@@ -303,6 +311,7 @@ export function toBrigadeSnap(
     encircled: b.encircled,
     encircledDays: b.encircledDays,
     ...(displayLabelZh ? { displayLabelZh } : {}),
+    ...(eqGenCopy ? { eqGenMilli: eqGenCopy } : {}),
   };
 }
 
@@ -336,6 +345,7 @@ export function mixArmyStateHash(
   brigades: readonly BrigadeState[],
   armies: readonly ArmyState[],
   training: readonly TrainingOrderState[],
+  includeEqGen = false,
 ): void {
   mix(brigades.length);
   for (const b of brigades) {
@@ -344,6 +354,14 @@ export function mixArmyStateHash(
     mix(b.moveProgressFixed ^ (b.path.length << 16) ^ (b.moveTargetProvId ?? 0));
     mix(b.entrenchPermille + (b.planPermille << 10) + ((b.inCombatBattleId ?? 0) << 20) + (b.retreating ? 1 << 30 : 0));
     mix(b.zeroSupplyTicks + (b.supplyValue << 10) + (b.encircled ? 1 << 20 : 0) + (b.encircledDays << 21));
+    if (includeEqGen && b.eqGenMilli) {
+      let acc = 0;
+      for (let i = 0; i < EQUIPMENT_LIST.length; i++) {
+        const gm = b.eqGenMilli[EQUIPMENT_LIST[i]!] ?? 0;
+        if (gm !== 0) acc = (Math.imul(acc, 31) + ((i + 1) << 16) + gm) | 0;
+      }
+      mix(acc);
+    }
   }
   mix(armies.length);
   for (const a of armies) {

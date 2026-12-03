@@ -9,9 +9,10 @@ import type {
   CompactBrigadeRecord,
   DivisionAggregateRecord,
 } from '../core/SnapshotCodecTypes';
-import { BRIGADE_TEMPLATES, type BrigadeType } from '../data/brigadeTemplates';
+import type { BrigadeType } from '../data/brigadeTemplates';
 import { getSimProvince, type SimProvince } from '../data/provinces1936';
 import type { ArmyGroupState, ArmyState, BrigadeState, DivisionState } from './armyTypes';
+import { getBrigadeEffectiveSpeedTenth } from './equipmentRetrofit';
 import { estimateRemainingTicks } from './pathfinding';
 import type { SupplyStatus } from './supplyTypes';
 
@@ -70,6 +71,7 @@ export function buildWorkerUnitAggregates(
   armyById: ReadonlyMap<number, ArmyState>,
   armyGroups: readonly ArmyGroupState[],
   getSpeedMod: (tag: string, armyId: number | null) => number,
+  equipmentGenerationsEnabled = true,
 ): WorkerAggregateBundle {
   const brigadeRecords: CompactBrigadeRecord[] = new Array(brigades.length);
   for (let i = 0; i < brigades.length; i++) {
@@ -81,7 +83,7 @@ export function buildWorkerUnitAggregates(
     const etaTicks = movingTo !== null
       ? estimateRemainingTicks(
           b.provinceId, b.path, b.moveProgressFixed, b.moveEdgeCostFixed,
-          BRIGADE_TEMPLATES[b.template].speedTenth, getSpeedMod(b.owner, b.armyId),
+          getBrigadeEffectiveSpeedTenth(b, equipmentGenerationsEnabled), getSpeedMod(b.owner, b.armyId),
         )
       : 0;
     brigadeRecords[i] = {
@@ -114,7 +116,7 @@ export function buildWorkerUnitAggregates(
       if (b.path.length > 0 && b.moveEdgeCostFixed > 0) {
         const eta = estimateRemainingTicks(
           b.provinceId, b.path, b.moveProgressFixed, b.moveEdgeCostFixed,
-          BRIGADE_TEMPLATES[b.template].speedTenth, getSpeedMod(b.owner, b.armyId),
+          getBrigadeEffectiveSpeedTenth(b, equipmentGenerationsEnabled), getSpeedMod(b.owner, b.armyId),
         );
         if (eta > maxEta) maxEta = eta;
         marchProgSum += Math.min(1000, Math.floor((b.moveProgressFixed * 1000) / b.moveEdgeCostFixed));
