@@ -653,6 +653,7 @@ async function bootstrap(): Promise<void> {
         armyPosture: harness.armyPosture ?? undefined,
         demoRecall: harness.demoRecall ?? undefined,
         stressPreset: harness.stress ?? undefined,
+        demoToe: harness.demoToe ?? undefined,
       }),
     ]);
 
@@ -1055,6 +1056,10 @@ async function bootstrap(): Promise<void> {
         const multiOwner = Array.from(ownerCounts.entries()).find(([, cnt]) => cnt >= 2)?.[0];
         if (multiOwner) stage.setExpandedStack(`${pid}:${multiOwner}`);
       }
+    }
+    if (harness.demoToe === 'custom' && simArmySig.value) {
+      const customTmpl = simArmySig.value.divisionTemplates.find((t) => !t.builtin);
+      if (customTmpl) editorSelectedTemplateIdSig.value = customTmpl.id;
     }
     if (harness.selectProv !== null) {
       stage.selectProvince(harness.selectProv);

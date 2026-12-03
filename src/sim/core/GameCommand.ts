@@ -105,6 +105,7 @@ export interface InitScenarioPayload {
   armyPosture?: string;
   demoRecall?: number;
   stressPreset?: string;
+  demoToe?: 'custom' | 'train' | 'reorg';
 }
 
 export interface SelectCountryPayload {

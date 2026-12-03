@@ -84,6 +84,8 @@ export interface UrlHarnessParams {
   stress: string | null;
   perf: boolean;
   expandStackProv: number | null;
+  // Sandbox Batch S3 harness parameters
+  demoToe: 'custom' | 'train' | 'reorg' | null;
 }
 
 const VALID_MODES = new Set<MapMode>([
@@ -198,6 +200,7 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     sp.has('demoEncircleWipeout') ||
     sp.has('mockWar') ||
     sp.has('stress') ||
+    sp.has('demoToe') ||
     panel !== null
   ) {
     screen = 'game';
@@ -322,6 +325,9 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
   const stress = rawStress ? rawStress : null;
   const perf = isFlag('perf');
   const expandStackProv = parseIntOrNull(sp.get('expandStackProv'));
+  const rawDemoToe = sp.get('demoToe')?.trim().toLowerCase() ?? '';
+  const demoToe: 'custom' | 'train' | 'reorg' | null =
+    rawDemoToe === 'custom' || rawDemoToe === 'train' || rawDemoToe === 'reorg' ? rawDemoToe : null;
 
   return {
     autotest,
@@ -387,6 +393,7 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     stress,
     perf,
     expandStackProv,
+    demoToe,
   };
 }
 

@@ -65,7 +65,7 @@ import type { SimNationSnapshot, WorldSnapshot } from './SnapshotCodec';
 import { BRIGADE_TEMPLATES } from '../data/brigadeTemplates';
 import { ALL_PLAYABLE_NATIONS_1936, isPlayableTag } from '../data/nations1936';
 import { RHINELAND_DMZ_PROVINCE_IDS } from '../data/oob1936';
-import { getSimProvince } from '../data/provinces1936';
+import { getCapitalProvince, getSimProvince } from '../data/provinces1936';
 import { ArmySystem } from '../systems/armySystem';
 import type { ArmySystemSnapshot } from '../systems/armyTypes';
 import type { CombatSystemSnapshot } from '../systems/combatTypes';
@@ -446,6 +446,78 @@ export class SimEngine {
         this.army.recallOverseasDivision(this.playerTag);
       }
       this.armyRevision += 1;
+    }
+
+    // Sandbox Batch S3 showcase presets (execute real TO&E commands and genuinely advance clock)
+    if (opts.demoToe) {
+      const pTag = this.playerTag;
+      const cap = getCapitalProvince(pTag);
+      const firstArmy = this.army.getArmiesFor(pTag)[0] ?? null;
+      if (opts.demoToe === 'custom') {
+        // Ensure clock genuinely advances past opening tick if no startDate was passed
+        if (this.tick === 0) this.stepMany(12 * 4);
+        this.army.saveDivisionTemplate(pTag, {
+          nameZh: '装甲战斗群',
+          kind: 'PZ_DIV',
+          slots: ['ARM', 'ARM', 'MOT', 'ART'],
+          createdTick: this.tick,
+        });
+        this.events.clearPendingModals();
+        this.paused = true;
+        this.syncNationsFromSystems();
+        this.armyRevision += 1;
+      } else if (opts.demoToe === 'train') {
+        if (this.tick === 0) this.stepMany(8 * 4);
+        const saved = this.army.saveDivisionTemplate(pTag, {
+          nameZh: '装甲战斗群',
+          kind: 'PZ_DIV',
+          slots: ['ARM', 'MOT', 'ART'],
+          createdTick: this.tick,
+        });
+        if (saved.ok && saved.template) {
+          const trainMod = this.getCombinedModifiers(pTag).training_time;
+          this.army.queueDivisionTraining(
+            pTag,
+            saved.template.id,
+            cap?.id,
+            firstArmy?.id ?? null,
+            trainMod,
+            this.getTrainingAdapter(),
+          );
+          this.syncNationsFromSystems();
+          // Step 18 real days so training progress bar and remaining days are genuinely mid-way
+          this.stepMany(18 * 4);
+        }
+        this.events.clearPendingModals();
+        this.paused = true;
+        this.syncNationsFromSystems();
+        this.armyRevision += 1;
+        this.industryRevision += 1;
+      } else if (opts.demoToe === 'reorg') {
+        if (this.tick === 0) this.stepMany(10 * 4);
+        const saved = this.army.saveDivisionTemplate(pTag, {
+          nameZh: '装甲战斗群',
+          kind: 'PZ_DIV',
+          slots: ['ARM', 'MOT', 'ART'],
+          createdTick: this.tick,
+        });
+        const histDiv = this.army.getDivisionsFor(pTag).find((d) => d.kind === 'INF_DIV' && d.templateId === null);
+        if (saved.ok && saved.template && histDiv) {
+          const trainMod = this.getCombinedModifiers(pTag).training_time;
+          this.army.reorganizeDivision(pTag, histDiv.id, saved.template.id, trainMod, {
+            ...this.getTrainingAdapter(),
+            recordDisbandManpowerLoss: (tag, lostMen) => this.manpower.addCasualties(tag, lostMen),
+          });
+          this.syncNationsFromSystems();
+          // Step 6 real days so missing reorg slots show active training progress while org cap stays -25%
+          this.stepMany(6 * 4);
+        }
+        this.events.clearPendingModals();
+        this.paused = true;
+        this.syncNationsFromSystems();
+        this.armyRevision += 1;
+        this.industryRevision += 1;
+      }
     }
 
     if (typeof opts.fastForwardTicks === 'number' && opts.fastForwardTicks > 0) {
