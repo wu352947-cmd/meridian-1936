@@ -1,7 +1,7 @@
 /* Sandbox Batch S3: Staff TO&E Desk ("参谋编制桌") — Drawer Layout, Palette & Library */
 
 .right-drawer.is-wide-editor {
-  width: 632px;
+  width: 656px;
   bottom: 132px;
   z-index: 26;
 }
@@ -23,7 +23,7 @@
 
 .toe-desk-grid {
   display: grid;
-  grid-template-columns: 140px minmax(244px, 1fr) 196px;
+  grid-template-columns: 134px minmax(242px, 1fr) 226px;
   gap: 6px;
   align-items: stretch;
   flex: 1;

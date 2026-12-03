@@ -16,6 +16,7 @@ import {
 import { getSimProvince } from '../../sim/data/provinces1936';
 import type { ArmySnap, ArmySystemSnapshot, BrigadeSnap, DivisionSnap } from '../../sim/systems/armyTypes';
 import { selectedBrigadeIdsSig, type AppActions } from '../store/simStore';
+import { formatBrigadePrimaryGen, pickDivisionLeadBrigade } from './equipmentGenUiHelper';
 import { OverseasAccountCard } from './OverseasAccountCard';
 
 interface Props {
@@ -54,6 +55,8 @@ export function ArmyOobTab({ tag, armySnap, actions }: Props) {
       ? armySnap.trainingQueue.filter((o) => o.isReorg && o.divisionId === d.id)
       : [];
     const orgCapPct = Math.round((d.orgCapPermille ?? 1000) / 10);
+    const leadBrig = pickDivisionLeadBrigade(brigs);
+    const leadGen = leadBrig ? formatBrigadePrimaryGen(tag, leadBrig) : null;
 
     return (
       <div
@@ -126,22 +129,42 @@ export function ArmyOobTab({ tag, armySnap, actions }: Props) {
           </select>
         </div>
 
+        {leadGen && (
+          <div
+            class={`oob-div-gen mono-num${leadGen.isUpgraded ? ' is-upgraded' : ''}`}
+            title={
+              leadGen.nextNameZh
+                ? `${leadGen.eqTagZh}正由 ${leadGen.displayNameZh} 向 ${leadGen.nextNameZh} 换装中（世代均值 ${leadGen.genValueText}）`
+                : `${leadGen.eqTagZh}主装备：${leadGen.displayNameZh}（${leadGen.year}）`
+            }
+          >
+            <span class="oob-div-gen-txt">
+              {leadGen.eqTagZh}：{leadGen.displayNameZh} · 世代 {leadGen.genValueText}
+            </span>
+            {leadGen.isRetrofitting && <span class="oob-retrofit-pill">换装中</span>}
+          </div>
+        )}
+
         <div class="oob-brig-strip">
-          {brigs.map((b) => (
-            <button
-              key={b.id}
-              type="button"
-              class={`oob-brig-chip${selSet.has(b.id) ? ' is-selected' : ''}`}
-              title="点击选整师 · Alt+点击选单旅"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (e.altKey) actions.selectBrigades([b.id], b.armyId);
-                else actions.selectDivision(d.id, false);
-              }}
-            >
-              {b.nameZh} <em class="mono-num">{Math.round(b.strengthPermille / 10)}%</em>
-            </button>
-          ))}
+          {brigs.map((b) => {
+            const bg = formatBrigadePrimaryGen(tag, b);
+            return (
+              <button
+                key={b.id}
+                type="button"
+                class={`oob-brig-chip${selSet.has(b.id) ? ' is-selected' : ''}`}
+                title={`${bg.eqTagZh}：${bg.displayNameZh} · 世代 ${bg.genValueText}${bg.nextNameZh ? `（向 ${bg.nextNameZh} 换装中）` : ''} · 点击选整师 / Alt+单旅`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (e.altKey) actions.selectBrigades([b.id], b.armyId);
+                  else actions.selectDivision(d.id, false);
+                }}
+              >
+                {b.nameZh} <em class="mono-num">{Math.round(b.strengthPermille / 10)}%</em>
+                {bg.isUpgraded && <i class="oob-chip-gen mono-num">G{bg.genValueText}</i>}
+              </button>
+            );
+          })}
           {reorgOrders.map((ord) => (
             <span
               key={`reorg-${ord.id}`}

@@ -6,10 +6,12 @@
  */
 import { DIVISION_TEMPLATE_RULES } from '../../sim/data/divisionTemplateRules';
 import type { DivisionTemplateEstimate } from '../../sim/systems/divisionTemplateMath';
-import { EQUIPMENT_SPECS } from '../../sim/systems/industryTypes';
-import { SUPPLY_DEFINES } from '../../sim/systems/supplyTypes';
+import { EQUIPMENT_SPECS, type EquipmentType, type ProductionLineSnap } from '../../sim/systems/industryTypes';
+import { getLineGenStockSummary } from './equipmentGenUiHelper';
 
 interface Props {
+  tag: string;
+  linesByType: ReadonlyMap<EquipmentType, ProductionLineSnap>;
   estimate: DivisionTemplateEstimate;
   availableManpower: number;
   stockByType: ReadonlyMap<string, number>;
@@ -20,7 +22,14 @@ function fmtMp(n: number): string {
   return n >= 10_000 ? `${(n / 10_000).toFixed(1)}万` : n.toLocaleString('en-US');
 }
 
-export function ArmyEditorAppraisal({ estimate, availableManpower, stockByType, trainingTimeModPermille }: Props) {
+export function ArmyEditorAppraisal({
+  tag,
+  linesByType,
+  estimate,
+  availableManpower,
+  stockByType,
+  trainingTimeModPermille,
+}: Props) {
   const mpShort = availableManpower < estimate.manpower;
   const modPct = Math.round(trainingTimeModPermille / 10);
 
@@ -62,10 +71,13 @@ export function ArmyEditorAppraisal({ estimate, availableManpower, stockByType, 
           <strong>{estimate.trainDays} 日</strong>
           <small>{modPct !== 0 ? `国策修正 ${modPct > 0 ? `+${modPct}%` : `${modPct}%`}` : `基准 ${estimate.baseTrainDays} 日`}</small>
         </div>
-        <div class="toe-kv-box" title={`按现有补给堆叠规则：每旅占 ${SUPPLY_DEFINES.supplyPerBrigade} 补给点`}>
+        <div
+          class="toe-kv-box"
+          title="S4 按旅类型补给权重：步/山/卫 1.0×(15点) · 炮 1.2×(18点) · 摩 1.5×(22.5点) · 甲 2.0×(30点)"
+        >
           <span class="toe-kv-label">补给负荷</span>
           <strong>{estimate.supplyLoadPoints} 点</strong>
-          <small>{estimate.supplyBrigadeSlots} 旅容额</small>
+          <small>占 {(estimate.supplyWeightPermille / 1000).toFixed(1)} 标旅容额</small>
         </div>
         <div class="toe-kv-box">
           <span class="toe-kv-label">整师机速</span>
@@ -76,19 +88,32 @@ export function ArmyEditorAppraisal({ estimate, availableManpower, stockByType, 
 
       <div class="toe-subblock">
         <div class="toe-subhead">
-          <span>装备需求汇总</span>
-          <span class="mono-num">库存对照</span>
+          <span>装备需求与世代</span>
+          <span class="mono-num">库存 · 将配发</span>
         </div>
         <div class="toe-eq-list mono-num">
           {estimate.equipment.map((item) => {
             const have = stockByType.get(item.type) ?? 0;
             const ok = have >= item.amount;
+            const summary = getLineGenStockSummary(tag, item.type, linesByType.get(item.type));
+            const stockLine = summary.entries.length > 0
+              ? summary.entries.slice(0, 2).map((e) => `${e.nameZh} ${e.count}`).join(' · ')
+              : '暂无现存，将按产线配发';
             return (
-              <div class="toe-eq-row" key={item.type}>
-                <span>{EQUIPMENT_SPECS[item.type].shortZh}</span>
-                <span class={ok ? 'toe-eq-ok' : 'toe-val-warn'}>
-                  {item.amount} <small>(存 {have})</small>
-                </span>
+              <div class="toe-eq-block" key={item.type}>
+                <div class="toe-eq-row">
+                  <span>{EQUIPMENT_SPECS[item.type].shortZh}</span>
+                  <span class={ok ? 'toe-eq-ok' : 'toe-val-warn'}>
+                    {item.amount} <small>(存 {have})</small>
+                  </span>
+                </div>
+                <div class="toe-eq-gen-issue">
+                  将配发：<b>{summary.issueDisplay.nameZh}</b>
+                  {summary.issueGenIndex > 0 && <em class="toe-gen-tag">G{summary.issueGenIndex}</em>}
+                </div>
+                <div class="toe-eq-gen-stock" title={summary.entries.map((e) => `${e.nameZh}(${e.year}): ${e.count}`).join(' / ')}>
+                  {stockLine}
+                </div>
               </div>
             );
           })}

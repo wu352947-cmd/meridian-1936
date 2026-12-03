@@ -205,8 +205,23 @@
 }
 
 .toe-slot-sub {
-  font-size: 9.5px;
+  font-size: 9.2px;
   color: #5C4E3E;
+}
+
+.toe-slot-eq {
+  font-size: 9px;
+  font-weight: 600;
+  color: #362B20;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toe-slot-eq em {
+  font-style: normal;
+  font-weight: 500;
+  color: #6B5842;
 }
 
 .toe-role-stamp {
@@ -345,8 +360,21 @@
 .toe-eq-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   font-size: 10px;
+}
+
+.toe-eq-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-bottom: 3px;
+  border-bottom: 1px dashed rgba(110, 93, 66, 0.28);
+}
+
+.toe-eq-block:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
 }
 
 .toe-eq-row {
@@ -357,6 +385,43 @@
 
 .toe-eq-row small {
   color: #A69881;
+}
+
+.toe-eq-gen-issue {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 9px;
+  color: #CFC1A4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toe-eq-gen-issue b {
+  color: #F4DEAB;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toe-gen-tag {
+  font-style: normal;
+  font-size: 8.5px;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: rgba(197, 160, 89, 0.24);
+  border: 1px solid rgba(226, 190, 116, 0.56);
+  color: #FFE7AC;
+  flex-shrink: 0;
+}
+
+.toe-eq-gen-stock {
+  font-size: 8.5px;
+  color: #9E907A;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .toe-odds-rows {

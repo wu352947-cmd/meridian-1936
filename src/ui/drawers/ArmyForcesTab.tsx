@@ -13,6 +13,7 @@ import {
   type AppActions,
 } from '../store/simStore';
 import { ArmyTemplateIcon } from './ArmyTemplateIcon';
+import { formatBrigadePrimaryGen } from './equipmentGenUiHelper';
 
 interface Props {
   tag: string;
@@ -185,6 +186,7 @@ export function ArmyForcesTab({ tag, armySnap, actions }: Props) {
             const prov = getSimProvince(b.provinceId);
             const dest = b.moveTargetProvId ? getSimProvince(b.moveTargetProvId) : null;
             const isSel = selectedIds.has(b.id);
+            const gen = formatBrigadePrimaryGen(tag, b);
             return (
               <div
                 key={b.id}
@@ -216,6 +218,19 @@ export function ArmyForcesTab({ tag, armySnap, actions }: Props) {
                       <i class="org">{Math.round(b.orgPermille / 10)}%</i>/
                       <i class="str">{Math.round(b.strengthPermille / 10)}%</i>
                     </span>
+                  </div>
+                  <div
+                    class={`army-brig-gen mono-num${gen.isUpgraded ? ' is-upgraded' : ''}`}
+                    title={
+                      gen.nextNameZh
+                        ? `${gen.eqTagZh}装备正由 ${gen.displayNameZh} 向 ${gen.nextNameZh} 换装中`
+                        : `${gen.eqTagZh}主装备：${gen.displayNameZh} (${gen.year})`
+                    }
+                  >
+                    <span class="army-brig-gen-txt">
+                      {gen.eqTagZh}：{gen.displayNameZh} · 世代 {gen.genValueText}
+                    </span>
+                    {gen.isRetrofitting && <span class="army-retrofit-pill">换装中</span>}
                   </div>
                 </div>
               </div>

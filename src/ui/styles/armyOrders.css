@@ -243,6 +243,40 @@
   color: #E6A94A;
 }
 
+/* Sandbox Batch S4: Brigade Primary Equipment Generation Line */
+.army-brig-gen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin-top: 2px;
+  padding-top: 2px;
+  border-top: 1px dashed rgba(110, 93, 66, 0.25);
+  font-size: 9px;
+  color: #BEB095;
+}
+
+.army-brig-gen.is-upgraded {
+  color: #F4DC9F;
+}
+
+.army-brig-gen-txt {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.army-retrofit-pill {
+  flex-shrink: 0;
+  font-size: 8.5px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: rgba(58, 128, 92, 0.32);
+  border: 1px solid rgba(114, 196, 146, 0.58);
+  color: #BCEEC9;
+}
+
 /* Bottom-left Order Mode Capsule (Desktop + Tablet touch) */
 .order-capsule {
   position: fixed;

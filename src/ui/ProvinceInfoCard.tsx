@@ -3,9 +3,9 @@ import { getCountryInfo, TERRAIN_INFO } from '../data/countries1936';
 import { getRegionDefByProvince } from '../sim/data/regions1936';
 import { getPortLevel } from '../sim/data/supplySources1936';
 import { BUILDING_SPECS, INFRA_MULT_PERMILLE, type BuildingType } from '../sim/systems/industryTypes';
-import { calcSupplyCap } from '../sim/systems/supplyTypes';
+import { calcSupplyCap, getBrigadeSupplyWeightPermille } from '../sim/systems/supplyTypes';
 import type { ProvinceRecord } from '../types/map';
-import { simIndustrySig, simPlayerTagSig, simSupplyByProvSig, type AppActions } from './store/simStore';
+import { simArmySig, simIndustrySig, simPlayerTagSig, simSupplyByProvSig, type AppActions } from './store/simStore';
 
 interface Props {
   hovered: ProvinceRecord | null;
@@ -41,6 +41,19 @@ export function ProvinceInfoCard({ hovered, selected, onClearSelected, actions }
   const supplyArr = simSupplyByProvSig.value;
   const provSupply = !prov.isSea && supplyArr && prov.id < supplyArr.length ? supplyArr[prov.id]! : null;
   const portLvl = !prov.isSea ? getPortLevel(prov.id) : 0;
+  const armySnap = simArmySig.value;
+  let provBrigCount = 0;
+  let provLoadPermille = 0;
+  if (!prov.isSea && armySnap) {
+    for (const b of armySnap.brigades) {
+      if (b.provinceId === prov.id && b.owner === prov.owner) {
+        provBrigCount++;
+        provLoadPermille += getBrigadeSupplyWeightPermille(b.template, true);
+      }
+    }
+  }
+  const provCap = provSupply !== null ? calcSupplyCap(provSupply) : 0;
+  const provOverloaded = provSupply !== null && provLoadPermille > provCap * 1000;
 
   return (
     <aside class="prov-card" aria-label="省份情报卡">
@@ -99,10 +112,24 @@ export function ProvinceInfoCard({ hovered, selected, onClearSelected, actions }
               <span class="prov-k">胜利点</span>
               <span class="prov-v mono-num">{prov.vp}</span>
             </div>
-            <div class="prov-kv">
+            <div
+              class="prov-kv"
+              title={
+                provSupply !== null
+                  ? `驻军 ${provBrigCount} 旅 · 加权负荷 ${(provLoadPermille / 1000).toFixed(1)}/${provCap} 标旅（步/山/卫 1.0× · 炮 1.2× · 摩 1.5× · 甲 2.0×）`
+                  : undefined
+              }
+            >
               <span class="prov-k">补给 / 供养</span>
-              <span class="prov-v mono-num">
-                {provSupply !== null ? `S=${provSupply} · 上限${calcSupplyCap(provSupply)}旅` : `${prov.industry}`}
+              <span
+                class="prov-v mono-num"
+                style={provOverloaded ? 'color:#F28A7C;font-weight:700;' : undefined}
+              >
+                {provSupply !== null
+                  ? provBrigCount > 0
+                    ? `S=${provSupply} · ${(provLoadPermille / 1000).toFixed(1)}/${provCap}标旅${provOverloaded ? ' 超载' : ''}`
+                    : `S=${provSupply} · 上限${provCap}标旅`
+                  : `${prov.industry}`}
               </span>
             </div>
             {portLvl > 0 && (

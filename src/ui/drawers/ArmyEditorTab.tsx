@@ -15,7 +15,8 @@ import {
 import { getCapitalProvince, getOwnerProvinces } from '../../sim/data/provinces1936';
 import type { ArmySystemSnapshot, DivisionSnap, DivisionTemplate } from '../../sim/systems/armyTypes';
 import { estimateDivisionTemplate } from '../../sim/systems/divisionTemplateMath';
-import { EQUIPMENT_SPECS } from '../../sim/systems/industryTypes';
+import { EQUIPMENT_SPECS, type EquipmentType, type ProductionLineSnap } from '../../sim/systems/industryTypes';
+import { BRIGADE_SUPPLY_WEIGHT_PERMILLE } from '../../sim/systems/supplyTypes';
 import {
   armySubTabSig,
   editorSelectedTemplateIdSig,
@@ -113,8 +114,12 @@ export function ArmyEditorTab({ tag, armySnap, actions }: Props) {
   const gov = simGovernanceSig.value;
   const availMp = gov && gov.tag === tag ? gov.manpower.available : 0;
   const stockByType = new Map<string, number>();
+  const linesByType = new Map<EquipmentType, ProductionLineSnap>();
   if (ind && ind.tag === tag) {
-    for (const l of ind.lines) stockByType.set(l.type, Math.floor(l.stockpileFixed / 1000));
+    for (const l of ind.lines) {
+      stockByType.set(l.type, Math.floor(l.stockpileFixed / 1000));
+      linesByType.set(l.type, l);
+    }
   }
 
   const estimate = estimateDivisionTemplate(draftSlots, {
@@ -220,7 +225,11 @@ export function ArmyEditorTab({ tag, armySnap, actions }: Props) {
                   draggable={addCheck.ok}
                   disabled={!addCheck.ok}
                   class={`toe-brig-card${!addCheck.ok ? ' is-disabled' : ''}`}
-                  title={addCheck.ok ? `点击加入空槽或拖拽至草案纸：${spec.noteZh}` : (addCheck.reasonZh ?? '已达上限')}
+                  title={
+                    addCheck.ok
+                      ? `点击加入空槽或拖拽至草案纸：${spec.noteZh}（补给权重 ×${(BRIGADE_SUPPLY_WEIGHT_PERMILLE[bt] / 1000).toFixed(1)}）`
+                      : (addCheck.reasonZh ?? '已达上限')
+                  }
                   onClick={() => addBrigadeAt(bt)}
                   onDragStart={(e) => {
                     if (!addCheck.ok) return;
@@ -248,6 +257,8 @@ export function ArmyEditorTab({ tag, armySnap, actions }: Props) {
 
         {/* Center Column: Unfolded Parchment Draft Sheet */}
         <ArmyEditorDraftSheet
+          tag={tag}
+          linesByType={linesByType}
           activeTemplate={activeTemplate}
           draftName={draftName}
           draftKind={draftKind}
@@ -284,6 +295,8 @@ export function ArmyEditorTab({ tag, armySnap, actions }: Props) {
 
         {/* Right Column: Read-Only Staff Appraisal */}
         <ArmyEditorAppraisal
+          tag={tag}
+          linesByType={linesByType}
           estimate={estimate}
           availableManpower={availMp}
           stockByType={stockByType}

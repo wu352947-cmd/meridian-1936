@@ -7,8 +7,12 @@ import { useState } from 'preact/hooks';
 import { BRIGADE_TEMPLATES, type BrigadeType } from '../../sim/data/brigadeTemplates';
 import { DIVISION_KIND_SPECS, type DivisionKind } from '../../sim/data/divisionKinds';
 import { canRemoveSlotAt, DIVISION_TEMPLATE_RULES } from '../../sim/data/divisionTemplateRules';
+import { BRIGADE_PRIMARY_EQUIPMENT } from '../../sim/data/equipmentGenerations';
 import type { DivisionTemplate } from '../../sim/systems/armyTypes';
+import type { EquipmentType, ProductionLineSnap } from '../../sim/systems/industryTypes';
+import { BRIGADE_SUPPLY_WEIGHT_PERMILLE } from '../../sim/systems/supplyTypes';
 import { ArmyTemplateIcon } from './ArmyTemplateIcon';
+import { getLineGenStockSummary } from './equipmentGenUiHelper';
 
 const EDITABLE_KINDS: readonly DivisionKind[] = ['INF_DIV', 'PZ_DIV', 'MOT_DIV', 'MTN_DIV', 'CAV_DIV'];
 const SLOT_NUM_ZH = ['壹', '贰', '叁', '肆'] as const;
@@ -20,6 +24,8 @@ export interface EditorDragPayload {
 }
 
 interface Props {
+  tag: string;
+  linesByType: ReadonlyMap<EquipmentType, ProductionLineSnap>;
   activeTemplate: DivisionTemplate | null;
   draftName: string;
   draftKind: DivisionKind;
@@ -163,6 +169,9 @@ export function ArmyEditorDraftSheet(p: Props) {
           const spec = BRIGADE_TEMPLATES[bt];
           const remCheck = canRemoveSlotAt(p.draftSlots, idx);
           const isCav = p.draftKind === 'CAV_DIV' && bt === 'INF';
+          const primaryEq = BRIGADE_PRIMARY_EQUIPMENT[bt];
+          const genSummary = getLineGenStockSummary(p.tag, primaryEq, p.linesByType.get(primaryEq));
+          const weightText = (BRIGADE_SUPPLY_WEIGHT_PERMILLE[bt] / 1000).toFixed(1);
           return (
             <div
               key={`${idx}-${bt}`}
@@ -208,7 +217,10 @@ export function ArmyEditorDraftSheet(p: Props) {
                   <span class={`toe-role-stamp ${spec.role}`}>{spec.role === 'frontline' ? '前线' : '支援'}</span>
                 </div>
                 <div class="toe-slot-sub mono-num">
-                  人力 {(spec.manpower / 1000).toFixed(0)}k · 攻{spec.attack}/防{spec.defense} · 速{spec.speed.toFixed(1)}
+                  人力 {(spec.manpower / 1000).toFixed(0)}k · 攻{spec.attack}/防{spec.defense} · 速{spec.speed.toFixed(1)} · 补×{weightText}
+                </div>
+                <div class="toe-slot-eq" title={`配发主装备世代：${genSummary.issueDisplay.nameZh} (${genSummary.issueDisplay.year})`}>
+                  主装备：{genSummary.issueDisplay.nameZh} <em class="mono-num">({genSummary.issueDisplay.year})</em>
                 </div>
               </div>
               <div class="toe-slot-ctrls">
