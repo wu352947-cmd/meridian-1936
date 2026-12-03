@@ -301,7 +301,8 @@ export class LandCombatSystem {
   stepTick(tick: number, rng: SeededRng, army: ArmySystem, adapter: CombatTickAdapter): boolean {
     let changed = false;
     const activeTracker = army.activeTracker;
-    const activeReadiness = activeTracker.collectReadiness(army.getAllBrigades(), army.getAllArmies());
+    const reorgIds = army.getReorganizingDivisionIds();
+    const activeReadiness = activeTracker.collectReadiness(army.getAllBrigades(), army.getAllArmies(), reorgIds);
     if (activeReadiness.length > 0) {
       updateBrigadeReadinessTick(
         activeReadiness,
@@ -309,6 +310,7 @@ export class LandCombatSystem {
         tick,
         activeTracker.entrenchCapByArmy,
         activeTracker.frontSetByArmy,
+        reorgIds,
       );
     }
 

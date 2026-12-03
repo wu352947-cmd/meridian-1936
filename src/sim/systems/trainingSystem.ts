@@ -174,7 +174,10 @@ export function advanceTrainingOrdersDaily(
   return { remaining, completed };
 }
 
-export function toTrainingOrderSnap(o: TrainingOrderState): TrainingOrderSnap {
+export function toTrainingOrderSnap(
+  o: TrainingOrderState,
+  getDivisionName?: (divisionId: number) => string | null,
+): TrainingOrderSnap {
   const prov = getSimProvince(o.deployProvId);
   const remFixed = Math.max(0, o.targetDaysFixed - o.progressDaysFixed);
   const remainingDays = Math.ceil(remFixed / FIXED_SCALE);
@@ -190,6 +193,8 @@ export function toTrainingOrderSnap(o: TrainingOrderState): TrainingOrderSnap {
     deployProvNameZh: prov?.nameZh ?? `#${o.deployProvId}`,
     armyId: o.armyId,
     divisionId: o.divisionId ?? null,
+    divisionNameZh: o.divisionId != null && getDivisionName ? getDivisionName(o.divisionId) : null,
+    isReorg: Boolean(o.isReorg),
     divisionTemplateId: o.divisionTemplateId ?? null,
     divisionTemplateNameZh: o.divisionTemplateNameZh ?? null,
     divisionKind: o.divisionKind ?? null,

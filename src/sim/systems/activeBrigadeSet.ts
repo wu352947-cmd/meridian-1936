@@ -5,6 +5,7 @@
  */
 import { COMBAT_DEFINES } from '../data/combatDefines';
 import { getCommanderDef } from '../data/commanders1936';
+import { DIVISION_TEMPLATE_RULES } from '../data/divisionTemplateRules';
 import type { ArmyState, BrigadeState } from './armyTypes';
 
 const MAX_PROV_SLOTS = 1024;
@@ -69,7 +70,11 @@ export class ActiveBrigadeTracker {
    * Collect brigades needing 6-hour readiness / org-recovery / entrenchment / planning updates,
    * skipping settled idle brigades in O(1) per brigade with cached per-army caps & front sets.
    */
-  collectReadiness(brigades: readonly BrigadeState[], armies: readonly ArmyState[]): readonly BrigadeState[] {
+  collectReadiness(
+    brigades: readonly BrigadeState[],
+    armies: readonly ArmyState[],
+    reorgDivisionIds?: ReadonlySet<number>,
+  ): readonly BrigadeState[] {
     this.readiness.length = 0;
     this.entrenchCapByArmy.clear();
     this.frontSetByArmy.clear();
@@ -108,7 +113,12 @@ export class ActiveBrigadeTracker {
         else skipped += 1;
         continue;
       }
-      const needsOrg = b.orgPermille < 1000 && b.supplyStatus === 'ok' && !b.encircled;
+      const orgCap =
+        reorgDivisionIds && reorgDivisionIds.size > 0 && b.divisionId !== null && reorgDivisionIds.has(b.divisionId)
+          ? DIVISION_TEMPLATE_RULES.REORG_ORG_CAP_PERMILLE
+          : 1000;
+      const needsOrg =
+        b.orgPermille > orgCap || (b.orgPermille < orgCap && b.supplyStatus === 'ok' && !b.encircled);
       if (b.path.length > 0) {
         if (needsOrg || b.entrenchPermille > 0) this.readiness.push(b);
         else skipped += 1;

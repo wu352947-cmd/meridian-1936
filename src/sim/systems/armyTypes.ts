@@ -115,6 +115,10 @@ export interface TrainingOrderState {
   deployProvId: number;
   armyId: number | null;
   divisionId?: number | null;
+  /** True when this brigade order is filling a missing slot of an existing reorganizing division. */
+  isReorg?: boolean;
+  /** Preserves division manualOverride state if all existing brigades were swapped out during reorg. */
+  preserveManualOverride?: boolean;
   /** Sandbox S3: when set, this order trains an entire division from the given template. */
   divisionTemplateId?: number | null;
   divisionTemplateNameZh?: string;
@@ -191,6 +195,8 @@ export interface TrainingOrderSnap {
   deployProvNameZh: string;
   armyId: number | null;
   divisionId?: number | null;
+  divisionNameZh?: string | null;
+  isReorg?: boolean;
   divisionTemplateId?: number | null;
   divisionTemplateNameZh?: string | null;
   divisionKind?: DivisionKind | null;
@@ -239,6 +245,10 @@ export interface DivisionSnap {
   templateId: number | null;
   templateNameZh: string | null;
   maxSlots: number;
+  /** Number of missing brigades currently in training queue for reorganization (0 when not reorganizing). */
+  reorgPendingBrigades?: number;
+  /** Current org cap in permille (750 during reorganization, 1000 normally). */
+  orgCapPermille?: number;
   brigadeIds: number[];
   armyId: number | null;
   fillCapPermille: number;

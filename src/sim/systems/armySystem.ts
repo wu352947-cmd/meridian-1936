@@ -18,7 +18,11 @@ import {
   type DivisionCadre,
   type DivisionKind,
 } from '../data/divisionKinds';
-import { getDivisionMaxSlots } from '../data/divisionTemplateRules';
+import {
+  DIVISION_TEMPLATE_RULES,
+  getDivisionMaxSlots,
+  validateDivisionTemplateSlots,
+} from '../data/divisionTemplateRules';
 import { ALL_PLAYABLE_NATIONS_1936 } from '../data/nations1936';
 import { getCommandersForNation, getCommanderSpeedBonusPermille } from '../data/commanders1936';
 import { getAllOpeningNationProfiles } from '../data/openingArmies1936';
@@ -62,6 +66,8 @@ import type {
   TrainingOrderState,
 } from './armyTypes';
 import { DivisionTemplateStore, type SaveTemplateInput, type TemplateOpResult } from './divisionTemplateStore';
+import { computeDivisionReorgDiff, validateDivisionReorgState } from './divisionReorgHelper';
+import type { EquipmentType } from './industryTypes';
 import {
   getBrigadeDisplayLabelZh,
   mixDivisionHierarchyHash,
@@ -100,6 +106,19 @@ export interface DeployedBrigadeEvent {
   slotCount?: number;
 }
 
+export interface ReorgResourceAdapter extends TrainingResourceAdapter {
+  recordDisbandManpowerLoss?: (tag: string, lostMen: number) => void;
+}
+
+export interface ReorganizeDivisionResult {
+  ok: boolean;
+  reasonZh?: string;
+  disbandedCount: number;
+  queuedCount: number;
+  refundManpower: number;
+  refundEquipment: Partial<Record<EquipmentType, number>>;
+}
+
 export class ArmySystem {
   private brigades: BrigadeState[] = [];
   private brigadeById = new Map<number, BrigadeState>();
@@ -124,6 +143,7 @@ export class ArmySystem {
   private newDivOrdinalByTag = new Map<string, number>();
   private recalledOrdinalByTag = new Map<string, number>();
   private readonly templateStore = new DivisionTemplateStore();
+  private reorgDivisionIds = new Set<number>();
   readonly pathCache = new DeterministicPathCache();
   readonly activeTracker = new ActiveBrigadeTracker();
   private spatialIndexActive = false;
@@ -213,6 +233,7 @@ export class ArmySystem {
     this.brigadeOrdinalByTag.clear();
     this.newDivOrdinalByTag.clear();
     this.recalledOrdinalByTag.clear();
+    this.reorgDivisionIds.clear();
     this.pathCache.reset();
     this.templateStore.reset(ALL_PLAYABLE_NATIONS_1936.map((n) => n.tag));
 
@@ -855,11 +876,160 @@ export class ArmySystem {
     return order;
   }
 
+  private refreshReorgDivisionIds(): void {
+    this.reorgDivisionIds.clear();
+    for (let i = 0; i < this.training.length; i++) {
+      const o = this.training[i]!;
+      if (o.isReorg && o.divisionId != null) this.reorgDivisionIds.add(o.divisionId);
+    }
+  }
+
+  getReorganizingDivisionIds(): ReadonlySet<number> {
+    return this.reorgDivisionIds;
+  }
+
+  getReorgPendingCount(divisionId: number): number {
+    if (!this.reorgDivisionIds.has(divisionId)) return 0;
+    let cnt = 0;
+    for (let i = 0; i < this.training.length; i++) {
+      const o = this.training[i]!;
+      if (o.isReorg && o.divisionId === divisionId) cnt += 1;
+    }
+    return cnt;
+  }
+
+  private removeExcessBrigadeKeepDivision(div: DivisionState, bid: number): void {
+    const b = this.brigadeById.get(bid);
+    if (!b) return;
+    div.brigadeIds = div.brigadeIds.filter((id) => id !== bid);
+    if (b.armyId !== null) {
+      const a = this.armyById.get(b.armyId);
+      if (a) a.brigadeIds = a.brigadeIds.filter((id) => id !== bid);
+    }
+    this.brigadeById.delete(bid);
+    this.brigades = this.brigades.filter((x) => x.id !== bid);
+  }
+
+  reorganizeDivision(
+    owner: string,
+    divisionId: number,
+    templateId: number,
+    trainingTimeModPermille: number,
+    res: ReorgResourceAdapter,
+  ): ReorganizeDivisionResult {
+    const fail = (reasonZh: string): ReorganizeDivisionResult => ({
+      ok: false,
+      reasonZh,
+      disbandedCount: 0,
+      queuedCount: 0,
+      refundManpower: 0,
+      refundEquipment: {},
+    });
+    const div = this.divisionById.get(divisionId);
+    if (!div || div.owner !== owner) return fail('目标师不存在或无权改组');
+    const tmpl = this.templateStore.get(templateId);
+    if (!tmpl || tmpl.owner !== owner) return fail('目标范本不存在');
+    const slotCheck = validateDivisionTemplateSlots(tmpl.slots);
+    if (!slotCheck.ok) return fail(slotCheck.errors[0]?.reasonZh ?? '范本旅槽无效');
+
+    const curBrigs = div.brigadeIds
+      .map((id) => this.brigadeById.get(id))
+      .filter((b): b is BrigadeState => b !== undefined);
+    const stateCheck = validateDivisionReorgState(curBrigs, this.getReorgPendingCount(div.id));
+    if (!stateCheck.ok) return fail(stateCheck.reasonZh ?? '当前状态不可改组');
+
+    const diff = computeDivisionReorgDiff(curBrigs, tmpl.slots);
+    if (diff.disbandIds.length === 0 && diff.missingTypes.length === 0) {
+      if (div.templateId === tmpl.id && div.kind === tmpl.kind) {
+        return fail('该师已符合所选范本编制');
+      }
+      div.templateId = tmpl.id;
+      div.kind = tmpl.kind;
+      return { ok: true, disbandedCount: 0, queuedCount: 0, refundManpower: 0, refundEquipment: {} };
+    }
+
+    const availAfterRefund = res.getAvailableManpower(owner) + diff.refundManpower;
+    if (availAfterRefund < diff.missingManpower) {
+      return fail('可用人力不足，无法补齐改组缺编旅');
+    }
+
+    const anchorProvId = curBrigs[0]?.provinceId ?? getCapitalProvince(owner)?.id ?? null;
+    if (anchorProvId === null) return fail('未找到有效部署省份');
+    const wasManualOverride = curBrigs.some((b) => b.manualOverride);
+
+    // 1. Disband excess brigades without deleting the division shell, refunding 50% equipment & manpower
+    for (const bid of diff.disbandIds) {
+      this.removeExcessBrigadeKeepDivision(div, bid);
+    }
+    if (diff.disbandManpowerLoss > 0 && res.recordDisbandManpowerLoss) {
+      res.recordDisbandManpowerLoss(owner, diff.disbandManpowerLoss);
+    }
+    for (const [eqType, qty] of Object.entries(diff.refundEquipment)) {
+      if (qty && qty > 0) res.refundEquipment(owner, eqType as EquipmentType, qty);
+    }
+    if (div.armyId !== null) {
+      const a = this.armyById.get(div.armyId);
+      if (a) syncArmyBrigadeIds(a, this.divisionById, this.brigades);
+    }
+
+    // 2. Bind new template & kind
+    div.templateId = tmpl.id;
+    div.kind = tmpl.kind;
+
+    // 3. Queue missing brigades into training queue to reinforce this exact division
+    let virtualAvail = availAfterRefund;
+    const localRes: TrainingResourceAdapter = {
+      getAvailableManpower: () => virtualAvail,
+      consumeEquipment: res.consumeEquipment,
+      refundEquipment: res.refundEquipment,
+    };
+    const deployProv = getSimProvince(anchorProvId)?.owner === owner ? anchorProvId : (getCapitalProvince(owner)?.id ?? anchorProvId);
+    let queuedCount = 0;
+    for (const slotType of diff.missingTypes) {
+      const ord = createTrainingOrder(
+        this.nextTrainingId++,
+        owner,
+        slotType,
+        deployProv,
+        div.armyId,
+        trainingTimeModPermille,
+        localRes,
+        div.id,
+      );
+      if (ord) {
+        ord.isReorg = true;
+        ord.preserveManualOverride = wasManualOverride;
+        this.training.push(ord);
+        virtualAvail -= BRIGADE_TEMPLATES[slotType].manpower;
+        queuedCount += 1;
+      }
+    }
+
+    // 4. Refresh reorg org-cap tracking and clamp existing division brigades immediately to 750‰ (-25%)
+    this.refreshReorgDivisionIds();
+    if (queuedCount > 0) {
+      const cap = DIVISION_TEMPLATE_RULES.REORG_ORG_CAP_PERMILLE;
+      for (const bid of div.brigadeIds) {
+        const b = this.brigadeById.get(bid);
+        if (b && b.orgPermille > cap) b.orgPermille = cap;
+      }
+    }
+
+    return {
+      ok: true,
+      disbandedCount: diff.disbandIds.length,
+      queuedCount,
+      refundManpower: diff.refundManpower,
+      refundEquipment: diff.refundEquipment,
+    };
+  }
+
   cancelTraining(owner: string, orderId: number, res: TrainingResourceAdapter): boolean {
     const idx = this.training.findIndex((o) => o.id === orderId && o.owner === owner);
     if (idx < 0) return false;
     const [removed] = this.training.splice(idx, 1);
     refundTrainingOrder(removed!, res);
+    this.refreshReorgDivisionIds();
     return true;
   }
 
@@ -966,6 +1136,7 @@ export class ArmySystem {
   ): DeployedBrigadeEvent[] {
     const { remaining, completed } = advanceTrainingOrdersDaily(this.training, getTrainingTimeMod);
     this.training = remaining;
+    this.refreshReorgDivisionIds();
     const events: DeployedBrigadeEvent[] = [];
     for (const o of completed) {
       const prov = getSimProvince(o.deployProvId);
@@ -1060,16 +1231,30 @@ export class ArmySystem {
       let b: BrigadeState;
       if (targetDiv && targetDiv.owner === o.owner && targetDiv.brigadeIds.length < targetDivMaxSlots) {
         const isCav = DIVISION_KIND_SPECS[targetDiv.kind].isCavalryDisplay;
+        const existingMembers = targetDiv.brigadeIds
+          .map((id) => this.brigadeById.get(id))
+          .filter((mb): mb is BrigadeState => mb !== undefined);
+        const joinProvId = existingMembers[0]?.provinceId ?? deployId;
+        const keepManual = existingMembers.length > 0
+          ? existingMembers.some((mb) => mb.manualOverride)
+          : Boolean(o.preserveManualOverride);
+        const mobilized = isMobilized ? isMobilized(o.owner) : this.generalMobilizedTags.has(o.owner);
+        const effCap = mobilized ? WARTIME_FILL_CAP_PERMILLE : targetDiv.fillCapPermille;
+        const joinStr = o.isReorg ? Math.min(effCap, str) : str;
+        const joinOrg = this.reorgDivisionIds.has(targetDiv.id)
+          ? Math.min(DIVISION_TEMPLATE_RULES.REORG_ORG_CAP_PERMILLE, org)
+          : org;
         b = this.spawnBrigadeInternal(
           o.owner,
           o.template,
-          deployId,
+          joinProvId,
           null,
-          org,
-          str,
+          joinOrg,
+          joinStr,
           targetDiv.id,
           isCav ? '骑兵' : undefined,
         );
+        b.manualOverride = keepManual;
         targetDiv.brigadeIds.push(b.id);
         b.armyId = targetDiv.armyId;
         if (targetDiv.armyId !== null) {
@@ -1528,7 +1713,13 @@ export class ArmySystem {
         return toBrigadeSnap(b, getSpeedMod(b.owner), getBrigadeDisplayLabelZh(b, div));
       }),
       divisions: this.divisions.map((d) => {
-        const snap = toDivisionSnap(d, this.brigadeById, isMob(d.owner), (id) => this.templateStore.get(id));
+        const snap = toDivisionSnap(
+          d,
+          this.brigadeById,
+          isMob(d.owner),
+          (id) => this.templateStore.get(id),
+          this.getReorgPendingCount(d.id),
+        );
         const agg = divAggById.get(d.id);
         if (agg) {
           snap.leadTemplate = agg.leadTemplate;
@@ -1567,7 +1758,9 @@ export class ArmySystem {
         }
         return snap;
       }),
-      trainingQueue: this.training.filter((o) => o.owner === playerTag).map(toTrainingOrderSnap),
+      trainingQueue: this.training
+        .filter((o) => o.owner === playerTag)
+        .map((o) => toTrainingOrderSnap(o, (did) => this.divisionById.get(did)?.nameZh ?? null)),
       overseasPools: this.overseasPools.filter((p) => p.owner === playerTag).map(toOverseasPoolSnap),
       overseasRecalls: this.overseasRecalls.filter((r) => r.owner === playerTag).map(toOverseasRecallSnap),
       generalMobilizationActive: isMob(playerTag),
@@ -1709,6 +1902,12 @@ export class ArmySystem {
         if (o.divisionTemplateId != null) {
           mix((o.id << 16) ^ (o.divisionTemplateId << 4) ^ (o.divisionSlots?.length ?? 0));
         }
+      }
+    }
+    if (this.reorgDivisionIds.size > 0) {
+      mix(0x53330004);
+      for (const did of [...this.reorgDivisionIds].sort((a, b) => a - b)) {
+        mix((did << 8) ^ this.getReorgPendingCount(did));
       }
     }
   }

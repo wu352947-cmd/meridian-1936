@@ -31,6 +31,7 @@ export type CommandType =
   | 'CANCEL_TRAINING'
   | 'SAVE_DIVISION_TEMPLATE'
   | 'DELETE_DIVISION_TEMPLATE'
+  | 'REORGANIZE_DIVISION'
   | 'CREATE_ARMY'
   | 'DISBAND_ARMY'
   | 'ASSIGN_BRIGADE_ARMY'
@@ -190,6 +191,11 @@ export interface SaveDivisionTemplatePayload {
 }
 
 export interface DeleteDivisionTemplatePayload {
+  templateId: number;
+}
+
+export interface ReorganizeDivisionPayload {
+  divisionId: number;
   templateId: number;
 }
 
@@ -359,6 +365,7 @@ export type GameCommandPayload =
   | CancelTrainingPayload
   | SaveDivisionTemplatePayload
   | DeleteDivisionTemplatePayload
+  | ReorganizeDivisionPayload
   | CreateArmyPayload
   | DisbandArmyPayload
   | AssignBrigadeArmyPayload

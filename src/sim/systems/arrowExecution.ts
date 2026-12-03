@@ -7,6 +7,7 @@ import { clampInt } from '../core/FixedMath';
 import type { SeededRng } from '../core/SeededRng';
 import { COMBAT_DEFINES } from '../data/combatDefines';
 import { getCommanderDef } from '../data/commanders1936';
+import { DIVISION_TEMPLATE_RULES } from '../data/divisionTemplateRules';
 import { getSimProvince } from '../data/provinces1936';
 import type { ControllerResolver } from './armyOrderSystem';
 import type { ArmyState, BrigadeState } from './armyTypes';
@@ -19,6 +20,7 @@ export function updateBrigadeReadinessTick(
   tick: number,
   entrenchCapByArmy?: ReadonlyMap<number, number>,
   frontSetByArmy?: ReadonlyMap<number, ReadonlySet<number>>,
+  reorgDivisionIds?: ReadonlySet<number>,
 ): void {
   // Distribute +30 permille/day cleanly across 4 six-hour ticks: +8, +7, +8, +7 = +30
   const tickInDay = tick % 4;
@@ -40,9 +42,16 @@ export function updateBrigadeReadinessTick(
       continue;
     }
 
-    // Idle Org recovery (+10%/day -> +25 permille/tick), halted under low supply, starvation, or encirclement
-    if (b.orgPermille < 1000 && b.supplyStatus === 'ok' && !b.encircled) {
-      b.orgPermille = Math.min(1000, b.orgPermille + COMBAT_DEFINES.idleOrgRecoveryPerTickPermille);
+    // Idle Org recovery (+10%/day -> +25 permille/tick), halted under low supply, starvation, or encirclement;
+    // capped at REORG_ORG_CAP_PERMILLE (750‰) while the brigade's division is undergoing reorganization.
+    const orgCap =
+      reorgDivisionIds && reorgDivisionIds.size > 0 && b.divisionId !== null && reorgDivisionIds.has(b.divisionId)
+        ? DIVISION_TEMPLATE_RULES.REORG_ORG_CAP_PERMILLE
+        : 1000;
+    if (b.orgPermille > orgCap) {
+      b.orgPermille = orgCap;
+    } else if (b.orgPermille < orgCap && b.supplyStatus === 'ok' && !b.encircled) {
+      b.orgPermille = Math.min(orgCap, b.orgPermille + COMBAT_DEFINES.idleOrgRecoveryPerTickPermille);
     }
 
     // Stationary brigades dig in & build offensive plan bonus

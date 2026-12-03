@@ -28,6 +28,7 @@ import {
   type ReassignDivisionPayload,
   type RecallOverseasDivisionPayload,
   type ReorderConstructionPayload,
+  type ReorganizeDivisionPayload,
   type ResolveEventOptionPayload,
   type SaveDivisionTemplatePayload,
   type SelectCountryPayload,
@@ -1269,6 +1270,31 @@ export class SimEngine {
         const res = this.army.deleteDivisionTemplate(actor, templateId);
         if (res.ok) {
           this.armyRevision += 1;
+        }
+        break;
+      }
+      case 'REORGANIZE_DIVISION': {
+        const { divisionId, templateId } = cmd.payload as ReorganizeDivisionPayload;
+        const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
+        const trainMod = this.getCombinedModifiers(actor).training_time;
+        const divName = this.army.getDivision(divisionId)?.nameZh ?? `#${divisionId}`;
+        const tmplName = this.army.getDivisionTemplate(templateId)?.nameZh ?? '';
+        const res = this.army.reorganizeDivision(actor, divisionId, templateId, trainMod, {
+          ...this.getTrainingAdapter(),
+          recordDisbandManpowerLoss: (tag, lostMen) => this.manpower.addCasualties(tag, lostMen),
+        });
+        if (res.ok) {
+          this.syncNationsFromSystems();
+          this.refreshBrigadeSupplyPreview();
+          this.industryRevision += 1;
+          this.armyRevision += 1;
+          if (actor === this.playerTag) {
+            const detail =
+              res.queuedCount > 0
+                ? `待补 ${res.queuedCount} 旅（改组期间组织上限 −25%）`
+                : '编制已即时切换';
+            this.pushDispatch('info', `《${divName}》按「${tmplName}」启动改组：${detail}`, actor);
+          }
         }
         break;
       }

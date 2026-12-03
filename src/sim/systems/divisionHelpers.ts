@@ -3,7 +3,7 @@
  * derived army brigade caches, and deterministic FNV-1a hashing. Zero DOM/PIXI.
  */
 import { DIVISION_KIND_SPECS, WARTIME_FILL_CAP_PERMILLE } from '../data/divisionKinds';
-import { getDivisionMaxSlots } from '../data/divisionTemplateRules';
+import { DIVISION_TEMPLATE_RULES, getDivisionMaxSlots } from '../data/divisionTemplateRules';
 import { getSimProvince } from '../data/provinces1936';
 import type {
   ArmyGroupSnap,
@@ -63,6 +63,7 @@ export function toDivisionSnap(
   brigadeById: ReadonlyMap<number, BrigadeState>,
   mobilized: boolean,
   getTemplate?: (id: number) => DivisionTemplate | undefined,
+  reorgPendingBrigades = 0,
 ): DivisionSnap {
   let strSum = 0;
   let orgSum = 0;
@@ -87,6 +88,8 @@ export function toDivisionSnap(
     templateId: d.templateId ?? null,
     templateNameZh: tmpl?.nameZh ?? null,
     maxSlots: getDivisionMaxSlots(d.kind, d.templateId, tmpl?.slots.length),
+    reorgPendingBrigades,
+    orgCapPermille: reorgPendingBrigades > 0 ? DIVISION_TEMPLATE_RULES.REORG_ORG_CAP_PERMILLE : 1000,
     brigadeIds: d.brigadeIds.slice(),
     armyId: d.armyId,
     fillCapPermille: d.fillCapPermille,
