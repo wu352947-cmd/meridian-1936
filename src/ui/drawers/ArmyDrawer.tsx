@@ -5,6 +5,7 @@
 import { getFlagDataUri } from '../../assets/flags/neutralFlags';
 import { getCountryInfo } from '../../data/countries1936';
 import { armySubTabSig, simArmySig, simPlayerTagSig, type AppActions } from '../store/simStore';
+import { ArmyEditorTab } from './ArmyEditorTab';
 import { ArmyForcesTab } from './ArmyForcesTab';
 import { ArmyOobTab } from './ArmyOobTab';
 import { ArmyTrainingTab } from './ArmyTrainingTab';
@@ -45,7 +46,7 @@ export function ArmyDrawer({ actions }: Props) {
         </div>
       </div>
 
-      <div class="army-subtabs is-triple" role="tablist">
+      <div class="army-subtabs is-quad" role="tablist">
         <button
           type="button"
           role="tab"
@@ -73,12 +74,23 @@ export function ArmyDrawer({ actions }: Props) {
         >
           训练 ({armySnap.trainingQueue.length})
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subtab === 'editor'}
+          class={`army-subtab${subtab === 'editor' ? ' active' : ''}`}
+          onClick={() => { armySubTabSig.value = 'editor'; }}
+        >
+          编制桌
+        </button>
       </div>
 
       {subtab === 'oob' ? (
         <ArmyOobTab tag={tag} armySnap={armySnap} actions={actions} />
       ) : subtab === 'training' ? (
         <ArmyTrainingTab tag={tag} armySnap={armySnap} actions={actions} />
+      ) : subtab === 'editor' ? (
+        <ArmyEditorTab tag={tag} armySnap={armySnap} actions={actions} />
       ) : (
         <ArmyForcesTab tag={tag} armySnap={armySnap} actions={actions} />
       )}

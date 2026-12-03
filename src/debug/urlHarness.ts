@@ -14,7 +14,7 @@ import type { MapMode } from '../types/map';
 export type ScreenMode = 'country_select' | 'game';
 export type DrawerTab = 'directives' | 'diplomacy' | 'industry' | 'tech' | 'logistics' | 'army' | 'battle';
 export type IndustrySubTab = 'production' | 'construction' | 'trade';
-export type ArmySubTab = 'oob' | 'forces' | 'training';
+export type ArmySubTab = 'oob' | 'forces' | 'training' | 'editor';
 
 export interface UrlHarnessParams {
   autotest: boolean;
@@ -106,7 +106,7 @@ const VALID_PANELS = new Set<DrawerTab>([
 ]);
 
 const VALID_SUBTABS = new Set<IndustrySubTab>(['production', 'construction', 'trade']);
-const VALID_ARMY_SUBTABS = new Set<ArmySubTab>(['oob', 'forces', 'training']);
+const VALID_ARMY_SUBTABS = new Set<ArmySubTab>(['oob', 'forces', 'training', 'editor']);
 const VALID_BUILDINGS = new Set<BuildingType>(['CIV', 'MIL', 'DOC', 'INFRA', 'SYNTH']);
 
 export function parseUrlHarness(search: string = window.location.search): UrlHarnessParams {

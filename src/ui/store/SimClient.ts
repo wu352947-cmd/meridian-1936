@@ -205,6 +205,22 @@ export class SimClient {
     this.sendCommand('QUEUE_TRAINING', { template, deployProvId, armyId, divisionId });
   }
 
+  queueDivisionTraining(templateId: number, deployProvId?: number, armyId?: number | null): void {
+    this.sendCommand('QUEUE_DIVISION_TRAINING', { templateId, deployProvId, armyId });
+  }
+
+  saveDivisionTemplate(payload: { id?: number | null; nameZh: string; kind?: DivisionKind; slots: BrigadeType[] }): void {
+    this.sendCommand('SAVE_DIVISION_TEMPLATE', payload);
+  }
+
+  deleteDivisionTemplate(templateId: number): void {
+    this.sendCommand('DELETE_DIVISION_TEMPLATE', { templateId });
+  }
+
+  reorganizeDivision(divisionId: number, templateId: number): void {
+    this.sendCommand('REORGANIZE_DIVISION', { divisionId, templateId });
+  }
+
   cancelTraining(orderId: number): void {
     this.sendCommand('CANCEL_TRAINING', { orderId });
   }

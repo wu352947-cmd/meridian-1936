@@ -1,0 +1,255 @@
+/* Sandbox Batch S3: Staff TO&E Desk ("参谋编制桌") — Drawer Layout, Palette & Library */
+
+.right-drawer.is-wide-editor {
+  width: 632px;
+}
+
+.army-subtabs.is-quad {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.toe-desk-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px 8px;
+  overflow-y: auto;
+  background: radial-gradient(circle at 50% 10%, rgba(74, 58, 40, 0.22), rgba(20, 17, 14, 0.94));
+}
+
+.toe-desk-grid {
+  display: grid;
+  grid-template-columns: 146px minmax(222px, 1fr) 204px;
+  gap: 7px;
+  align-items: stretch;
+  flex: 1;
+  min-height: 0;
+}
+
+.toe-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(197, 160, 89, 0.34);
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #E7CA88;
+}
+
+.toe-col-hint,
+.toe-readonly-tag {
+  font-family: var(--font-sans);
+  font-size: 9.5px;
+  font-weight: 500;
+  color: #C7B99D;
+  background: rgba(197, 160, 89, 0.14);
+  border: 1px solid rgba(197, 160, 89, 0.34);
+  border-radius: 2px;
+  padding: 0 4px;
+}
+
+/* Left Column: Brigade Cards */
+.toe-palette {
+  background: rgba(26, 22, 18, 0.94);
+  border: 1px solid rgba(110, 93, 66, 0.56);
+  border-radius: 4px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.toe-palette.is-trash-over {
+  border-color: #D95543;
+  background: rgba(92, 28, 22, 0.42);
+}
+
+.toe-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.toe-brig-card {
+  text-align: left;
+  background: linear-gradient(180deg, #302921, #241F1A);
+  border: 1px solid rgba(154, 129, 86, 0.52);
+  border-radius: 3px;
+  padding: 5px 6px;
+  color: #EFE5D2;
+  cursor: grab;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: border-color 0.12s ease, transform 0.1s ease, background-color 0.12s ease;
+}
+
+.toe-brig-card:hover:not(:disabled) {
+  border-color: #E5C174;
+  background: #3A3127;
+  transform: translateY(-1px);
+}
+
+.toe-brig-card:active:not(:disabled) {
+  cursor: grabbing;
+}
+
+.toe-brig-card.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.toe-brig-card-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.toe-brig-card-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: #F6ECD6;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.toe-brig-card-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 9.5px;
+  color: #C7BA9F;
+}
+
+.toe-brig-card-lock {
+  font-size: 9px;
+  color: #F09789;
+  line-height: 1.2;
+}
+
+/* Bottom Shelf: Template Library & Orders */
+.toe-library {
+  background: rgba(25, 21, 17, 0.96);
+  border: 1px solid rgba(197, 160, 89, 0.48);
+  border-radius: 4px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.toe-lib-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  color: #DEC38A;
+  font-weight: 600;
+}
+
+.toe-target-div-pill {
+  font-size: 10px;
+  font-weight: 500;
+  color: #F7E8C3;
+  background: rgba(58, 110, 165, 0.25);
+  border: 1px solid rgba(102, 158, 212, 0.52);
+  border-radius: 3px;
+  padding: 1px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 310px;
+}
+
+.toe-lib-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 62px;
+  overflow-y: auto;
+}
+
+.toe-lib-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  background: #27221C;
+  border: 1px solid rgba(126, 106, 74, 0.56);
+  border-radius: 3px;
+  color: #E7DCC8;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.toe-lib-chip:hover {
+  border-color: #E5C174;
+}
+
+.toe-lib-chip.is-active {
+  background: rgba(197, 160, 89, 0.22);
+  border-color: #E8C574;
+  color: #FFF6DF;
+}
+
+.toe-lib-tag {
+  font-size: 9px;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: rgba(197, 160, 89, 0.16);
+  color: #DFC386;
+}
+
+.toe-lib-chip.is-custom .toe-lib-tag {
+  background: rgba(184, 58, 45, 0.24);
+  color: #F3A297;
+}
+
+.toe-lib-slots {
+  font-size: 9.5px;
+  color: #B4A58B;
+}
+
+.toe-order-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(110, 93, 66, 0.35);
+}
+
+.toe-order-sel {
+  flex: 1 1 112px;
+  min-width: 102px;
+}
+
+.toe-train-seal-btn {
+  background: linear-gradient(180deg, #9C3227, #772219) !important;
+  border-color: #D77366 !important;
+  color: #FFF4E6 !important;
+  font-weight: 600;
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
+.toe-train-seal-btn:disabled,
+.toe-reorg-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.toe-reorg-btn {
+  border-color: rgba(212, 169, 86, 0.72) !important;
+  color: #F7DFAA !important;
+  padding: 4px 9px;
+  font-size: 11px;
+}

@@ -31,7 +31,7 @@ import type { WorkerPerfTelemetry } from '../../sim/workerProtocol';
 import type { DiplomacySnapshotBundle } from './SimClient';
 
 export type OrderToolMode = 'select' | 'march' | 'frontline' | 'arrow';
-export type ArmySubTab = 'oob' | 'forces' | 'training';
+export type ArmySubTab = 'oob' | 'forces' | 'training' | 'editor';
 
 export const screenModeSig = signal<ScreenMode>('country_select');
 export const selectedCountrySig = signal<string>('GER');
@@ -39,6 +39,8 @@ export const historicalAiSig = signal<boolean>(true);
 export const activeDrawerSig = signal<DrawerTab | null>(null);
 export const industrySubTabSig = signal<IndustrySubTab>('production');
 export const armySubTabSig = signal<ArmySubTab>('oob');
+export const editorTargetDivisionIdSig = signal<number | null>(null);
+export const editorSelectedTemplateIdSig = signal<number | null>(null);
 export const autotestModeSig = signal<boolean>(false);
 export const tickerExpandedSig = signal<boolean>(true);
 export const orderToolModeSig = signal<OrderToolMode>('select');
@@ -176,6 +178,12 @@ export interface AppActions {
   selectBrigades: (ids: number[], armyId?: number | null) => void;
   selectDivision: (divisionId: number, focusCamera?: boolean) => void;
   queueTraining: (template: BrigadeType, deployProvId?: number, armyId?: number | null, divisionId?: number | null) => void;
+  queueDivisionTraining: (templateId: number, deployProvId?: number, armyId?: number | null) => void;
+  saveDivisionTemplate: (payload: { id?: number | null; nameZh: string; kind?: DivisionKind; slots: BrigadeType[] }) => void;
+  deleteDivisionTemplate: (templateId: number) => void;
+  reorganizeDivision: (divisionId: number, templateId: number) => void;
+  openTemplateEditorForDivision: (divisionId: number) => void;
+  focusProvince: (provId: number, pan?: boolean) => void;
   cancelTraining: (orderId: number) => void;
   createArmy: (nameZh?: string, armyGroupId?: number | null) => void;
   disbandArmy: (armyId: number) => void;

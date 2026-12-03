@@ -10,6 +10,8 @@ import './ui/styles/techBlueprint.css';
 import './ui/styles/techBlueprintNodes.css';
 import './ui/styles/armyDrawer.css';
 import './ui/styles/armyOob.css';
+import './ui/styles/armyEditor.css';
+import './ui/styles/armyEditorSheet.css';
 import './ui/styles/armyOrders.css';
 import './ui/styles/armyCards.css';
 import './ui/styles/battleReport.css';
@@ -65,6 +67,8 @@ import {
   colorblindModeSig,
   controlGroupsSig,
   directiveModalOpenSig,
+  editorSelectedTemplateIdSig,
+  editorTargetDivisionIdSig,
   hoverAttackProvIdSig,
   hoverDiploActionSig,
   hoverOptionIdxSig,
@@ -255,6 +259,38 @@ async function bootstrap(): Promise<void> {
     },
     queueTraining: (template, deployProvId, armyId, divisionId) => {
       sim?.queueTraining(template, deployProvId, armyId, divisionId);
+    },
+    queueDivisionTraining: (templateId, deployProvId, armyId) => {
+      sim?.queueDivisionTraining(templateId, deployProvId, armyId);
+    },
+    saveDivisionTemplate: (payload) => {
+      sim?.saveDivisionTemplate(payload);
+    },
+    deleteDivisionTemplate: (templateId) => {
+      sim?.deleteDivisionTemplate(templateId);
+    },
+    reorganizeDivision: (divisionId, templateId) => {
+      sim?.reorganizeDivision(divisionId, templateId);
+    },
+    openTemplateEditorForDivision: (divisionId) => {
+      const army = simArmySig.value;
+      const div = army?.divisions.find((d) => d.id === divisionId && d.owner === simPlayerTagSig.value);
+      editorTargetDivisionIdSig.value = divisionId;
+      if (div?.templateId != null) {
+        editorSelectedTemplateIdSig.value = div.templateId;
+      } else if (div && army) {
+        const matchBuiltin = army.divisionTemplates.find((t) => t.builtin && t.kind === div.kind);
+        if (matchBuiltin) editorSelectedTemplateIdSig.value = matchBuiltin.id;
+      }
+      activeDrawerSig.value = 'army';
+      armySubTabSig.value = 'editor';
+    },
+    focusProvince: (provId, pan = false) => {
+      stage?.selectProvince(provId);
+      if (pan && stage) {
+        const prov = stage.getProvinceById(provId);
+        if (prov) stage.setCamera(prov.cx + 120, prov.cy, Math.max(stage.getCamera().zoom, 1.35));
+      }
     },
     cancelTraining: (orderId) => {
       sim?.cancelTraining(orderId);

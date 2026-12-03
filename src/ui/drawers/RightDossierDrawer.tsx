@@ -5,6 +5,7 @@ import { formatPermillePct } from '../../sim/core/FixedMath';
 import { REGIME_META } from '../../sim/data/nations1936';
 import {
   activeDrawerSig,
+  armySubTabSig,
   simNationsSig,
   simPlayerTagSig,
   simTickSig,
@@ -88,8 +89,10 @@ export function RightDossierDrawer({ actions, onClose }: Props) {
   const tick = simTickSig.value;
   const regime = nation ? REGIME_META[nation.regime] : REGIME_META.neutral;
 
+  const isWideEditor = tab === 'army' && armySubTabSig.value === 'editor';
+
   return (
-    <aside class="right-drawer" aria-label={`${spec.fkey} ${spec.title}`}>
+    <aside class={`right-drawer${isWideEditor ? ' is-wide-editor' : ''}`} aria-label={`${spec.fkey} ${spec.title}`}>
       <div class="drawer-head">
         <div class="drawer-title-group">
           <span class="drawer-fkey mono-num">{spec.fkey}</span>
