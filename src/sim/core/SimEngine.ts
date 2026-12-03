@@ -765,9 +765,16 @@ export class SimEngine {
       getController: this.combat.getController,
       getSupplyCap: (pid) => this.supply.getCap(pid),
       getMarchMultPermille: (b, toProvId) => {
-        if (!preStackCounts) preStackCounts = buildFastStackCounts(this.army.getAllBrigades());
+        if (!preStackCounts) {
+          preStackCounts = buildFastStackCounts(
+            this.army.getAllBrigades(),
+            this.rules.supplyWeights,
+            (tag) => this.getCombinedModifiers(tag).supply_consumption,
+          );
+        }
         const n = preStackCounts.getCount(b.owner, b.provinceId);
-        const supMult = evaluateSupplyEffect(this.supply.getSupply(b.provinceId), n, b.zeroSupplyTicks).speedMultPermille;
+        const w = preStackCounts.getLoadWeightPermille(b.owner, b.provinceId);
+        const supMult = evaluateSupplyEffect(this.supply.getSupply(b.provinceId), n, b.zeroSupplyTicks, w).speedMultPermille;
         const wxMult = getWeatherMarchMultPermille(toProvId, this.tick);
         return mulFixed(supMult, wxMult);
       },
@@ -813,9 +820,16 @@ export class SimEngine {
       equipmentGenerationsEnabled: this.rules.equipmentGenerations,
       onDispatch: (kind, textZh, focusTag) => this.pushDispatch(kind, textZh, focusTag),
       getSupplyEffect: (b) => {
-        if (!combatStackCounts) combatStackCounts = buildFastStackCounts(this.army.getAllBrigades());
+        if (!combatStackCounts) {
+          combatStackCounts = buildFastStackCounts(
+            this.army.getAllBrigades(),
+            this.rules.supplyWeights,
+            (tag) => this.getCombinedModifiers(tag).supply_consumption,
+          );
+        }
         const n = combatStackCounts.getCount(b.owner, b.provinceId);
-        return evaluateSupplyEffect(this.supply.getSupply(b.provinceId), n, b.zeroSupplyTicks);
+        const w = combatStackCounts.getLoadWeightPermille(b.owner, b.provinceId);
+        return evaluateSupplyEffect(this.supply.getSupply(b.provinceId), n, b.zeroSupplyTicks, w);
       },
       onControllerChanged: (provId, newCtrl, t) => {
         const vp = Math.max(1, getSimProvince(provId)?.vp ?? 1);
@@ -833,11 +847,13 @@ export class SimEngine {
       this.industryRevision += 1;
     }
 
-    // Batch 07: per-tick supply status refresh & starvation attrition (S=0 for >=8 ticks)
+    // Batch 07 + Sandbox S4: per-tick supply status refresh & starvation attrition (weighted Cap_p when enabled)
     stepBrigadeSupplyTick(this.army.getAllBrigades(), {
       getSupply: (pid) => this.supply.getSupply(pid),
       getAttritionMultPermille: (pid, ownerTag, tmpl) =>
         getWinterAttritionMultPermille(pid, ownerTag, tmpl, this.tick),
+      useSupplyWeights: this.rules.supplyWeights,
+      getSupplyConsumptionMod: (tag) => this.getCombinedModifiers(tag).supply_consumption,
     });
     this.armyRevision += 1;
 
@@ -1734,7 +1750,12 @@ export class SimEngine {
   }
 
   private refreshBrigadeSupplyPreview(): void {
-    refreshBrigadeSupplyPreviewFast(this.army.getAllBrigades(), (pid) => this.supply.getSupply(pid));
+    refreshBrigadeSupplyPreviewFast(
+      this.army.getAllBrigades(),
+      (pid) => this.supply.getSupply(pid),
+      this.rules.supplyWeights,
+      (tag) => this.getCombinedModifiers(tag).supply_consumption,
+    );
   }
 
   private pushDispatch(kind: TickerDispatch['kind'], textZh: string, focusTag?: string): void {

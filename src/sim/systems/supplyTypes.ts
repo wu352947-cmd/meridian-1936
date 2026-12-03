@@ -2,10 +2,24 @@
  * Pure TypeScript types & constants for Batch 07 Multi-Source Dijkstra Supply Network
  * and Low-Supply / Starvation Penalties (Carbon §4.10). Zero DOM/PIXI references.
  */
-import type { LandTerrainType } from '../data/brigadeTemplates';
+import { clampInt, FIXED_SCALE } from '../core/FixedMath';
+import type { BrigadeType, LandTerrainType } from '../data/brigadeTemplates';
 import type { SupplySourceKind } from '../data/supplySources1936';
 
 export type SupplyStatus = 'ok' | 'low' | 'starving';
+
+/**
+ * Sandbox Batch S4 original design supply-load weights per brigade type (permille, 1000 = 1.00x = 15 pts).
+ * Centralized constants — not derived from any external game or real logistics manual.
+ */
+export const BRIGADE_SUPPLY_WEIGHT_PERMILLE: Readonly<Record<BrigadeType, number>> = {
+  INF: 1000, // 15.0 pts
+  MTN: 1000, // 15.0 pts
+  GAR: 1000, // 15.0 pts
+  ART: 1200, // 18.0 pts
+  MOT: 1500, // 22.5 pts
+  ARM: 2000, // 30.0 pts
+};
 
 /** Base per-province supply impedance by terrain (Carbon §4.10). */
 export const SUPPLY_TERRAIN_COST: Readonly<Record<LandTerrainType, number>> = {
@@ -84,6 +98,8 @@ export interface BrigadeSupplyEffect {
   supplyValue: number;
   supplyCap: number;
   brigadesInProv: number;
+  /** Sandbox S4: total weighted brigade supply load in permille (1000 = 1 standard INF brigade = 15 pts). */
+  loadWeightPermille?: number;
   status: SupplyStatus;
   zeroSupplyTicks: number;
   combatMultPermille: number;
@@ -108,4 +124,26 @@ export interface LogisticsSnapshot {
 /** Capacity formula Cap_p = max(1, floor(S_p / 15)) per Carbon §4.10. */
 export function calcSupplyCap(supplyVal: number): number {
   return Math.max(1, Math.floor(Math.max(0, supplyVal) / SUPPLY_DEFINES.supplyPerBrigade));
+}
+
+/** Per-brigade supply weight in permille (1000 = 1.00x standard brigade), optionally scaled by supply_consumption mod. */
+export function getBrigadeSupplyWeightPermille(
+  template: BrigadeType,
+  useSupplyWeights = true,
+  supplyConsumptionModPermille = 0,
+): number {
+  if (!useSupplyWeights) return FIXED_SCALE;
+  const base = BRIGADE_SUPPLY_WEIGHT_PERMILLE[template] ?? FIXED_SCALE;
+  if (supplyConsumptionModPermille === 0) return base;
+  const mult = clampInt(FIXED_SCALE + Math.trunc(supplyConsumptionModPermille), 200, 3000);
+  return Math.max(200, Math.floor((base * mult + (FIXED_SCALE >> 1)) / FIXED_SCALE));
+}
+
+/** Per-brigade supply load in milli-points (15_000 = 15.0 pts for INF, 30_000 = 30.0 pts for ARM). */
+export function calcBrigadeSupplyLoadMilli(
+  template: BrigadeType,
+  useSupplyWeights = true,
+  supplyConsumptionModPermille = 0,
+): number {
+  return getBrigadeSupplyWeightPermille(template, useSupplyWeights, supplyConsumptionModPermille) * SUPPLY_DEFINES.supplyPerBrigade;
 }

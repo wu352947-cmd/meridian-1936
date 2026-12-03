@@ -16,7 +16,11 @@ import { computeAdvantageScore, computeUnitCombatBreakdown, partitionCombatSlots
 import { EQUIPMENT_LIST, type EquipmentType } from './industryTypes';
 import { createEmptyModifiers, type NationModifiers } from './modifierTypes';
 import { mapScoreToOddsBand, type OddsBandDef } from './oddsBand';
-import { SUPPLY_DEFINES } from './supplyTypes';
+import {
+  calcBrigadeSupplyLoadMilli,
+  getBrigadeSupplyWeightPermille,
+  SUPPLY_DEFINES,
+} from './supplyTypes';
 
 /** Reference target: 1936 standard infantry division [INF, ART] on open plains. */
 export const REFERENCE_INFANTRY_SLOTS: readonly BrigadeType[] = ['INF', 'ART'] as const;
@@ -39,8 +43,13 @@ export interface DivisionTemplateEstimate {
   baseTrainDays: number;
   trainDays: number;
   targetDaysFixed: number;
-  /** Existing supply rule is uniform per brigade: N brigades × SUPPLY_DEFINES.supplyPerBrigade (15). */
+  /** Number of brigade slots in template. */
   supplyBrigadeSlots: number;
+  /** Sandbox S4: total brigade supply weight in permille (1000 = 1 INF brigade = 15 pts). */
+  supplyWeightPermille: number;
+  /** Sandbox S4: exact supply load in milli-points (15_000 = 15.0 pts). */
+  supplyLoadMilli: number;
+  /** Weighted supply load in points (e.g. 70.5 for [ARM, MOT, ART], or uniform N*15 when useSupplyWeights=false). */
   supplyLoadPoints: number;
   minSpeedTenth: number;
   attackScore: number;
@@ -169,18 +178,29 @@ export function evaluateSlotsMatchupScore(
 
 export function estimateDivisionTemplate(
   slots: readonly BrigadeType[],
-  opts?: { trainingTimeModPermille?: number; nationMods?: Readonly<NationModifiers> },
+  opts?: {
+    trainingTimeModPermille?: number;
+    nationMods?: Readonly<NationModifiers>;
+    useSupplyWeights?: boolean;
+  },
 ): DivisionTemplateEstimate {
   const validation = validateDivisionTemplateSlots(slots);
+  const useWeights = opts?.useSupplyWeights ?? true;
+  const supConsMod = useWeights ? (opts?.nationMods?.supply_consumption ?? 0) : 0;
   let manpower = 0;
   let minSpeedTenth = slots.length > 0 ? Infinity : 0;
+  let supplyWeightPermille = 0;
+  let supplyLoadMilli = 0;
   const eqTotals: Partial<Record<EquipmentType, number>> = {};
 
   for (let i = 0; i < slots.length; i++) {
-    const spec = BRIGADE_TEMPLATES[slots[i]!];
+    const slotType = slots[i]!;
+    const spec = BRIGADE_TEMPLATES[slotType];
     if (!spec) continue;
     manpower += spec.manpower;
     if (spec.speedTenth < minSpeedTenth) minSpeedTenth = spec.speedTenth;
+    supplyWeightPermille += getBrigadeSupplyWeightPermille(slotType, useWeights, supConsMod);
+    supplyLoadMilli += calcBrigadeSupplyLoadMilli(slotType, useWeights, supConsMod);
     for (const req of spec.equipment) {
       eqTotals[req.type] = (eqTotals[req.type] ?? 0) + req.amount;
     }
@@ -197,7 +217,9 @@ export function estimateDivisionTemplate(
   const targetDaysFixed = calcTemplateTrainDaysFixed(slots, opts?.trainingTimeModPermille ?? 0);
   const trainDays = Math.ceil(targetDaysFixed / FIXED_SCALE);
   const supplyBrigadeSlots = slots.length;
-  const supplyLoadPoints = supplyBrigadeSlots * SUPPLY_DEFINES.supplyPerBrigade;
+  const supplyLoadPoints = useWeights
+    ? Math.round(supplyLoadMilli / 100) / 10
+    : supplyBrigadeSlots * SUPPLY_DEFINES.supplyPerBrigade;
 
   const attackScore = evaluateSlotsMatchupScore(slots, REFERENCE_INFANTRY_SLOTS, opts?.nationMods);
   const refVsUsScore = evaluateSlotsMatchupScore(REFERENCE_INFANTRY_SLOTS, slots, opts?.nationMods);
@@ -217,6 +239,8 @@ export function estimateDivisionTemplate(
     trainDays,
     targetDaysFixed,
     supplyBrigadeSlots,
+    supplyWeightPermille,
+    supplyLoadMilli,
     supplyLoadPoints,
     minSpeedTenth,
     attackScore,

@@ -95,15 +95,17 @@ describe('Sandbox S4 — Capture & Combat Loss by Equipment Generation', () => {
     const army = eng.getArmySystemForTest();
     const combat = eng.getCombatSystemForTest();
 
-    // Concentrate 4 gen2 GER ARM + 2 gen2 ART brigades attacking a single gen 1.5 POL INF defender on plains
+    // Put all POL brigades at gen 1.5 so any POL combat loss in this mock war isolates the gen1/gen2 proportional split cleanly
     const polDefs = army.getAllBrigades().filter((b) => b.owner === 'POL' && b.provinceId === 390);
     for (const extra of polDefs.slice(1)) army.removeBrigade(extra.id);
     const loneDef = polDefs[0] ?? army.spawnBrigadeForTest('POL', 'INF', 390, null, 1000, 1000);
     loneDef.template = 'INF';
-    loneDef.eqGenMilli = { INF_EQ: 1500, ART_EQ: 1500 };
     loneDef.strengthPermille = 1000;
     loneDef.orgPermille = 1000;
     loneDef.entrenchPermille = 0;
+    for (const pb of army.getAllBrigades()) {
+      if (pb.owner === 'POL') pb.eqGenMilli = { INF_EQ: 1500, ART_EQ: 1500, MOT_EQ: 1500, ARM_EQ: 1500 };
+    }
 
     for (let i = 0; i < 4; i++) {
       const a = army.spawnBrigadeForTest('GER', 'ARM', 245, null, 1000, 1000);

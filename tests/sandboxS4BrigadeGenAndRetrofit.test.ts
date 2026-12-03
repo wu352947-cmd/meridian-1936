@@ -56,8 +56,10 @@ describe('Sandbox S4 — Brigade Generations, Newest-First Training/Reinforce, D
     expect(deployed).toBeDefined();
     expect(deployed.eqGenMilli?.ARM_EQ).toBe(600);
 
-    // Reinforcement newest-first: drop an opening ARM brigade to 500‰ and inject gen2 ARM_EQ
-    const existingArm = army.getAllBrigades().find((b) => b.owner === 'GER' && b.template === 'ARM' && b.id !== deployed.id)!;
+    // Reinforcement newest-first: pick an opening ARM brigade in a non-overloaded province, drop to 500‰, inject gen2 ARM_EQ
+    const existingArm = army.getAllBrigades().find(
+      (b) => b.owner === 'GER' && b.template === 'ARM' && b.id !== deployed.id && b.supplyStatus === 'ok',
+    ) ?? deployed;
     existingArm.strengthPermille = 500;
     existingArm.eqGenMilli = { INF_EQ: 0, MOT_EQ: 0, ARM_EQ: 0 };
     ind.addEquipmentImmediate('GER', 'ARM_EQ', 100, 2);

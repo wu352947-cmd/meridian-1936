@@ -72,9 +72,13 @@ describe('Sandbox S3 — Read-only Division Template Estimation Math', () => {
     expect(est.baseTrainDays).toBe(60 + 2 * DIVISION_TEMPLATE_RULES.EXTRA_TRAIN_DAYS_PER_SLOT);
     expect(est.trainDays).toBe(70);
 
-    // Supply load: existing uniform rule = 3 * 15 = 45 supply points
+    // Supply load: S4 weighted default ARM(30) + MOT(22.5) + ART(18) = 70.5 pts; legacy uniform = 3 * 15 = 45 pts
     expect(est.supplyBrigadeSlots).toBe(3);
-    expect(est.supplyLoadPoints).toBe(3 * SUPPLY_DEFINES.supplyPerBrigade);
+    expect(est.supplyWeightPermille).toBe(4700);
+    expect(est.supplyLoadPoints).toBe(70.5);
+    expect(estimateDivisionTemplate(slots, { useSupplyWeights: false }).supplyLoadPoints).toBe(
+      3 * SUPPLY_DEFINES.supplyPerBrigade,
+    );
 
     // Slowest brigade in [ARM(80), MOT(90), ART(40)] is ART (40 = 4.0 km/h)
     expect(est.minSpeedTenth).toBe(40);
