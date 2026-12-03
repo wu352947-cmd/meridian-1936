@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "note": "Original Meridian 1936 design multipliers (permille, 1000=1.00x). Gen0 is always 1000‰ baseline. National display names use standard historical designations; see docs/SANDBOX_S4_SOURCES.md.",
+  "types": {
+    "INF_EQ": [
+      { "id": "inf_eq_g0", "genIndex": 0, "year": 1936, "unlockTech": null, "genericNameZh": "1936年式步兵火器", "unitCostPermille": 1000, "attackMult": 1000, "defenseMult": 1000, "breakthroughMult": 1000, "armorMult": 1000, "piercingMult": 1000, "speedMult": 1000 },
+      { "id": "inf_eq_g1", "genIndex": 1, "year": 1937, "unlockTech": "inf_weapons_1", "genericNameZh": "改进型制式步兵火器", "unitCostPermille": 1080, "attackMult": 1060, "defenseMult": 1050, "breakthroughMult": 1040, "armorMult": 1000, "piercingMult": 1050, "speedMult": 1000 },
+      { "id": "inf_eq_g2", "genIndex": 2, "year": 1939, "unlockTech": "inf_weapons_2", "genericNameZh": "班组自动火器套件", "unitCostPermille": 1160, "attackMult": 1120, "defenseMult": 1100, "breakthroughMult": 1080, "armorMult": 1000, "piercingMult": 1120, "speedMult": 1000 },
+      { "id": "inf_eq_g3", "genIndex": 3, "year": 1941, "unlockTech": "inf_weapons_3", "genericNameZh": "中期半自动与反坦步兵火器", "unitCostPermille": 1240, "attackMult": 1180, "defenseMult": 1150, "breakthroughMult": 1140, "armorMult": 1000, "piercingMult": 1200, "speedMult": 1000 },
+      { "id": "inf_eq_g4", "genIndex": 4, "year": 1944, "unlockTech": "inf_weapons_4", "genericNameZh": "后期突击步枪与单兵火箭", "unitCostPermille": 1350, "attackMult": 1260, "defenseMult": 1200, "breakthroughMult": 1200, "armorMult": 1000, "piercingMult": 1300, "speedMult": 1000 }
+    ],
+    "ART_EQ": [
+      { "id": "art_eq_g0", "genIndex": 0, "year": 1936, "unlockTech": null, "genericNameZh": "1936年式野战火炮", "unitCostPermille": 1000, "attackMult": 1000, "defenseMult": 1000, "breakthroughMult": 1000, "armorMult": 1000, "piercingMult": 1000, "speedMult": 1000 },
+      { "id": "art_eq_g1", "genIndex": 1, "year": 1937, "unlockTech": "heavy_artillery_1", "genericNameZh": "制式师属榴弹炮", "unitCostPermille": 1100, "attackMult": 1080, "defenseMult": 1040, "breakthroughMult": 1060, "armorMult": 1000, "piercingMult": 1080, "speedMult": 1000 },
+      { "id": "art_eq_g2", "genIndex": 2, "year": 1939, "unlockTech": "heavy_artillery_2", "genericNameZh": "中期重型榴弹炮", "unitCostPermille": 1220, "attackMult": 1170, "defenseMult": 1080, "breakthroughMult": 1140, "armorMult": 1000, "piercingMult": 1160, "speedMult": 1000 },
+      { "id": "art_eq_g3", "genIndex": 3, "year": 1942, "unlockTech": "heavy_artillery_3", "genericNameZh": "后期重炮与多管火箭炮", "unitCostPermille": 1350, "attackMult": 1280, "defenseMult": 1120, "breakthroughMult": 1220, "armorMult": 1000, "piercingMult": 1250, "speedMult": 1000 }
+    ],
+    "MOT_EQ": [
+      { "id": "mot_eq_g0", "genIndex": 0, "year": 1936, "unlockTech": null, "genericNameZh": "1936年式军用卡车", "unitCostPermille": 1000, "attackMult": 1000, "defenseMult": 1000, "breakthroughMult": 1000, "armorMult": 1000, "piercingMult": 1000, "speedMult": 1000 },
+      { "id": "mot_eq_g1", "genIndex": 1, "year": 1938, "unlockTech": "motorized_1", "genericNameZh": "越野军卡与牵引车", "unitCostPermille": 1150, "attackMult": 1000, "defenseMult": 1030, "breakthroughMult": 1050, "armorMult": 1000, "piercingMult": 1000, "speedMult": 1080 },
+      { "id": "mot_eq_g2", "genIndex": 2, "year": 1940, "unlockTech": "motorized_2", "genericNameZh": "装甲半履带与全驱卡车", "unitCostPermille": 1300, "attackMult": 1030, "defenseMult": 1080, "breakthroughMult": 1120, "armorMult": 1000, "piercingMult": 1000, "speedMult": 1160 }
+    ],
+    "ARM_EQ": [
+      { "id": "arm_eq_g0", "genIndex": 0, "year": 1936, "unlockTech": null, "genericNameZh": "1936年式早期轻战车", "unitCostPermille": 1000, "attackMult": 1000, "defenseMult": 1000, "breakthroughMult": 1000, "armorMult": 1000, "piercingMult": 1000, "speedMult": 1000 },
+      { "id": "arm_eq_g1", "genIndex": 1, "year": 1939, "unlockTech": "medium_tank_1939", "genericNameZh": "1939年式中型战车", "unitCostPermille": 1150, "attackMult": 1120, "defenseMult": 1080, "breakthroughMult": 1120, "armorMult": 1120, "piercingMult": 1120, "speedMult": 1040 },
+      { "id": "arm_eq_g2", "genIndex": 2, "year": 1941, "unlockTech": "heavy_tank_1941", "genericNameZh": "1941年式倾斜装甲战车", "unitCostPermille": 1280, "attackMult": 1240, "defenseMult": 1160, "breakthroughMult": 1240, "armorMult": 1240, "piercingMult": 1250, "speedMult": 1060 },
+      { "id": "arm_eq_g3", "genIndex": 3, "year": 1943, "unlockTech": "mbt_1943", "genericNameZh": "1943年式后期主力战车", "unitCostPermille": 1400, "attackMult": 1360, "defenseMult": 1240, "breakthroughMult": 1360, "armorMult": 1380, "piercingMult": 1380, "speedMult": 1080 }
+    ],
+    "AIR_TAC": [
+      { "id": "air_tac_g0", "genIndex": 0, "year": 1936, "unlockTech": null, "genericNameZh": "早期单翼战斗机", "unitCostPermille": 1000, "attackMult": 1000, "defenseMult": 1000, "breakthroughMult": 1000, "armorMult": 1000, "piercingMult": 1000, "speedMult": 1000 },
+      { "id": "air_tac_g1", "genIndex": 1, "year": 1940, "unlockTech": "fighter_2", "genericNameZh": "中期全金属制空战机", "unitCostPermille": 1150, "attackMult": 1000, "defenseMult": 1000, "breakthroughMult": 1000, "armorMult": 1000, "piercingMult": 1000, "speedMult": 1000 },
+      { "id": "air_tac_g2", "genIndex": 2, "year": 1943, "unlockTech": "fighter_3", "genericNameZh": "后期高空高速战机", "unitCostPermille": 1300, "attackMult": 1000, "defenseMult": 1000, "breakthroughMult": 1000, "armorMult": 1000, "piercingMult": 1000, "speedMult": 1000 }
+    ],
+    "AIR_STR": [
+      { "id": "air_str_g0", "genIndex": 0, "year": 1936, "unlockTech": null, "genericNameZh": "早期双发轰炸机", "unitCostPermille": 1000, "attackMult": 1000, "defenseMult": 1000, "breakthroughMult": 1000, "armorMult": 1000, "piercingMult": 1000, "speedMult": 1000 },
+      { "id": "air_str_g1", "genIndex": 1, "year": 1938, "unlockTech": "tac_bomber_1", "genericNameZh": "改进型远程轰炸机", "unitCostPermille": 1180, "attackMult": 1000, "defenseMult": 1000, "breakthroughMult": 1000, "armorMult": 1000, "piercingMult": 1000, "speedMult": 1000 },
+      { "id": "air_str_g2", "genIndex": 2, "year": 1942, "unlockTech": "tac_bomber_2", "genericNameZh": "四发重型轰炸机", "unitCostPermille": 1350, "attackMult": 1000, "defenseMult": 1000, "breakthroughMult": 1000, "armorMult": 1000, "piercingMult": 1000, "speedMult": 1000 }
+    ],
+    "CONVOY": [
+      { "id": "convoy_g0", "genIndex": 0, "year": 1936, "unlockTech": null, "genericNameZh": "1936年式远洋商船队", "unitCostPermille": 1000, "attackMult": 1000, "defenseMult": 1000, "breakthroughMult": 1000, "armorMult": 1000, "piercingMult": 1000, "speedMult": 1000 },
+      { "id": "convoy_g1", "genIndex": 1, "year": 1938, "unlockTech": "naval_fire_control", "genericNameZh": "武装护航运输船队", "unitCostPermille": 1100, "attackMult": 1000, "defenseMult": 1000, "breakthroughMult": 1000, "armorMult": 1000, "piercingMult": 1000, "speedMult": 1000 },
+      { "id": "convoy_g2", "genIndex": 2, "year": 1942, "unlockTech": "amphibious_craft", "genericNameZh": "战时标准化运输船队", "unitCostPermille": 1200, "attackMult": 1000, "defenseMult": 1000, "breakthroughMult": 1000, "armorMult": 1000, "piercingMult": 1000, "speedMult": 1000 }
+    ]
+  },
+  "national": {
+    "GER": {
+      "INF_EQ": { "variants": [{ "genIndex": 0, "nameZh": "Kar 98k 步枪", "year": 1936 }, { "genIndex": 1, "nameZh": "MG 34 通用机枪配属", "year": 1937 }, { "genIndex": 2, "nameZh": "MP 40 冲锋枪班组", "year": 1940 }, { "genIndex": 3, "nameZh": "MG 42 通用机枪配属", "year": 1942 }, { "genIndex": 4, "nameZh": "StG 44 突击步枪", "year": 1944 }] },
+      "ART_EQ": { "variants": [{ "genIndex": 0, "nameZh": "10.5 厘米 leFH 18 榴弹炮", "year": 1936 }, { "genIndex": 1, "nameZh": "15 厘米 sFH 18 重榴弹炮", "year": 1937 }, { "genIndex": 2, "nameZh": "10.5 厘米 leFH 18M 改进炮", "year": 1941 }, { "genIndex": 3, "nameZh": "10.5 厘米 leFH 18/40 榴弹炮", "year": 1943 }] },
+      "MOT_EQ": { "variants": [{ "genIndex": 0, "nameZh": "克虏伯 Protze 越野车", "year": 1936 }, { "genIndex": 1, "nameZh": "欧宝闪电 3 吨军卡", "year": 1937 }, { "genIndex": 2, "nameZh": "Sd.Kfz. 251 半履带车", "year": 1939 }] },
+      "ARM_EQ": { "variants": [{ "genIndex": 0, "nameZh": "二号战车", "year": 1936 }, { "genIndex": 1, "nameZh": "三号战车", "year": 1939 }, { "genIndex": 2, "nameZh": "四号战车长身管", "year": 1942 }, { "genIndex": 3, "nameZh": "豹式战车", "year": 1943 }] }
+    },
+    "FRA": {
+      "INF_EQ": { "variants": [{ "genIndex": 0, "nameZh": "MAS-36 制式步枪", "year": 1936 }, { "genIndex": 1, "nameZh": "MAS-38 冲锋枪配属", "year": 1938 }] },
+      "ART_EQ": { "variants": [{ "genIndex": 0, "nameZh": "Mle 1897 式 75 毫米野炮", "year": 1936 }, { "genIndex": 1, "nameZh": "Mle 1935 B 式 105 榴弹炮", "year": 1937 }, { "genIndex": 2, "nameZh": "施耐德 Mle 1936 式 105 加农炮", "year": 1938 }] },
+      "MOT_EQ": { "variants": [{ "genIndex": 0, "nameZh": "雪铁龙 U23 军用卡车", "year": 1936 }, { "genIndex": 1, "nameZh": "拉弗利 S20TL 六驱车", "year": 1937 }, { "genIndex": 2, "nameZh": "洛林 37L 装甲履带车", "year": 1939 }] },
+      "ARM_EQ": { "variants": [{ "genIndex": 0, "nameZh": "雷诺 R35 轻战车", "year": 1936 }, { "genIndex": 1, "nameZh": "索姆瓦 S35 / B1 bis", "year": 1938 }] }
+    },
+    "GBR": {
+      "INF_EQ": { "variants": [{ "genIndex": 0, "nameZh": "李-恩菲尔德 SMLE 步枪", "year": 1936 }, { "genIndex": 1, "nameZh": "布伦轻机枪配属", "year": 1938 }, { "genIndex": 2, "nameZh": "李-恩菲尔德 No.4 步枪", "year": 1939 }, { "genIndex": 3, "nameZh": "斯登冲锋枪配属", "year": 1941 }, { "genIndex": 4, "nameZh": "PIAT 单兵反坦套件", "year": 1943 }] },
+      "ART_EQ": { "variants": [{ "genIndex": 0, "nameZh": "18 磅野战炮", "year": 1936 }, { "genIndex": 1, "nameZh": "BL 4.5 英寸中型加农炮", "year": 1938 }, { "genIndex": 2, "nameZh": "25 磅野战炮", "year": 1940 }, { "genIndex": 3, "nameZh": "BL 5.5 英寸中型火炮", "year": 1942 }] },
+      "MOT_EQ": { "variants": [{ "genIndex": 0, "nameZh": "莫里斯 CS8 轻型军卡", "year": 1936 }, { "genIndex": 1, "nameZh": "贝德福德 OY 3 吨军卡", "year": 1939 }, { "genIndex": 2, "nameZh": "通用履带车 / 贝德福德 QL", "year": 1941 }] },
+      "ARM_EQ": { "variants": [{ "genIndex": 0, "nameZh": "维克斯 Mk VI 轻战车", "year": 1936 }, { "genIndex": 1, "nameZh": "玛蒂尔达 II", "year": 1939 }, { "genIndex": 2, "nameZh": "瓦伦丁 / 丘吉尔战车", "year": 1941 }, { "genIndex": 3, "nameZh": "克伦威尔巡洋战车", "year": 1944 }] }
+    },
+    "SOV": {
+      "INF_EQ": { "variants": [{ "genIndex": 0, "nameZh": "莫辛-纳甘 M1891/30", "year": 1936 }, { "genIndex": 1, "nameZh": "SVT-38 半自动步枪", "year": 1938 }, { "genIndex": 2, "nameZh": "SVT-40 半自动步枪", "year": 1940 }, { "genIndex": 3, "nameZh": "波波沙 PPSh-41 冲锋枪", "year": 1941 }, { "genIndex": 4, "nameZh": "PPS-43 冲锋枪", "year": 1943 }] },
+      "ART_EQ": { "variants": [{ "genIndex": 0, "nameZh": "F-22 76 毫米师属炮", "year": 1936 }, { "genIndex": 1, "nameZh": "ML-20 152 毫米加榴炮", "year": 1937 }, { "genIndex": 2, "nameZh": "M-30 122 毫米榴弹炮", "year": 1939 }, { "genIndex": 3, "nameZh": "ZiS-3 76 炮 / BM-13 火箭炮", "year": 1942 }] },
+      "MOT_EQ": { "variants": [{ "genIndex": 0, "nameZh": "GAZ-AA / ZIS-5 军卡", "year": 1936 }, { "genIndex": 1, "nameZh": "GAZ-MM 改进型卡车", "year": 1938 }, { "genIndex": 2, "nameZh": "GAZ-67 全驱越野车", "year": 1943 }] },
+      "ARM_EQ": { "variants": [{ "genIndex": 0, "nameZh": "T-26 / BT-7 轻战车", "year": 1936 }, { "genIndex": 1, "nameZh": "T-34 中型战车", "year": 1940 }, { "genIndex": 2, "nameZh": "KV-1 重战车 / T-34 改进型", "year": 1941 }, { "genIndex": 3, "nameZh": "T-34-85 战车", "year": 1944 }] }
+    },
+    "POL": {
+      "INF_EQ": { "variants": [{ "genIndex": 0, "nameZh": "wz. 29 步枪 / wz. 28 轻机枪", "year": 1936 }, { "genIndex": 1, "nameZh": "wz. 38M 半自动步枪", "year": 1938 }, { "genIndex": 2, "nameZh": "Mors wz. 39 冲锋枪", "year": 1939 }] },
+      "ART_EQ": { "variants": [{ "genIndex": 0, "nameZh": "wz. 02/26 式 75 毫米野炮", "year": 1936 }, { "genIndex": 1, "nameZh": "wz. 29 式 105 毫米加农炮", "year": 1939 }] },
+      "MOT_EQ": { "variants": [{ "genIndex": 0, "nameZh": "波兰菲亚特 621 军卡", "year": 1936 }, { "genIndex": 1, "nameZh": "C4P 半履带牵引车", "year": 1937 }] },
+      "ARM_EQ": { "variants": [{ "genIndex": 0, "nameZh": "7TP 轻战车", "year": 1936 }] }
+    },
+    "ITA": {
+      "INF_EQ": { "variants": [{ "genIndex": 0, "nameZh": "卡尔卡诺 M91 步枪", "year": 1936 }, { "genIndex": 1, "nameZh": "卡尔卡诺 M38 步枪", "year": 1938 }, { "genIndex": 2, "nameZh": "贝雷塔 M38 冲锋枪", "year": 1939 }, { "genIndex": 3, "nameZh": "贝雷塔 M38/42 冲锋枪", "year": 1942 }] },
+      "ART_EQ": { "variants": [{ "genIndex": 0, "nameZh": "75/18 式榴弹炮", "year": 1936 }, { "genIndex": 1, "nameZh": "100/17 式榴弹炮", "year": 1937 }, { "genIndex": 2, "nameZh": "149/19 式重榴弹炮", "year": 1939 }, { "genIndex": 3, "nameZh": "149/40 式远程加农炮", "year": 1940 }] },
+      "MOT_EQ": { "variants": [{ "genIndex": 0, "nameZh": "SPA Dovunque 35 六驱车", "year": 1936 }, { "genIndex": 1, "nameZh": "菲亚特 626 中型军卡", "year": 1939 }, { "genIndex": 2, "nameZh": "菲亚特 666 重型军卡", "year": 1940 }] },
+      "ARM_EQ": { "variants": [{ "genIndex": 0, "nameZh": "L3/35 超轻战车", "year": 1936 }, { "genIndex": 1, "nameZh": "M13/40 中型战车", "year": 1940 }, { "genIndex": 2, "nameZh": "M15/42 中型战车", "year": 1942 }, { "genIndex": 3, "nameZh": "P26/40 重型战车", "year": 1943 }] }
+    }
+  }
+}
