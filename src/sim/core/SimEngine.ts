@@ -23,6 +23,7 @@ import {
   type MarchBrigadesViaPayload,
   type OrderBreakoutPayload,
   type QueueConstructionPayload,
+  type QueueDivisionTrainingPayload,
   type QueueTrainingPayload,
   type ReassignDivisionPayload,
   type RecallOverseasDivisionPayload,
@@ -845,8 +846,11 @@ export class SimEngine {
 
     // Batch 03 daily industrial production, construction & auto-trade settlement
     const completed = this.industry.stepDaily(this.getCohesionMap());
-    // Batch 05 + Sandbox S1 daily brigade training & overseas recalls
-    const deployedEvents = this.army.stepDaily((tag) => this.getCombinedModifiers(tag).training_time);
+    // Batch 05 + Sandbox S1/S3 daily brigade & division training + overseas recalls
+    const deployedEvents = this.army.stepDaily(
+      (tag) => this.getCombinedModifiers(tag).training_time,
+      (tag) => this.isNationMobilized(tag),
+    );
     const recalledEvents = this.army.stepDailyOverseasRecalls();
     // Batch 06 + Combat Batch B daily encircled pocket pressure, countdown & surrender wipeout
     this.combat.stepDailyEncirclement(this.tick, this.army, {
@@ -888,9 +892,13 @@ export class SimEngine {
     }
     for (const dev of deployedEvents) {
       if (dev.owner === this.playerTag) {
-        const tName = BRIGADE_TEMPLATES[dev.template].nameZh;
         const pct = Math.round(dev.strengthPermille / 10);
-        this.pushDispatch('info', `新编${tName}结训部署至${dev.provinceNameZh}（满编 ${pct}%）`, dev.owner);
+        if (dev.divisionNameZh && dev.slotCount) {
+          this.pushDispatch('info', `新编《${dev.divisionNameZh}》（${dev.slotCount}旅）结训部署至${dev.provinceNameZh}（满编 ${pct}%）`, dev.owner);
+        } else {
+          const tName = BRIGADE_TEMPLATES[dev.template].nameZh;
+          this.pushDispatch('info', `新编${tName}结训部署至${dev.provinceNameZh}（满编 ${pct}%）`, dev.owner);
+        }
       }
     }
     for (const rev of recalledEvents) {
@@ -1202,6 +1210,34 @@ export class SimEngine {
         const trainMod = this.getCombinedModifiers(actor).training_time;
         const defaultArmy = armyId !== undefined ? armyId : (this.army.getArmiesFor(actor)[0]?.id ?? null);
         if (this.army.queueTraining(actor, template, deployProvId, defaultArmy, trainMod, this.getTrainingAdapter(), divisionId ?? null)) {
+          this.syncNationsFromSystems();
+          this.industryRevision += 1;
+          this.armyRevision += 1;
+        }
+        break;
+      }
+      case 'QUEUE_DIVISION_TRAINING': {
+        const { templateId, deployProvId, armyId } = cmd.payload as QueueDivisionTrainingPayload;
+        const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
+        if (
+          actor === 'GER' &&
+          this.isRhinelandDemilitarized() &&
+          typeof deployProvId === 'number' &&
+          RHINELAND_DMZ_PROVINCE_IDS.has(deployProvId)
+        ) {
+          break;
+        }
+        const trainMod = this.getCombinedModifiers(actor).training_time;
+        const targetArmy = armyId !== undefined ? armyId : (this.army.getArmiesFor(actor)[0]?.id ?? null);
+        const ord = this.army.queueDivisionTraining(
+          actor,
+          templateId,
+          deployProvId,
+          targetArmy,
+          trainMod,
+          this.getTrainingAdapter(),
+        );
+        if (ord) {
           this.syncNationsFromSystems();
           this.industryRevision += 1;
           this.armyRevision += 1;

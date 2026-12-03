@@ -14,6 +14,7 @@ import {
   getPeacetimeFillCap,
   inferDivisionKindFromTemplates,
   MAX_ARMY_DIVISIONS,
+  WARTIME_FILL_CAP_PERMILLE,
   type DivisionCadre,
   type DivisionKind,
 } from '../data/divisionKinds';
@@ -79,6 +80,7 @@ import {
 import { buildWorkerUnitAggregates, type WorkerAggregateBundle } from './workerAggregates';
 import {
   advanceTrainingOrdersDaily,
+  createDivisionTrainingOrder,
   createTrainingOrder,
   MIN_DEPLOY_ORG_PERMILLE,
   MIN_DEPLOY_STRENGTH_PERMILLE,
@@ -90,9 +92,12 @@ import {
 export interface DeployedBrigadeEvent {
   owner: string;
   brigadeId: number;
+  divisionId?: number;
+  divisionNameZh?: string;
   template: BrigadeType;
   provinceNameZh: string;
   strengthPermille: number;
+  slotCount?: number;
 }
 
 export class ArmySystem {
@@ -825,6 +830,31 @@ export class ArmySystem {
     return order;
   }
 
+  queueDivisionTraining(
+    owner: string,
+    templateId: number,
+    deployProvId: number | null | undefined,
+    armyId: number | null,
+    trainingTimeModPermille: number,
+    res: TrainingResourceAdapter,
+  ): TrainingOrderState | null {
+    const tmpl = this.templateStore.get(templateId);
+    if (!tmpl || tmpl.owner !== owner) return null;
+    const validArmy = armyId !== null && this.armyById.get(armyId)?.owner === owner ? armyId : null;
+    const order = createDivisionTrainingOrder(
+      this.nextTrainingId++,
+      owner,
+      tmpl,
+      deployProvId,
+      validArmy,
+      trainingTimeModPermille,
+      res,
+    );
+    if (!order) return null;
+    this.training.push(order);
+    return order;
+  }
+
   cancelTraining(owner: string, orderId: number, res: TrainingResourceAdapter): boolean {
     const idx = this.training.findIndex((o) => o.id === orderId && o.owner === owner);
     if (idx < 0) return false;
@@ -930,13 +960,93 @@ export class ArmySystem {
     return stepBrigadeReinforcementDaily(this.brigades, this.divisionById, isMobilized, getAvailableManpower);
   }
 
-  stepDaily(getTrainingTimeMod: (tag: string) => number): DeployedBrigadeEvent[] {
+  stepDaily(
+    getTrainingTimeMod: (tag: string) => number,
+    isMobilized?: (tag: string) => boolean,
+  ): DeployedBrigadeEvent[] {
     const { remaining, completed } = advanceTrainingOrdersDaily(this.training, getTrainingTimeMod);
     this.training = remaining;
     const events: DeployedBrigadeEvent[] = [];
     for (const o of completed) {
       const prov = getSimProvince(o.deployProvId);
       const deployId = prov && prov.owner === o.owner ? prov.id : (getCapitalProvince(o.owner)?.id ?? o.deployProvId);
+      if (o.divisionTemplateId != null && o.divisionSlots && o.divisionSlots.length > 0) {
+        const tmpl = this.templateStore.get(o.divisionTemplateId);
+        const kind = o.divisionKind ?? tmpl?.kind ?? inferDivisionKindFromTemplates(o.divisionSlots);
+        const tmplName = tmpl?.nameZh ?? o.divisionTemplateNameZh ?? DIVISION_KIND_SPECS[kind].nameZh;
+        const ord = (this.newDivOrdinalByTag.get(o.owner) ?? 0) + 1;
+        this.newDivOrdinalByTag.set(o.owner, ord);
+        const divNameZh = tmpl?.builtin
+          ? `新编第${ord}${DIVISION_KIND_SPECS[kind].unitSuffixZh}`
+          : `新编第${ord}·${tmplName}`;
+
+        let destArmyId: number | null = null;
+        if (o.armyId !== null) {
+          const reqArmy = this.armyById.get(o.armyId);
+          if (reqArmy && reqArmy.owner === o.owner && reqArmy.divisionIds.length < MAX_ARMY_DIVISIONS) {
+            destArmyId = reqArmy.id;
+          }
+        }
+        if (destArmyId === null) {
+          destArmyId = this.armies.find((a) => a.owner === o.owner && a.divisionIds.length < MAX_ARMY_DIVISIONS)?.id ?? null;
+        }
+
+        const fillCap = getPeacetimeFillCap('active');
+        const mobilized = isMobilized ? isMobilized(o.owner) : this.generalMobilizedTags.has(o.owner);
+        const effectiveCap = mobilized ? WARTIME_FILL_CAP_PERMILLE : fillCap;
+        const isCav = DIVISION_KIND_SPECS[kind].isCavalryDisplay;
+
+        const div: DivisionState = {
+          id: this.nextDivisionId++,
+          owner: o.owner,
+          nameZh: divNameZh,
+          kind,
+          templateId: tmpl ? tmpl.id : o.divisionTemplateId,
+          brigadeIds: [],
+          armyId: null,
+          fillCapPermille: fillCap,
+          cadre: 'active',
+          sourceId: 'template_training',
+          verified: true,
+        };
+        this.divisions.push(div);
+        this.divisionById.set(div.id, div);
+
+        let sumStr = 0;
+        for (let i = 0; i < o.divisionSlots.length; i++) {
+          const slotType = o.divisionSlots[i]!;
+          const eqRatio = o.slotEquipRatioPermille?.[i] ?? o.equipmentRatioPermille;
+          const bStr = Math.min(effectiveCap, Math.max(MIN_DEPLOY_STRENGTH_PERMILLE, eqRatio));
+          const bOrg = Math.max(MIN_DEPLOY_ORG_PERMILLE, eqRatio);
+          sumStr += bStr;
+          const b = this.spawnBrigadeInternal(
+            o.owner,
+            slotType,
+            deployId,
+            null,
+            bOrg,
+            bStr,
+            div.id,
+            isCav ? '骑兵' : undefined,
+          );
+          div.brigadeIds.push(b.id);
+        }
+        if (destArmyId !== null) {
+          this.attachDivisionToArmy(div, destArmyId);
+        }
+        events.push({
+          owner: o.owner,
+          brigadeId: div.brigadeIds[0]!,
+          divisionId: div.id,
+          divisionNameZh: div.nameZh,
+          template: o.divisionSlots[0]!,
+          provinceNameZh: getSimProvince(deployId)?.nameZh ?? `#${deployId}`,
+          strengthPermille: Math.floor(sumStr / o.divisionSlots.length),
+          slotCount: o.divisionSlots.length,
+        });
+        continue;
+      }
+
       const str = Math.max(MIN_DEPLOY_STRENGTH_PERMILLE, o.equipmentRatioPermille);
       const org = Math.max(MIN_DEPLOY_ORG_PERMILLE, o.equipmentRatioPermille);
       const targetDiv = o.divisionId ? this.divisionById.get(o.divisionId) : undefined;
@@ -1321,6 +1431,7 @@ export class ArmySystem {
 
   isTemplateInUse(templateId: number): boolean {
     for (const o of this.training) {
+      if (o.divisionTemplateId === templateId) return true;
       if (o.divisionId != null) {
         const d = this.divisionById.get(o.divisionId);
         if (d && d.templateId === templateId) return true;
@@ -1582,6 +1693,22 @@ export class ArmySystem {
       for (let i = 0; i < this.divisions.length; i++) {
         const d = this.divisions[i]!;
         if (d.templateId !== null) mix((d.id << 12) ^ d.templateId);
+      }
+    }
+    let anyTemplateTrainOrder = false;
+    for (let i = 0; i < this.training.length; i++) {
+      if (this.training[i]!.divisionTemplateId != null) {
+        anyTemplateTrainOrder = true;
+        break;
+      }
+    }
+    if (anyTemplateTrainOrder) {
+      mix(0x53330003);
+      for (let i = 0; i < this.training.length; i++) {
+        const o = this.training[i]!;
+        if (o.divisionTemplateId != null) {
+          mix((o.id << 16) ^ (o.divisionTemplateId << 4) ^ (o.divisionSlots?.length ?? 0));
+        }
       }
     }
   }

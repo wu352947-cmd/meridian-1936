@@ -115,6 +115,12 @@ export interface TrainingOrderState {
   deployProvId: number;
   armyId: number | null;
   divisionId?: number | null;
+  /** Sandbox S3: when set, this order trains an entire division from the given template. */
+  divisionTemplateId?: number | null;
+  divisionTemplateNameZh?: string;
+  divisionKind?: DivisionKind;
+  divisionSlots?: BrigadeType[];
+  slotEquipRatioPermille?: number[];
   /** Progress accumulated in day-permille (1 day = 1000). */
   progressDaysFixed: number;
   /** Required total days in day-permille (baseTrainDays * (1000 + training_time_mod)). */
@@ -185,6 +191,10 @@ export interface TrainingOrderSnap {
   deployProvNameZh: string;
   armyId: number | null;
   divisionId?: number | null;
+  divisionTemplateId?: number | null;
+  divisionTemplateNameZh?: string | null;
+  divisionKind?: DivisionKind | null;
+  divisionSlots?: BrigadeType[];
   progressPermille: number;
   remainingDays: number;
   totalDays: number;

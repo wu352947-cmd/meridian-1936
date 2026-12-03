@@ -27,6 +27,7 @@ export type CommandType =
   | 'START_RESEARCH'
   | 'CANCEL_RESEARCH'
   | 'QUEUE_TRAINING'
+  | 'QUEUE_DIVISION_TRAINING'
   | 'CANCEL_TRAINING'
   | 'SAVE_DIVISION_TEMPLATE'
   | 'DELETE_DIVISION_TEMPLATE'
@@ -169,6 +170,12 @@ export interface QueueTrainingPayload {
   deployProvId?: number;
   armyId?: number | null;
   divisionId?: number | null;
+}
+
+export interface QueueDivisionTrainingPayload {
+  templateId: number;
+  deployProvId?: number;
+  armyId?: number | null;
 }
 
 export interface CancelTrainingPayload {
@@ -348,6 +355,7 @@ export type GameCommandPayload =
   | StartResearchPayload
   | CancelResearchPayload
   | QueueTrainingPayload
+  | QueueDivisionTrainingPayload
   | CancelTrainingPayload
   | SaveDivisionTemplatePayload
   | DeleteDivisionTemplatePayload
