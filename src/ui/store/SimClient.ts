@@ -26,7 +26,7 @@ import type { LogisticsSnapshot } from '../../sim/systems/supplyTypes';
 import type { TechSnapshot } from '../../sim/systems/techTypes';
 import type { VictoryLedgerSnapshot } from '../../sim/systems/victoryLedger';
 import type { TerritoryOwnershipSnapshot } from '../../sim/systems/worldPoliticsState';
-import type { MainToWorkerMessage, WorkerToMainMessage } from '../../sim/workerProtocol';
+import type { MainToWorkerMessage, WorkerPerfTelemetry, WorkerToMainMessage } from '../../sim/workerProtocol';
 
 export interface DiplomacySnapshotBundle {
   diplomacy?: DiplomacySnapshot;
@@ -49,6 +49,7 @@ export interface SimClientHandlers {
     events?: EventEngineSnapshot,
     territory?: TerritoryOwnershipSnapshot,
     diploBundle?: DiplomacySnapshotBundle,
+    perf?: WorkerPerfTelemetry,
   ) => void;
 }
 
@@ -112,6 +113,7 @@ export class SimClient {
                 victoryLedger: msg.victoryLedger,
               }
             : undefined,
+          msg.perf,
         );
 
         if (msg.initDone && this.snapshotWaiters.length > 0) {

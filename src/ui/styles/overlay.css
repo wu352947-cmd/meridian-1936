@@ -400,3 +400,60 @@
   color: #2B5278;
   text-decoration: underline;
 }
+
+/* Sandbox Batch S2: ?perf=1 compact performance telemetry corner badge */
+.perf-hud-badge {
+  position: fixed;
+  bottom: 66px;
+  right: 18px;
+  z-index: 24;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: rgba(24, 20, 17, 0.92);
+  border: 1px solid var(--ui-border-brass);
+  border-radius: 4px;
+  padding: 5px 9px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  color: var(--ui-text-secondary);
+  font-size: 10.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.perf-hud-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.perf-pill-lod {
+  background: #3A3022;
+  border: 1px solid var(--ui-border-gold);
+  color: #F6DFA4;
+  border-radius: 2px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.perf-metric strong {
+  color: #F4EAD6;
+  font-weight: 700;
+}
+
+.perf-sep {
+  color: rgba(197, 160, 89, 0.45);
+}
+
+.perf-hud-stress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 2px;
+  border-top: 1px solid rgba(197, 160, 89, 0.28);
+  color: #E5BC6E;
+  font-size: 10px;
+}

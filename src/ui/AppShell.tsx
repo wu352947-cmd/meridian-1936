@@ -18,6 +18,7 @@ import { BattleReportCard } from './hud/BattleReportCard';
 import { BottomCommandDock } from './hud/BottomCommandDock';
 import { DispatchTicker } from './hud/DispatchTicker';
 import { OrderModeCapsule } from './hud/OrderModeCapsule';
+import { PerfBadge } from './hud/PerfBadge';
 import { SeasonalMapOverlay } from './hud/SeasonalMapOverlay';
 import { StackSelectionBar } from './hud/StackSelectionBar';
 import { TopLeftNationBrief } from './hud/TopLeftNationBrief';
@@ -317,6 +318,7 @@ export function AppShell({ actions }: Props) {
           <OrderModeCapsule actions={actions} />
 
           <BottomCommandDock actions={actions} />
+          <PerfBadge />
 
           <div class="zoom-dock" aria-label="缩放控制">
             <div class="zoom-meta">

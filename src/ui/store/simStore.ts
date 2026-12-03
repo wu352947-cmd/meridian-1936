@@ -26,6 +26,8 @@ import type { TechSnapshot } from '../../sim/systems/techTypes';
 import type { VictoryLedgerSnapshot } from '../../sim/systems/victoryLedger';
 import type { TerritoryOwnershipSnapshot } from '../../sim/systems/worldPoliticsState';
 import type { MapMode } from '../../types/map';
+import type { CounterPerfMetrics } from '../../render/UnitCounterLayer';
+import type { WorkerPerfTelemetry } from '../../sim/workerProtocol';
 import type { DiplomacySnapshotBundle } from './SimClient';
 
 export type OrderToolMode = 'select' | 'march' | 'frontline' | 'arrow';
@@ -79,6 +81,26 @@ export const directiveModalOpenSig = signal<boolean>(false);
 export const hoverOptionIdxSig = signal<number | null>(null);
 export const simSupplyByProvSig = signal<Uint8Array | null>(null);
 export const colorblindModeSig = signal<boolean>(false);
+export const perfBadgeEnabledSig = signal<boolean>(false);
+export const stressPresetActiveSig = signal<string | null>(null);
+export const simPerfSig = signal<WorkerPerfTelemetry>({
+  simMsPerTick: 0,
+  lastTickMs: 0,
+  worstDailyMs: 0,
+  snapshotBytes: 0,
+});
+export const renderPerfSig = signal<CounterPerfMetrics>({
+  rebuildMs: 0,
+  lastFullRebuildMs: 0,
+  visibleCounters: 0,
+  lodTier: 1,
+  poolAllocated: 0,
+  textureCacheSize: 0,
+  textureCacheHits: 0,
+  textureCacheMisses: 0,
+  panFastPathHits: 0,
+  dirtySkips: 0,
+});
 
 export function applyWorldSnapshot(
   snap: WorldSnapshot,

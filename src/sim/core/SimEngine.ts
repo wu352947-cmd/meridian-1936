@@ -148,6 +148,9 @@ export class SimEngine {
   private warPreviewTarget: string | null = null;
   private fundedMotorizedTags = new Set<string>();
   private dispatches: TickerDispatch[] = [];
+  private lastTickMs = 0;
+  private emaTickMs = 0;
+  private worstDailyMs = 0;
   private nextDispatchId = 1;
   private isDateSkipping = false;
   private industryRevision = 1;
@@ -386,6 +389,10 @@ export class SimEngine {
       });
       this.recomputeSupplyNetwork(false);
       this.refreshBrigadeSupplyPreview();
+      // Reset perf EMA before live stress ticks so ?perf=1 reports true late_war tick timing
+      this.lastTickMs = 0;
+      this.emaTickMs = 0;
+      this.worstDailyMs = 0;
       // Step 2 real 6-hour combat ticks so all ~80 battles emit live snapshots and clock advances
       this.stepMany(2);
       this.events.clearPendingModals();
@@ -656,6 +663,7 @@ export class SimEngine {
 
   /** Advance exactly 1 deterministic 6-hour tick. */
   stepTick(): void {
+    const perfStart = performance.now();
     const due = this.commands.drainDue(this.tick);
     for (const cmd of due) {
       this.executeCommand(cmd);
@@ -748,6 +756,20 @@ export class SimEngine {
     if (this.tick % TICKS_PER_DAY === 0) {
       this.onDailyBoundary();
     }
+    const perfDt = performance.now() - perfStart;
+    this.lastTickMs = perfDt;
+    this.emaTickMs = this.emaTickMs === 0 ? perfDt : this.emaTickMs * 0.75 + perfDt * 0.25;
+    if (this.tick % TICKS_PER_DAY === 0 && perfDt > this.worstDailyMs) {
+      this.worstDailyMs = perfDt;
+    }
+  }
+
+  getSimPerfTelemetry(): { simMsPerTick: number; lastTickMs: number; worstDailyMs: number } {
+    return {
+      simMsPerTick: this.emaTickMs,
+      lastTickMs: this.lastTickMs,
+      worstDailyMs: this.worstDailyMs,
+    };
   }
 
   stepMany(ticks: number): void {

@@ -400,6 +400,22 @@ declare global {
       hoverProvince: (id: number | null) => void;
       setMapMode: (mode: MapMode) => void;
       setExpandedStack?: (key: string | null) => void;
+      getPerf?: () => {
+        rebuildMs: number;
+        lastFullRebuildMs: number;
+        visibleCounters: number;
+        lodTier: number;
+        poolAllocated: number;
+        textureCacheSize: number;
+        textureCacheHits: number;
+        textureCacheMisses: number;
+        panFastPathHits: number;
+        dirtySkips: number;
+        simMsPerTick: number;
+        lastTickMs: number;
+        worstDailyMs: number;
+        snapshotBytes: number;
+      };
       getStats: () => {
         landCount: number;
         seaCount: number;

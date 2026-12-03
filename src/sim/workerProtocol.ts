@@ -23,12 +23,20 @@ export type MainToWorkerMessage =
   | { type: 'STEP_ONCE' }
   | { type: 'RETURN_BUFFER'; buffer: ArrayBuffer };
 
+export interface WorkerPerfTelemetry {
+  simMsPerTick: number;
+  lastTickMs: number;
+  worstDailyMs: number;
+  snapshotBytes: number;
+}
+
 export type WorkerToMainMessage =
   | { type: 'READY'; tagOrder: string[] }
   | {
       type: 'SNAPSHOT';
       buffer: ArrayBuffer;
       snapshotBytes?: number;
+      perf?: WorkerPerfTelemetry;
       initDone?: boolean;
       tagOrder?: string[];
       dispatches?: TickerDispatch[];

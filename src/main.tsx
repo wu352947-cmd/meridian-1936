@@ -70,6 +70,8 @@ import {
   hoverOptionIdxSig,
   industrySubTabSig,
   orderToolModeSig,
+  perfBadgeEnabledSig,
+  renderPerfSig,
   routePendingTargetSig,
   routeWaypointsSig,
   screenModeSig,
@@ -84,12 +86,14 @@ import {
   simDiplomacySig,
   simIndustrySig,
   simLogisticsSig,
+  simPerfSig,
   simPlayerTagSig,
   simSeedSig,
   simSupplyByProvSig,
   simTerritorySig,
   simTickSig,
   simWarPreviewSig,
+  stressPresetActiveSig,
   tickerExpandedSig,
   type AppActions,
 } from './ui/store/simStore';
@@ -102,6 +106,8 @@ async function bootstrap(): Promise<void> {
 
   autotestModeSig.value = harness.autotest;
   colorblindModeSig.value = harness.colorblind;
+  perfBadgeEnabledSig.value = harness.perf;
+  stressPresetActiveSig.value = harness.stress;
   screenModeSig.value = harness.screen;
   selectedCountrySig.value = initialTag;
   simSeedSig.value = harness.seed;
@@ -532,12 +538,16 @@ async function bootstrap(): Promise<void> {
       army.armyGroups,
       selectedArmyGroupIdSig.value,
     );
+    if (perfBadgeEnabledSig.value) {
+      renderPerfSig.value = stage.getCounterPerfMetrics();
+    }
     syncOrderHighlights();
   };
 
   try {
     sim = new SimClient({
-      onSnapshot: (snap, dispatches, industry, governance, tech, army, combat, logistics, directives, events, territory, diploBundle) => {
+      onSnapshot: (snap, dispatches, industry, governance, tech, army, combat, logistics, directives, events, territory, diploBundle, perf) => {
+        if (perf) simPerfSig.value = perf;
         applyWorldSnapshot(snap, dispatches, industry, governance, tech, army, combat, logistics, directives, events, territory, diploBundle);
         if (territory && stage) {
           stage.applyOwnershipOverrides(territory.revision, territory.overrides);
@@ -739,6 +749,9 @@ async function bootstrap(): Promise<void> {
       },
       onCameraChange: (cam) => {
         cameraSig.value = cam;
+        if (stage && perfBadgeEnabledSig.value) {
+          renderPerfSig.value = stage.getCounterPerfMetrics();
+        }
       },
       onOverlayBoxesChange: (boxes) => {
         mapOverlayBoxesSig.value = boxes;
@@ -1025,6 +1038,10 @@ async function bootstrap(): Promise<void> {
       hoverProvince: (id) => liveStage.hoverProvince(id),
       setMapMode: (m) => actions.setMode(m),
       setExpandedStack: (key) => liveStage.setExpandedStack(key),
+      getPerf: () => ({
+        ...liveStage.getCounterPerfMetrics(),
+        ...simPerfSig.value,
+      }),
       getStats: () => ({
         landCount: bundle.meta.landCount,
         seaCount: bundle.meta.seaCount,

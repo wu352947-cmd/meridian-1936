@@ -101,11 +101,18 @@ function emitSnapshot(forceFull = false, initDone = false): void {
   const sendTags = forceFull || tagOrder.length !== lastTagCount;
   if (sendTags) lastTagCount = tagOrder.length;
 
+  const simPerf = engine.getSimPerfTelemetry();
   scope.postMessage(
     {
       type: 'SNAPSHOT',
       buffer: buf,
       snapshotBytes,
+      perf: {
+        simMsPerTick: simPerf.simMsPerTick,
+        lastTickMs: simPerf.lastTickMs,
+        worstDailyMs: simPerf.worstDailyMs,
+        snapshotBytes,
+      },
       ...(initDone ? { initDone: true } : {}),
       ...(sendTags ? { tagOrder } : {}),
       ...(sendDispatches ? { dispatches } : {}),
