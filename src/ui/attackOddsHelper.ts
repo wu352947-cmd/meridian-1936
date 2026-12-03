@@ -21,32 +21,10 @@ import {
 } from '../sim/systems/encirclementDefines';
 import { createEmptyModifiers } from '../sim/systems/modifierTypes';
 import { getWeatherCombatEffect } from '../sim/systems/weatherSystem';
+import { mapScoreToOddsBand, ODDS_BANDS, type OddsBandDef, type OddsBandId } from '../sim/systems/oddsBand';
 import type { OrderAccessContext } from './combatOrderHelper';
 
-export type OddsBandId = 'decisive_adv' | 'advantage' | 'even' | 'disadvantage' | 'decisive_disadv';
-
-export interface OddsBandDef {
-  id: OddsBandId;
-  minScore: number;
-  labelZh: string;
-  tone: 'good' | 'mid' | 'bad';
-}
-
-/** Stable qualitative band thresholds over `computeAdvantageScore` in [-99, +99]. */
-export const ODDS_BANDS: readonly OddsBandDef[] = [
-  { id: 'decisive_adv', minScore: 35, labelZh: '大优', tone: 'good' },
-  { id: 'advantage', minScore: 12, labelZh: '优势', tone: 'good' },
-  { id: 'even', minScore: -11, labelZh: '均势', tone: 'mid' },
-  { id: 'disadvantage', minScore: -34, labelZh: '劣势', tone: 'bad' },
-  { id: 'decisive_disadv', minScore: -100, labelZh: '大劣', tone: 'bad' },
-] as const;
-
-export function mapScoreToOddsBand(score: number): OddsBandDef {
-  for (const band of ODDS_BANDS) {
-    if (score >= band.minScore) return band;
-  }
-  return ODDS_BANDS[ODDS_BANDS.length - 1]!;
-}
+export { mapScoreToOddsBand, ODDS_BANDS, type OddsBandDef, type OddsBandId };
 
 export interface OddsFactorItem {
   labelZh: string;
