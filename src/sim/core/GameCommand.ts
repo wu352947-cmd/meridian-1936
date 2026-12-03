@@ -108,6 +108,8 @@ export interface InitScenarioPayload {
   demoRecall?: number;
   stressPreset?: string;
   demoToe?: 'custom' | 'train' | 'reorg';
+  /** Sandbox S4: showcase preset for visual verification screenshots. */
+  demoS4?: 'upgrade_1941' | 'editor_gen' | 'supply_weights';
   /** Sandbox S4: optional RulesConfig overrides (defaults to both flags enabled). */
   rules?: Partial<RulesConfig>;
 }

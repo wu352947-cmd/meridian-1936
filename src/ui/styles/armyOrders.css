@@ -9,6 +9,11 @@
   gap: 4px;
 }
 
+.army-list {
+  max-height: 205px;
+  overflow-y: auto;
+}
+
 .army-queue-item,
 .army-tmpl-row,
 .army-item,

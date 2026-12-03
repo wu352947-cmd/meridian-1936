@@ -5,6 +5,7 @@
 import { dateStringToTick, formatDateIso, TICKS_PER_DAY, tickToDate, type SimSpeed } from './ClockCalendar';
 import { clampInt, FIXED_SCALE, mulFixed } from './FixedMath';
 import { resolveRulesConfig, type RulesConfig } from './RulesConfig';
+import { applyS4DemoPreset } from './s4DemoPresets';
 import {
   migrateArmySaveState,
   type LegacySavePayload,
@@ -394,6 +395,7 @@ export class SimEngine {
         // Keep ticker clean on date-skip: pre-skip crisis dispatches stay archived at original dates
         this.dispatches = [];
         this.pushDispatch('info', `参谋部总图已推进至 ${formatDateIso(this.tick)}，往期危机电报已归档。`, this.playerTag);
+        if (opts.suppressFastForwardModals) this.events.clearPendingModals();
         this.paused = opts.paused ?? true;
         this.syncNationsFromSystems();
         this.directiveRevision += 1;
@@ -534,6 +536,30 @@ export class SimEngine {
         this.armyRevision += 1;
         this.industryRevision += 1;
       }
+    }
+
+    if (opts.demoS4) {
+      applyS4DemoPreset(opts.demoS4, {
+        playerTag: this.playerTag,
+        getTick: () => this.tick,
+        getResearchBonus: (t) => this.getCombinedModifiers(t).research_speed,
+        getSupplyByProv: () => this.supply.supplyByProv,
+        getOwner: (pid) => this.politics.getOwner(pid),
+        tech: this.tech,
+        industry: this.industry,
+        army: this.army,
+        events: this.events,
+        stepDays: (days) => this.stepMany(days * TICKS_PER_DAY),
+        refreshAll: () => {
+          this.recomputeSupplyNetwork(false);
+          this.refreshBrigadeSupplyPreview();
+          this.syncNationsFromSystems();
+        },
+      });
+      this.paused = opts.paused ?? true;
+      this.industryRevision += 1;
+      this.armyRevision += 1;
+      this.directiveRevision += 1;
     }
 
     if (typeof opts.fastForwardTicks === 'number' && opts.fastForwardTicks > 0) {

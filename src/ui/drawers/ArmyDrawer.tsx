@@ -4,7 +4,8 @@
  */
 import { getFlagDataUri } from '../../assets/flags/neutralFlags';
 import { getCountryInfo } from '../../data/countries1936';
-import { armySubTabSig, simArmySig, simPlayerTagSig, type AppActions } from '../store/simStore';
+import { getNationalEquipmentDisplay } from '../../sim/data/equipmentGenerations';
+import { armySubTabSig, simArmySig, simIndustrySig, simPlayerTagSig, type AppActions } from '../store/simStore';
 import { ArmyEditorTab } from './ArmyEditorTab';
 import { ArmyForcesTab } from './ArmyForcesTab';
 import { ArmyOobTab } from './ArmyOobTab';
@@ -28,6 +29,11 @@ export function ArmyDrawer({ actions }: Props) {
   const ownBrigades = armySnap.brigades.filter((b) => b.owner === tag);
   const ownArmies = armySnap.armies.filter((a) => a.owner === tag);
   const deployedWan = (armySnap.deployedManpower / 10_000).toFixed(1);
+  const indSnap = simIndustrySig.value;
+  const armLine = indSnap && indSnap.tag === tag ? indSnap.lines.find((l) => l.type === 'ARM_EQ') : null;
+  const infLine = indSnap && indSnap.tag === tag ? indSnap.lines.find((l) => l.type === 'INF_EQ') : null;
+  const armActiveDisp = armLine ? getNationalEquipmentDisplay(tag, 'ARM_EQ', armLine.activeGen) : null;
+  const infActiveDisp = infLine ? getNationalEquipmentDisplay(tag, 'INF_EQ', infLine.activeGen) : null;
 
   return (
     <div class="army-drawer-wrap">
@@ -43,6 +49,11 @@ export function ArmyDrawer({ actions }: Props) {
           <div class="gov-banner-sub mono-num">
             {ownArmies.length} 个集团军 · 训练队列 {armySnap.trainingQueue.length} 项 · 点军牌选整师（Alt单旅）
           </div>
+          {armActiveDisp && infActiveDisp && (
+            <div class="army-active-gen-bar mono-num">
+              产线现役：装甲 <b>{armActiveDisp.nameZh}</b>({armActiveDisp.year}) · 步兵 <b>{infActiveDisp.nameZh}</b>
+            </div>
+          )}
         </div>
       </div>
 

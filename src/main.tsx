@@ -660,6 +660,7 @@ async function bootstrap(): Promise<void> {
         demoRecall: harness.demoRecall ?? undefined,
         stressPreset: harness.stress ?? undefined,
         demoToe: harness.demoToe ?? undefined,
+        demoS4: harness.demoS4 ?? undefined,
       }),
     ]);
 
@@ -1019,6 +1020,29 @@ async function bootstrap(): Promise<void> {
     }
     if (harness.previewMoveTo !== null) {
       routePendingTargetSig.value = harness.previewMoveTo;
+    }
+    if (harness.demoS4 === 'upgrade_1941' && simArmySig.value) {
+      const armBrig = simArmySig.value.brigades.find(
+        (b) => b.owner === initialTag && b.template === 'ARM' && b.armyId !== null,
+      );
+      if (armBrig) {
+        selectedArmyIdSig.value = armBrig.armyId;
+        selectedBrigadeIdsSig.value = [armBrig.id];
+      }
+    }
+    if (harness.demoS4 === 'editor_gen' && simArmySig.value) {
+      const pzTmpl = (simArmySig.value.divisionTemplates ?? []).find((t) => t.kind === 'PZ_DIV');
+      if (pzTmpl) editorSelectedTemplateIdSig.value = pzTmpl.id;
+    }
+    if (harness.demoS4 === 'supply_weights' && simArmySig.value && harness.selectProv === null) {
+      const armLow = simArmySig.value.brigades.find(
+        (b) => b.owner === initialTag && b.template === 'ARM' && b.supplyStatus !== 'ok',
+      );
+      if (armLow) {
+        stage.selectProvince(armLow.provinceId);
+        const pRec = bundle.meta.provinces.find((p) => p.id === armLow.provinceId);
+        if (pRec) stage.setCamera(pRec.cx + 120, pRec.cy + 40, 1.55);
+      }
     }
     if (harness.panel === 'battle' && simCombatSig.value && simCombatSig.value.battles.length > 0) {
       const requested = harness.selectBattle !== null

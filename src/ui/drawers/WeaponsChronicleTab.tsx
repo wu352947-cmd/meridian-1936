@@ -136,7 +136,7 @@ export function WeaponsChronicleTab() {
                     const disp = getNationalEquipmentDisplay(tag, eqType, spec.genIndex);
                     const pct = yearToPct(disp.year);
                     const isLower = spec.genIndex % 2 === 1;
-                    const isRightAnchor = pct >= 60;
+                    const isRightAnchor = pct >= 84;
                     const isReached = disp.year <= fracYear + 0.05;
                     return (
                       <div

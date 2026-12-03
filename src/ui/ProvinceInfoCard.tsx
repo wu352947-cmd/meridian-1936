@@ -114,21 +114,22 @@ export function ProvinceInfoCard({ hovered, selected, onClearSelected, actions }
             </div>
             <div
               class="prov-kv"
+              style={provBrigCount > 0 ? 'grid-column: 1 / -1;' : undefined}
               title={
                 provSupply !== null
                   ? `驻军 ${provBrigCount} 旅 · 加权负荷 ${(provLoadPermille / 1000).toFixed(1)}/${provCap} 标旅（步/山/卫 1.0× · 炮 1.2× · 摩 1.5× · 甲 2.0×）`
                   : undefined
               }
             >
-              <span class="prov-k">补给 / 供养</span>
+              <span class="prov-k" style="white-space:nowrap;">补给 / 供养</span>
               <span
                 class="prov-v mono-num"
-                style={provOverloaded ? 'color:#F28A7C;font-weight:700;' : undefined}
+                style={provOverloaded ? 'color:#F28A7C;font-weight:700;white-space:nowrap;' : 'white-space:nowrap;'}
               >
                 {provSupply !== null
                   ? provBrigCount > 0
-                    ? `S=${provSupply} · ${(provLoadPermille / 1000).toFixed(1)}/${provCap}标旅${provOverloaded ? ' 超载' : ''}`
-                    : `S=${provSupply} · 上限${provCap}标旅`
+                    ? `S=${provSupply} · 负荷 ${(provLoadPermille / 1000).toFixed(1)}/${provCap}标旅${provOverloaded ? ' 超载' : ''}`
+                    : `S=${provSupply} · 上限${provCap}旅`
                   : `${prov.industry}`}
               </span>
             </div>

@@ -88,6 +88,7 @@ export interface UrlHarnessParams {
   demoToe: 'custom' | 'train' | 'reorg' | null;
   // Sandbox Batch S4 harness parameters
   chronicleEq: EquipmentType | null;
+  demoS4: 'upgrade_1941' | 'editor_gen' | 'supply_weights' | null;
 }
 
 const VALID_MODES = new Set<MapMode>([
@@ -204,6 +205,7 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     sp.has('mockWar') ||
     sp.has('stress') ||
     sp.has('demoToe') ||
+    sp.has('demoS4') ||
     panel !== null
   ) {
     screen = 'game';
@@ -333,6 +335,11 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     rawDemoToe === 'custom' || rawDemoToe === 'train' || rawDemoToe === 'reorg' ? rawDemoToe : null;
   const rawChronicleEq = (sp.get('chronicleEq') ?? '').trim().toUpperCase() as EquipmentType;
   const chronicleEq: EquipmentType | null = VALID_EQ_TYPES.has(rawChronicleEq) ? rawChronicleEq : null;
+  const rawDemoS4 = sp.get('demoS4')?.trim().toLowerCase() ?? '';
+  const demoS4: 'upgrade_1941' | 'editor_gen' | 'supply_weights' | null =
+    rawDemoS4 === 'upgrade_1941' || rawDemoS4 === 'editor_gen' || rawDemoS4 === 'supply_weights'
+      ? rawDemoS4
+      : null;
 
   return {
     autotest,
@@ -400,6 +407,7 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     expandStackProv,
     demoToe,
     chronicleEq,
+    demoS4,
   };
 }
 

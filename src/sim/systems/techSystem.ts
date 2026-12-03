@@ -116,6 +116,20 @@ export class TechSystem {
     return this.nations.get(tag)?.completed.has(techId) ?? false;
   }
 
+  /** Immediately mark a tech node completed (used by deterministic scenario/showcase presets). */
+  completeTechImmediate(tag: string, techId: string, currentYear: number, researchBonusPermille: number): boolean {
+    const n = this.nations.get(tag);
+    const def = getTechNode(techId);
+    if (!n || !def || n.completed.has(techId)) return false;
+    n.completed.add(techId);
+    applyModifierList(n.modifiers, def.modifiers);
+    for (let i = 0; i < n.slots.length; i++) {
+      if (n.slots[i]?.techId === techId) n.slots[i] = null;
+    }
+    this.recomputeNationRates(tag, currentYear, researchBonusPermille);
+    return true;
+  }
+
   canStartResearch(tag: string, techId: string): { ok: boolean; reasonZh: string | null } {
     const n = this.nations.get(tag);
     const def = getTechNode(techId);

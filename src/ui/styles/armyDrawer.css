@@ -41,6 +41,19 @@
   padding: 1px 6px;
 }
 
+.army-active-gen-bar {
+  font-size: 9px;
+  color: #CFC1A6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.army-active-gen-bar b {
+  color: #F4DEAB;
+  font-weight: 600;
+}
+
 .army-subtabs {
   display: grid;
   grid-template-columns: 1fr 1fr;

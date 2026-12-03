@@ -30,9 +30,12 @@ export function ArmyForcesTab({ tag, armySnap, actions }: Props) {
   const toolMode = orderToolModeSig.value;
   const activeArmy = ownArmies.find((a) => a.id === selectedArmyId) ?? ownArmies[0] ?? null;
 
-  const rosterBrigades = activeArmy
+  const rawRoster = activeArmy
     ? ownBrigades.filter((b) => b.armyId === activeArmy.id)
     : ownBrigades;
+  const rosterBrigades = selectedIds.size > 0
+    ? [...rawRoster].sort((a, b) => Number(selectedIds.has(b.id)) - Number(selectedIds.has(a.id)))
+    : rawRoster;
   const unassigned = ownBrigades.filter((b) => b.armyId === null);
 
   return (

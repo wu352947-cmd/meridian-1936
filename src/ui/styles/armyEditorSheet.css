@@ -123,7 +123,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .toe-slot-empty,
@@ -131,9 +131,9 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 6px;
+  padding: 3px 5px;
   border-radius: 3px;
-  min-height: 40px;
+  min-height: 36px;
 }
 
 .toe-slot-empty {
@@ -311,7 +311,7 @@
   background: rgba(18, 15, 13, 0.85);
   border: 1px solid rgba(110, 93, 66, 0.42);
   border-radius: 3px;
-  padding: 4px 5px;
+  padding: 3px 5px;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -342,10 +342,10 @@
 
 .toe-subblock {
   border-top: 1px solid rgba(110, 93, 66, 0.36);
-  padding-top: 5px;
+  padding-top: 4px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .toe-subhead {
@@ -360,15 +360,15 @@
 .toe-eq-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 10px;
+  gap: 2px;
+  font-size: 9.5px;
 }
 
 .toe-eq-block {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding-bottom: 3px;
+  gap: 0px;
+  padding-bottom: 2px;
   border-bottom: 1px dashed rgba(110, 93, 66, 0.28);
 }
 
