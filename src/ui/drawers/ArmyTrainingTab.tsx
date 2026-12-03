@@ -8,13 +8,13 @@ import {
   COMBAT_SLOT_RULES,
   type BrigadeType,
 } from '../../sim/data/brigadeTemplates';
-import { DIVISION_KIND_SPECS } from '../../sim/data/divisionKinds';
 import { getCapitalProvince, getOwnerProvinces } from '../../sim/data/provinces1936';
 import type { ArmySystemSnapshot } from '../../sim/systems/armyTypes';
+import { estimateDivisionTemplate } from '../../sim/systems/divisionTemplateMath';
 import { EQUIPMENT_SPECS } from '../../sim/systems/industryTypes';
 import { calcTargetTrainDaysFixed } from '../../sim/systems/trainingSystem';
 import { selectedProvSig } from '../mapStore';
-import { simGovernanceSig, simIndustrySig, type AppActions } from '../store/simStore';
+import { armySubTabSig, simGovernanceSig, simIndustrySig, type AppActions } from '../store/simStore';
 import { ArmyTemplateIcon } from './ArmyTemplateIcon';
 
 interface Props {
@@ -33,8 +33,11 @@ export function ArmyTrainingTab({ tag, armySnap, actions }: Props) {
   const [deployProvId, setDeployProvId] = useState<number>(capital?.id ?? ownProvs[0]?.id ?? 0);
   const [targetDivId, setTargetDivId] = useState<number | null>(null);
   const openSlotDivs = armySnap.divisions.filter(
-    (d) => d.owner === tag && d.brigadeIds.length < DIVISION_KIND_SPECS[d.kind].maxSlots,
+    (d) => d.owner === tag && d.brigadeIds.length < d.maxSlots,
   );
+  const templates = armySnap.divisionTemplates ?? [];
+  const ownArmies = armySnap.armies.filter((a) => a.owner === tag);
+  const defaultArmyId = ownArmies[0]?.id ?? null;
   const activeDivId = openSlotDivs.some((d) => d.id === targetDivId) ? targetDivId : null;
   const selectedProv = selectedProvSig.value;
   const activeDeployId = ownProvs.some((p) => p.id === deployProvId)
@@ -72,7 +75,11 @@ export function ArmyTrainingTab({ tag, armySnap, actions }: Props) {
           id="army-deploy-select"
           class="army-select"
           value={activeDeployId}
-          onChange={(e) => setDeployProvId(Number((e.target as HTMLSelectElement).value))}
+          onChange={(e) => {
+            const pid = Number((e.target as HTMLSelectElement).value);
+            setDeployProvId(pid);
+            actions.focusProvince(pid, false);
+          }}
         >
           {ownProvs.slice(0, 28).map((p) => (
             <option key={p.id} value={p.id}>
@@ -108,7 +115,7 @@ export function ArmyTrainingTab({ tag, armySnap, actions }: Props) {
           <option value="">自动成立“新编第N师”</option>
           {openSlotDivs.slice(0, 30).map((d) => (
             <option key={d.id} value={d.id}>
-              并入：{d.nameZh} ({d.brigadeIds.length}/{DIVISION_KIND_SPECS[d.kind].maxSlots}旅)
+              并入：{d.nameZh} ({d.brigadeIds.length}/{d.maxSlots}旅)
             </option>
           ))}
         </select>
@@ -123,7 +130,7 @@ export function ArmyTrainingTab({ tag, armySnap, actions }: Props) {
           </span>
         </div>
         {armySnap.trainingQueue.length === 0 ? (
-          <div class="army-empty">暂无在训旅，点击下方模板“+开训”即可征编。</div>
+          <div class="army-empty">暂无在训编队，可按师范本征编或使用单旅补编。</div>
         ) : (
           <div class="army-queue-list">
             {armySnap.trainingQueue.map((ord) => {
@@ -131,15 +138,26 @@ export function ArmyTrainingTab({ tag, armySnap, actions }: Props) {
               const pct = Math.round(ord.progressPermille / 10);
               const eqPct = Math.round(ord.equipmentRatioPermille / 10);
               const shortLabel = ord.shortageType ? EQUIPMENT_SPECS[ord.shortageType].shortZh : '';
+              const isDivOrder = Boolean(ord.divisionTemplateId != null && ord.divisionSlots && ord.divisionSlots.length > 0);
+              const isReorgOrder = Boolean(ord.isReorg);
+              const titleText = isDivOrder
+                ? `${ord.divisionTemplateNameZh ?? '整师范本'}`
+                : isReorgOrder
+                  ? `改组补旅 · ${ord.divisionNameZh ?? '本国师'} + ${tmpl.shortZh}旅`
+                  : tmpl.nameZh;
               return (
-                <div class="army-queue-item" key={ord.id}>
+                <div class={`army-queue-item${isDivOrder ? ' is-division-order' : ''}${isReorgOrder ? ' is-reorg-order' : ''}`} key={ord.id}>
                   <div class="army-queue-top">
                     <div class="army-queue-name">
                       <ArmyTemplateIcon type={ord.template} width={22} height={15} />
-                      <span>{tmpl.nameZh}</span>
+                      <span>{titleText}</span>
+                      {isDivOrder && (
+                        <span class="army-div-order-badge mono-num">整师 · {ord.divisionSlots!.length}旅</span>
+                      )}
+                      {isReorgOrder && <span class="army-reorg-order-badge">改组补编</span>}
                     </div>
                     <span class="mono-num army-queue-eta">
-                      剩 {ord.remainingDays}/{ord.totalDays}日
+                      {pct}% · 剩 {ord.remainingDays}/{ord.totalDays}日
                     </span>
                     <button
                       type="button"
@@ -150,11 +168,29 @@ export function ArmyTrainingTab({ tag, armySnap, actions }: Props) {
                       ×
                     </button>
                   </div>
+                  {isDivOrder && ord.divisionSlots && (
+                    <div class="army-div-slot-strip">
+                      {ord.divisionSlots.map((st, idx) => (
+                        <span key={`${ord.id}-${idx}`} class="army-div-slot-chip">
+                          <ArmyTemplateIcon type={st} width={16} height={11} />
+                          <span>{BRIGADE_TEMPLATES[st].shortZh}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   <div class="army-prog-track">
                     <div class="army-prog-fill" style={`width:${Math.max(4, pct)}%`} />
                   </div>
                   <div class="army-queue-meta mono-num">
-                    <span>部署：{ord.deployProvNameZh}</span>
+                    <button
+                      type="button"
+                      class="army-deploy-link"
+                      onClick={() => actions.focusProvince(ord.deployProvId, false)}
+                      title="在地图上高亮此部署省"
+                    >
+                      部署：{ord.deployProvNameZh}
+                    </button>
+                    <span>人力 {fmtMp(ord.manpowerAllocated)}</span>
                     <span class={eqPct < 100 ? 'army-warn' : 'army-ok'}>
                       {eqPct < 100 ? `装备 ${eqPct}%（缺${shortLabel}）` : '满编 100%'}
                     </span>
@@ -164,6 +200,53 @@ export function ArmyTrainingTab({ tag, armySnap, actions }: Props) {
             })}
           </div>
         )}
+      </section>
+
+      <section class="army-card">
+        <div class="army-card-head">
+          <h3>按师范本征编 ({templates.length})</h3>
+          <button
+            type="button"
+            class="oob-edit-btn"
+            onClick={() => { armySubTabSig.value = 'editor'; }}
+          >
+            打开编制桌 →
+          </button>
+        </div>
+        <div class="army-div-tmpl-list">
+          {templates.map((dt) => {
+            const est = estimateDivisionTemplate(dt.slots, { trainingTimeModPermille: modPerm });
+            const canMp = availMp >= est.manpower;
+            const slotStr = dt.slots.map((s) => BRIGADE_TEMPLATES[s].shortZh).join(' + ');
+            return (
+              <div class="army-div-tmpl-row" key={dt.id}>
+                <div class="army-div-tmpl-info">
+                  <div class="army-div-tmpl-title">
+                    <span class={`toe-lib-tag${dt.builtin ? '' : ' is-custom-tag'}`}>{dt.builtin ? '标准' : '自拟'}</span>
+                    <span>{dt.nameZh}</span>
+                    <span class="mono-num army-div-tmpl-slots">{dt.slots.length}旅</span>
+                  </div>
+                  <div class="army-div-tmpl-sub mono-num">
+                    {slotStr} · {fmtMp(est.manpower)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="staff-btn army-train-btn"
+                  disabled={!canMp}
+                  onClick={() => {
+                    actions.queueDivisionTraining(dt.id, activeDeployId, defaultArmyId);
+                    actions.focusProvince(activeDeployId, false);
+                  }}
+                  title={canMp ? `按「${dt.nameZh}」征编整师（耗时 ${est.trainDays} 日）` : `可用人力不足（需 ${fmtMp(est.manpower)}）`}
+                >
+                  +训师
+                  <em class="mono-num">{est.trainDays}日</em>
+                </button>
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       <section class="army-card">

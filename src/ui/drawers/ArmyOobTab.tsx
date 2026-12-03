@@ -5,6 +5,7 @@
  * peacetime mobilization toggle, and Overseas Account card.
  */
 import { useState } from 'preact/hooks';
+import { BRIGADE_TEMPLATES } from '../../sim/data/brigadeTemplates';
 import { getCommanderDef } from '../../sim/data/commanders1936';
 import {
   CADRE_LABEL_ZH,
@@ -48,11 +49,16 @@ export function ArmyOobTab({ tag, armySnap, actions }: Props) {
     const isSel = d.brigadeIds.length > 0 && d.brigadeIds.some((bid) => selSet.has(bid));
     const kindSpec = DIVISION_KIND_SPECS[d.kind];
     const brigs = d.brigadeIds.map((id) => brigById.get(id)).filter((x): x is BrigadeSnap => Boolean(x));
+    const reorgPending = d.reorgPendingBrigades ?? 0;
+    const reorgOrders = reorgPending > 0
+      ? armySnap.trainingQueue.filter((o) => o.isReorg && o.divisionId === d.id)
+      : [];
+    const orgCapPct = Math.round((d.orgCapPermille ?? 1000) / 10);
 
     return (
       <div
         key={d.id}
-        class={`oob-div-row${isSel ? ' is-selected' : ''}`}
+        class={`oob-div-row${isSel ? ' is-selected' : ''}${reorgPending > 0 ? ' is-reorg' : ''}`}
         onClick={() => actions.selectDivision(d.id, false)}
       >
         <div class="oob-div-top">
@@ -68,6 +74,33 @@ export function ArmyOobTab({ tag, armySnap, actions }: Props) {
             {strPct}/{capPct}%
           </span>
         </div>
+
+        <div class="oob-div-tmpl-row">
+          <span class={`oob-tmpl-pill${d.templateId !== null ? ' is-linked' : ''}`}>
+            {d.templateNameZh ?? '历史编制'}
+          </span>
+          <span class="oob-slot-count mono-num">
+            {d.brigadeIds.length}/{d.maxSlots}旅
+          </span>
+          <button
+            type="button"
+            class="oob-edit-btn"
+            title="在参谋编制桌打开并带入本师"
+            onClick={(e) => {
+              e.stopPropagation();
+              actions.openTemplateEditorForDivision(d.id);
+            }}
+          >
+            编制桌
+          </button>
+        </div>
+
+        {reorgPending > 0 && (
+          <div class="oob-reorg-banner mono-num">
+            <span>改组中 · 待补 {reorgPending} 旅</span>
+            <span class="oob-orgcap-badge">组织上限 −25% ({orgCapPct}%)</span>
+          </div>
+        )}
 
         <div class="oob-div-meta">
           <span class="oob-div-loc">{prov?.nameZh ?? '待部署'}</span>
@@ -108,6 +141,15 @@ export function ArmyOobTab({ tag, armySnap, actions }: Props) {
             >
               {b.nameZh} <em class="mono-num">{Math.round(b.strengthPermille / 10)}%</em>
             </button>
+          ))}
+          {reorgOrders.map((ord) => (
+            <span
+              key={`reorg-${ord.id}`}
+              class="oob-brig-chip is-reorg-pending mono-num"
+              title={`改组缺槽正在训练队列中，剩余 ${ord.remainingDays} 日并入本师`}
+            >
+              +待补 {BRIGADE_TEMPLATES[ord.template].shortZh}旅 <em>剩{ord.remainingDays}日</em>
+            </span>
           ))}
         </div>
       </div>

@@ -41,7 +41,7 @@ export function ArmyDrawer({ actions }: Props) {
             </span>
           </div>
           <div class="gov-banner-sub mono-num">
-            {ownArmies.length} 个集团军 · 训练 {armySnap.trainingQueue.length} 旅 · 点军牌选整师（Alt单旅）
+            {ownArmies.length} 个集团军 · 训练队列 {armySnap.trainingQueue.length} 项 · 点军牌选整师（Alt单旅）
           </div>
         </div>
       </div>

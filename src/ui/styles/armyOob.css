@@ -367,3 +367,194 @@
   color: #A8BFA0;
   margin-left: 2px;
 }
+
+/* Sandbox Batch S3: Template badge, one-click TO&E Desk button & Reorganization indicators */
+.oob-div-row.is-reorg {
+  border-color: rgba(217, 155, 56, 0.72);
+  background: rgba(58, 44, 24, 0.42);
+}
+
+.oob-div-tmpl-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.oob-tmpl-pill {
+  font-size: 9px;
+  padding: 0 5px;
+  border-radius: 2px;
+  background: rgba(140, 126, 102, 0.2);
+  border: 1px solid rgba(140, 126, 102, 0.42);
+  color: #CEC1A8;
+}
+
+.oob-tmpl-pill.is-linked {
+  background: rgba(58, 110, 165, 0.24);
+  border-color: rgba(102, 158, 212, 0.52);
+  color: #CBE4FA;
+}
+
+.oob-slot-count {
+  font-size: 9px;
+  color: #B4A58C;
+  margin-right: auto;
+}
+
+.oob-edit-btn {
+  font-size: 9.5px;
+  padding: 1px 6px;
+  background: rgba(197, 160, 89, 0.16);
+  border: 1px solid rgba(197, 160, 89, 0.56);
+  border-radius: 2px;
+  color: #F4DEAB;
+  cursor: pointer;
+}
+
+.oob-edit-btn:hover {
+  background: rgba(197, 160, 89, 0.28);
+  border-color: #E8C574;
+}
+
+.oob-reorg-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 2px;
+  background: rgba(184, 114, 34, 0.26);
+  border-left: 2.5px solid #E5A942;
+  font-size: 9.5px;
+  color: #FFE3A3;
+}
+
+.oob-orgcap-badge {
+  padding: 0 4px;
+  border-radius: 2px;
+  background: rgba(164, 46, 36, 0.42);
+  border: 1px solid rgba(236, 124, 110, 0.65);
+  color: #FFC9C0;
+  font-weight: 600;
+}
+
+.oob-brig-chip.is-reorg-pending {
+  border-style: dashed;
+  border-color: rgba(229, 169, 66, 0.78);
+  background: rgba(184, 134, 46, 0.18);
+  color: #FBE0A2;
+  cursor: default;
+}
+
+.oob-brig-chip.is-reorg-pending em {
+  color: #F4C373;
+}
+
+/* Training Tab S3 Division Orders & Quick Division Recruitment */
+.army-queue-item.is-division-order {
+  border-color: rgba(212, 169, 86, 0.68);
+  background: rgba(42, 34, 24, 0.88);
+}
+
+.army-queue-item.is-reorg-order {
+  border-color: rgba(217, 155, 56, 0.55);
+}
+
+.army-div-order-badge,
+.army-reorg-order-badge {
+  font-size: 9px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: rgba(184, 58, 45, 0.28);
+  border: 1px solid rgba(224, 108, 92, 0.6);
+  color: #FFD0C6;
+  flex-shrink: 0;
+}
+
+.army-reorg-order-badge {
+  background: rgba(184, 134, 46, 0.28);
+  border-color: rgba(229, 169, 66, 0.62);
+  color: #FCE2A6;
+}
+
+.army-div-slot-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0;
+}
+
+.army-div-slot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  font-size: 9.5px;
+  border-radius: 2px;
+  background: rgba(255, 250, 238, 0.08);
+  border: 1px solid rgba(154, 129, 86, 0.42);
+  color: #EAE0CA;
+}
+
+.army-deploy-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #E7CA88;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted rgba(231, 202, 136, 0.55);
+}
+
+.army-deploy-link:hover {
+  color: #FFF2CF;
+}
+
+.army-div-tmpl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.army-div-tmpl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  background: rgba(22, 19, 16, 0.85);
+  border: 1px solid rgba(110, 93, 66, 0.42);
+  border-radius: 3px;
+}
+
+.army-div-tmpl-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.army-div-tmpl-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #F4EAD6;
+}
+
+.army-div-tmpl-slots {
+  font-size: 9.5px;
+  color: #C7B99D;
+}
+
+.army-div-tmpl-sub {
+  font-size: 9.5px;
+  color: #ABA08C;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.is-custom-tag {
+  background: rgba(184, 58, 45, 0.28) !important;
+  color: #F6A89D !important;
+}
