@@ -5,6 +5,7 @@ import './ui/styles/dossierTray.css';
 import './ui/styles/hudTop.css';
 import './ui/styles/hudDock.css';
 import './ui/styles/industryDrawer.css';
+import './ui/styles/weaponsChronicle.css';
 import './ui/styles/governanceDrawer.css';
 import './ui/styles/techBlueprint.css';
 import './ui/styles/techBlueprintNodes.css';
@@ -64,6 +65,7 @@ import {
   armySubTabSig,
   autotestModeSig,
   breakoutTargetingSig,
+  chronicleEqSig,
   colorblindModeSig,
   controlGroupsSig,
   directiveModalOpenSig,
@@ -126,6 +128,7 @@ async function bootstrap(): Promise<void> {
   hoverDiploActionSig.value = harness.hoverDiploAction;
   if (harness.diploTarget) selectedDiploTargetSig.value = harness.diploTarget;
   if (harness.subtab) industrySubTabSig.value = harness.subtab;
+  if (harness.chronicleEq) chronicleEqSig.value = harness.chronicleEq;
   if (harness.armySubtab) armySubTabSig.value = harness.armySubtab;
   if (harness.hideTicker) tickerExpandedSig.value = false;
   if (harness.hoverAttack !== null) hoverAttackProvIdSig.value = harness.hoverAttack;

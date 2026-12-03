@@ -38,6 +38,7 @@ export const selectedCountrySig = signal<string>('GER');
 export const historicalAiSig = signal<boolean>(true);
 export const activeDrawerSig = signal<DrawerTab | null>(null);
 export const industrySubTabSig = signal<IndustrySubTab>('production');
+export const chronicleEqSig = signal<EquipmentType>('ARM_EQ');
 export const armySubTabSig = signal<ArmySubTab>('oob');
 export const editorTargetDivisionIdSig = signal<number | null>(null);
 export const editorSelectedTemplateIdSig = signal<number | null>(null);

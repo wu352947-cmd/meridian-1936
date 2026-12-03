@@ -6,6 +6,7 @@ import { REGIME_META } from '../../sim/data/nations1936';
 import {
   activeDrawerSig,
   armySubTabSig,
+  industrySubTabSig,
   simNationsSig,
   simPlayerTagSig,
   simTickSig,
@@ -89,7 +90,9 @@ export function RightDossierDrawer({ actions, onClose }: Props) {
   const tick = simTickSig.value;
   const regime = nation ? REGIME_META[nation.regime] : REGIME_META.neutral;
 
-  const isWideEditor = tab === 'army' && armySubTabSig.value === 'editor';
+  const isWideEditor =
+    (tab === 'army' && armySubTabSig.value === 'editor') ||
+    (tab === 'industry' && industrySubTabSig.value === 'chronicle');
 
   return (
     <aside class={`right-drawer${isWideEditor ? ' is-wide-editor' : ''}`} aria-label={`${spec.fkey} ${spec.title}`}>

@@ -2,6 +2,7 @@ import { industrySubTabSig, simIndustrySig, type AppActions } from '../store/sim
 import { IndustryConstructionTab } from './IndustryConstructionTab';
 import { IndustryProductionTab } from './IndustryProductionTab';
 import { IndustryTradeTab } from './IndustryTradeTab';
+import { WeaponsChronicleTab } from './WeaponsChronicleTab';
 
 interface Props {
   actions: AppActions;
@@ -105,12 +106,24 @@ export function IndustryDrawer({ actions }: Props) {
         >
           资源贸易 ({ind.civTrade}民)
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subtab === 'chronicle'}
+          class={`ind-subtab${subtab === 'chronicle' ? ' active' : ''}`}
+          onClick={() => {
+            industrySubTabSig.value = 'chronicle';
+          }}
+        >
+          兵器年表
+        </button>
       </div>
 
       <div class="ind-body">
         {subtab === 'production' && <IndustryProductionTab ind={ind} actions={actions} />}
         {subtab === 'construction' && <IndustryConstructionTab ind={ind} actions={actions} />}
         {subtab === 'trade' && <IndustryTradeTab ind={ind} actions={actions} />}
+        {subtab === 'chronicle' && <WeaponsChronicleTab />}
       </div>
     </div>
   );

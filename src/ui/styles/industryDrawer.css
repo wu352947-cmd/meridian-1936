@@ -91,7 +91,7 @@
 
 .ind-subtabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   background: #1B1815;
   border-bottom: 1px solid rgba(110, 93, 66, 0.5);
 }

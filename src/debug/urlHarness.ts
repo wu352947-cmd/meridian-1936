@@ -8,12 +8,12 @@ import {
   type GovernanceLawId,
   type GovernanceSlot,
 } from '../sim/systems/governanceTypes';
-import type { BuildingType } from '../sim/systems/industryTypes';
+import { EQUIPMENT_LIST, type BuildingType, type EquipmentType } from '../sim/systems/industryTypes';
 import type { MapMode } from '../types/map';
 
 export type ScreenMode = 'country_select' | 'game';
 export type DrawerTab = 'directives' | 'diplomacy' | 'industry' | 'tech' | 'logistics' | 'army' | 'battle';
-export type IndustrySubTab = 'production' | 'construction' | 'trade';
+export type IndustrySubTab = 'production' | 'construction' | 'trade' | 'chronicle';
 export type ArmySubTab = 'oob' | 'forces' | 'training' | 'editor';
 
 export interface UrlHarnessParams {
@@ -86,6 +86,8 @@ export interface UrlHarnessParams {
   expandStackProv: number | null;
   // Sandbox Batch S3 harness parameters
   demoToe: 'custom' | 'train' | 'reorg' | null;
+  // Sandbox Batch S4 harness parameters
+  chronicleEq: EquipmentType | null;
 }
 
 const VALID_MODES = new Set<MapMode>([
@@ -107,9 +109,10 @@ const VALID_PANELS = new Set<DrawerTab>([
   'battle',
 ]);
 
-const VALID_SUBTABS = new Set<IndustrySubTab>(['production', 'construction', 'trade']);
+const VALID_SUBTABS = new Set<IndustrySubTab>(['production', 'construction', 'trade', 'chronicle']);
 const VALID_ARMY_SUBTABS = new Set<ArmySubTab>(['oob', 'forces', 'training', 'editor']);
 const VALID_BUILDINGS = new Set<BuildingType>(['CIV', 'MIL', 'DOC', 'INFRA', 'SYNTH']);
+const VALID_EQ_TYPES = new Set<EquipmentType>(EQUIPMENT_LIST);
 
 export function parseUrlHarness(search: string = window.location.search): UrlHarnessParams {
   const sp = new URLSearchParams(search);
@@ -328,6 +331,8 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
   const rawDemoToe = sp.get('demoToe')?.trim().toLowerCase() ?? '';
   const demoToe: 'custom' | 'train' | 'reorg' | null =
     rawDemoToe === 'custom' || rawDemoToe === 'train' || rawDemoToe === 'reorg' ? rawDemoToe : null;
+  const rawChronicleEq = (sp.get('chronicleEq') ?? '').trim().toUpperCase() as EquipmentType;
+  const chronicleEq: EquipmentType | null = VALID_EQ_TYPES.has(rawChronicleEq) ? rawChronicleEq : null;
 
   return {
     autotest,
@@ -394,6 +399,7 @@ export function parseUrlHarness(search: string = window.location.search): UrlHar
     perf,
     expandStackProv,
     demoToe,
+    chronicleEq,
   };
 }
 
