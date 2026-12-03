@@ -22,7 +22,16 @@ import {
   drawStackDeckBacking,
   L0_BADGE_W,
 } from './counterArtLod';
-import { CounterNodePool, setPooledMainText, type PooledCounterNode } from './counterPool';
+import {
+  CORNER_CODE_STYLE,
+  CounterNodePool,
+  ENCIRCLED_STYLE,
+  ensureOptionalText,
+  ETA_TAG_STYLE,
+  L0_POSTURE_STYLE,
+  setPooledMainText,
+  type PooledCounterNode,
+} from './counterPool';
 import { CounterTextureCache } from './counterTextureCache';
 import { LOD_THRESHOLDS, resolveUnitLod, type UnitLodTier } from './lodDefines';
 import { applySpatialGridRepulsion, evaluateCameraRebuildPolicy } from './screenRepulsion';
@@ -353,7 +362,7 @@ export class UnitCounterLayer {
     this.baseHitCoords = [];
 
     if (!this.root.visible || this.brigades.length === 0) {
-      this.pool.commitActiveCount(0);
+      this.pool.releaseAll();
       this.hasBuilt = true;
       this.dataDirty = false;
       this.builtCam = { ...this.lastCam };
@@ -377,6 +386,7 @@ export class UnitCounterLayer {
     applySpatialGridRepulsion(boxes);
     if (tier === 2) this.drawDivisionConnectors(boxes);
 
+    this.pool.beginFrame();
     for (let i = 0; i < boxes.length; i++) {
       const box = boxes[i]!;
       const cx = Math.round(box.x);
@@ -399,13 +409,13 @@ export class UnitCounterLayer {
         });
       }
 
-      const node = this.pool.acquire(i);
+      const node = this.pool.acquireByKey(box.key);
       this.populatePooledNode(node, box);
       node.root.alpha = box.alpha;
       node.root.position.set(cx, cy);
     }
 
-    this.pool.commitActiveCount(boxes.length);
+    this.pool.endFrame();
     this.hasBuilt = true;
     this.dataDirty = false;
     this.builtCam = { ...this.lastCam };
@@ -439,19 +449,25 @@ export class UnitCounterLayer {
   }
 
   private populatePooledNode(node: PooledCounterNode, box: UnitLayoutBox): void {
+    const orgQ = Math.round(box.orgRatio * 50);
+    const strQ = Math.round(box.strRatio * 50);
+    const sig = `${box.tier}|${box.badgeKind}|${box.item.owner}|${box.leadType}|${box.relation}|${box.selected ? 1 : 0}|${box.inCombat ? 1 : 0}|${box.supplyStatus}|${box.starveFlash ? 1 : 0}|${box.encircled ? 1 : 0}|${box.hasManualOverride ? 1 : 0}|${box.posture}|${orgQ}|${strQ}|${box.marchEtaDays}|${Math.round(box.marchProgressRatio * 20)}|${box.groupSlot ?? ''}|${box.countLabel}|${box.cornerCode}|${box.stackCount}|${box.armyColor}|${box.divGroupColor ?? ''}`;
+    if (node.lastVisualSig === sig) return;
+    node.lastVisualSig = sig;
+
     const ov = node.overlayG;
     ov.clear();
-    node.cornerTxt.visible = false;
-    node.postureTxt.visible = false;
-    node.encTxt.visible = false;
-    node.groupTxt.visible = false;
-    node.etaTxt.visible = false;
+    if (node.cornerTxt) node.cornerTxt.visible = false;
+    if (node.postureTxt) node.postureTxt.visible = false;
+    if (node.encTxt) node.encTxt.visible = false;
+    if (node.groupTxt) node.groupTxt.visible = false;
+    if (node.etaTxt) node.etaTxt.visible = false;
 
     if (box.tier === 0) {
       const tex = this.texCache.getLod0BaseTexture({
         owner: box.item.owner, armyColor: box.armyColor,
         isArmyGroup: box.badgeKind === 'army_group',
-        relation: box.relation, selected: box.selected, inCombat: box.inCombat,
+        relation: box.relation,
       });
       if (tex) {
         node.baseSprite.texture = tex;
@@ -464,7 +480,7 @@ export class UnitCounterLayer {
         drawLod0BadgeBase(node.fallbackG, {
           owner: box.item.owner, armyColor: box.armyColor,
           isArmyGroup: box.badgeKind === 'army_group',
-          relation: box.relation, selected: box.selected, inCombat: box.inCombat,
+          relation: box.relation,
         });
       }
       drawLod0BadgeDynamicOverlay(ov, {
@@ -476,9 +492,10 @@ export class UnitCounterLayer {
       });
       setPooledMainText(node, box.countLabel, 'l0', 2, -3.5);
       const pStr = box.posture === 'advance' ? '推' : '守';
-      if (node.lastPostureText !== pStr) { node.lastPostureText = pStr; node.postureTxt.text = pStr; }
-      node.postureTxt.position.set(L0_BADGE_W * 0.5 - 10.8, 1.2);
-      node.postureTxt.visible = true;
+      const pTxt = ensureOptionalText(node, 'postureTxt', L0_POSTURE_STYLE, pStr);
+      if (node.lastPostureText !== pStr) { node.lastPostureText = pStr; pTxt.text = pStr; }
+      pTxt.position.set(L0_BADGE_W * 0.5 - 10.8, 1.2);
+      pTxt.visible = true;
       return;
     }
 
@@ -486,8 +503,7 @@ export class UnitCounterLayer {
     const divRim = box.tier === 2 ? box.divGroupColor : undefined;
     const tex = this.texCache.getCardBaseTexture({
       owner: box.item.owner, leadType: box.leadType, relation: box.relation,
-      selected: box.selected, inCombat: box.inCombat, armyColor: box.armyColor,
-      stackLayers, divRimColor: divRim,
+      armyColor: box.armyColor, stackLayers,
     });
     if (tex) {
       node.baseSprite.texture = tex;
@@ -500,9 +516,8 @@ export class UnitCounterLayer {
       if (stackLayers > 0) drawStackDeckBacking(node.fallbackG, COUNTER_W, COUNTER_H, stackLayers + 1);
       drawCardstockBase(node.fallbackG, {
         owner: box.item.owner, leadType: box.leadType, relation: box.relation,
-        selected: box.selected, inCombat: box.inCombat, armyColor: box.armyColor,
+        armyColor: box.armyColor,
       });
-      if (divRim !== undefined && !box.selected) drawDivisionGroupRim(node.fallbackG, COUNTER_W, COUNTER_H, divRim);
     }
 
     drawCardstockDynamicOverlay(ov, {
@@ -512,6 +527,9 @@ export class UnitCounterLayer {
       starveFlash: box.starveFlash, encircled: box.encircled,
       marchProgressRatio: box.marchProgressRatio, marchEtaDays: box.marchEtaDays,
     });
+    if (divRim !== undefined && !box.selected) {
+      drawDivisionGroupRim(ov, COUNTER_W, COUNTER_H, divRim);
+    }
 
     if (box.badgeKind === 'division_stack') {
       const sw = Math.max(26, box.countLabel.length * 7.2 + 7);
@@ -524,26 +542,29 @@ export class UnitCounterLayer {
         const pillFill = box.tier === 2 && box.divGroupColor !== undefined ? 0x201a14 : 0x272019;
         const pillEdge = box.tier === 2 && box.divGroupColor !== undefined ? box.divGroupColor : 0xc9a864;
         drawCornerTagPill(ov, 12, -COUNTER_H * 0.5 - 3.5, cw, 11.5, pillFill, pillEdge);
+        const cTxt = ensureOptionalText(node, 'cornerTxt', CORNER_CODE_STYLE, box.cornerCode);
         if (node.lastCornerText !== box.cornerCode) {
           node.lastCornerText = box.cornerCode;
-          node.cornerTxt.text = box.cornerCode;
+          cTxt.text = box.cornerCode;
         }
-        node.cornerTxt.position.set(12, -COUNTER_H * 0.5 - 3.5);
-        node.cornerTxt.visible = true;
+        cTxt.position.set(12, -COUNTER_H * 0.5 - 3.5);
+        cTxt.visible = true;
       }
     }
 
     if (box.encircled) {
-      node.encTxt.position.set(-COUNTER_W * 0.5 + 2.0, -COUNTER_H * 0.5 + 1.0);
-      node.encTxt.visible = true;
+      const eTxt = ensureOptionalText(node, 'encTxt', ENCIRCLED_STYLE, '围');
+      eTxt.position.set(-COUNTER_W * 0.5 + 2.0, -COUNTER_H * 0.5 + 1.0);
+      eTxt.visible = true;
     }
     if (box.item.owner === this.playerTag && box.groupSlot !== null) {
       const gx = -COUNTER_W * 0.5 - 2, gy = -COUNTER_H * 0.5 - 7;
       ov.roundRect(gx, gy, 14, 12, 3).fill(0x231b12).stroke({ width: 1.0, color: 0xf2c86b });
       const gs = String(box.groupSlot);
-      if (node.lastGroupText !== gs) { node.lastGroupText = gs; node.groupTxt.text = gs; }
-      node.groupTxt.position.set(gx + 7, gy + 6);
-      node.groupTxt.visible = true;
+      const gTxt = ensureOptionalText(node, 'groupTxt', ETA_TAG_STYLE, gs);
+      if (node.lastGroupText !== gs) { node.lastGroupText = gs; gTxt.text = gs; }
+      gTxt.position.set(gx + 7, gy + 6);
+      gTxt.visible = true;
     }
     if (box.item.owner === this.playerTag && (box.marchEtaDays > 0 || (box.hasManualOverride && box.selected))) {
       const pillLabel = box.marchEtaDays > 0
@@ -554,9 +575,10 @@ export class UnitCounterLayer {
       ov.roundRect(-pillW * 0.5, py, pillW, 13, 3)
         .fill({ color: 0x1d1711, alpha: 0.92 })
         .stroke({ width: 0.9, color: box.hasManualOverride ? 0xeab84b : 0x76b874 });
-      if (node.lastEtaText !== pillLabel) { node.lastEtaText = pillLabel; node.etaTxt.text = pillLabel; }
-      node.etaTxt.position.set(0, py + 6.5);
-      node.etaTxt.visible = true;
+      const etaTxt = ensureOptionalText(node, 'etaTxt', ETA_TAG_STYLE, pillLabel);
+      if (node.lastEtaText !== pillLabel) { node.lastEtaText = pillLabel; etaTxt.text = pillLabel; }
+      etaTxt.position.set(0, py + 6.5);
+      etaTxt.visible = true;
     }
   }
 }

@@ -31,8 +31,6 @@ export interface L0BadgeBaseSpec {
   armyColor: string;
   isArmyGroup: boolean;
   relation: CounterRelation;
-  selected: boolean;
-  inCombat: boolean;
 }
 
 /** Draw static cacheable L0 ArmyGroup / Army plaque base centered at (0, 0). */
@@ -45,20 +43,13 @@ export function drawLod0BadgeBase(g: Graphics, spec: L0BadgeBaseSpec): void {
 
   g.roundRect(x + 1.6, y + 2.2, w, h, 5).fill({ color: 0x0e0a08, alpha: 0.48 });
 
-  if (spec.selected) {
-    g.roundRect(x - 2.4, y - 2.4, w + 4.8, h + 4.8, 6.5).stroke({ width: 2.3, color: 0xf4cc68, alpha: 0.98 });
-  } else if (spec.inCombat) {
-    g.roundRect(x - 1.6, y - 1.6, w + 3.2, h + 3.2, 5.8).stroke({ width: 1.5, color: 0xd94e3b, alpha: 0.88 });
-  }
-
   const bg =
     rel === 'own' ? 0x251f19
     : rel === 'ally' ? 0x1e2c3a
     : rel === 'enemy' ? 0x331c1a
     : 0x2a2723;
   const rim =
-    spec.selected ? 0xf2c86b
-    : rel === 'enemy' ? 0xc84b3b
+    rel === 'enemy' ? 0xc84b3b
     : rel === 'ally' ? 0x5c94bd
     : spec.isArmyGroup ? 0xc8a45c
     : 0x8f7a55;
@@ -75,12 +66,19 @@ export function drawLod0BadgeBase(g: Graphics, spec: L0BadgeBaseSpec): void {
   g.roundRect(x, y, w, h, 4.5).stroke({ width: spec.isArmyGroup ? 1.45 : 1.15, color: rim });
 }
 
-/** Draw lightweight dynamic L0 overlay (supply dot, posture pill, twin avg bars). */
+/** Draw lightweight dynamic L0 overlay (selection/combat ring, supply dot, posture pill, twin avg bars). */
 export function drawLod0BadgeDynamicOverlay(g: Graphics, spec: L0BadgeDrawSpec): void {
   const w = L0_BADGE_W;
   const h = L0_BADGE_H;
   const x = -w * 0.5;
   const y = -h * 0.5;
+
+  if (spec.selected) {
+    g.roundRect(x - 2.4, y - 2.4, w + 4.8, h + 4.8, 6.5).stroke({ width: 2.3, color: 0xf4cc68, alpha: 0.98 });
+    g.roundRect(x, y, w, h, 4.5).stroke({ width: spec.isArmyGroup ? 1.45 : 1.15, color: 0xf2c86b });
+  } else if (spec.inCombat) {
+    g.roundRect(x - 1.6, y - 1.6, w + 3.2, h + 3.2, 5.8).stroke({ width: 1.5, color: 0xd94e3b, alpha: 0.88 });
+  }
 
   const supCol =
     spec.supplyStatus === 'starving' ? 0xe03a2f

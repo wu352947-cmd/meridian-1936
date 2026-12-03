@@ -223,13 +223,11 @@ function drawOilBarrelAlertBadge(g: Graphics, cx: number, cy: number, starving: 
 export interface CounterBaseSpec {
   owner: string;
   leadType: BrigadeType;
-  selected: boolean;
   armyColor?: string;
   relation?: CounterRelation;
-  inCombat?: boolean;
 }
 
-/** Draw static cacheable cardstock base (shadow, halo, body, relation stripe, flag, NATO symbol, frame). */
+/** Draw static cacheable cardstock base (shadow, body, relation stripe, flag, NATO symbol, frame). */
 export function drawCardstockBase(g: Graphics, spec: CounterBaseSpec): void {
   const x = -COUNTER_W * 0.5;
   const y = -COUNTER_H * 0.5;
@@ -250,13 +248,6 @@ export function drawCardstockBase(g: Graphics, spec: CounterBaseSpec): void {
 
   // Subtle drop shadow
   g.roundRect(x + 1.5, y + 2, COUNTER_W, COUNTER_H, 3.5).fill({ color: 0x120e0b, alpha: 0.44 });
-
-  // Selection brass halo or combat pulse ring
-  if (spec.selected) {
-    g.roundRect(x - 2.2, y - 2.2, COUNTER_W + 4.4, COUNTER_H + 4.4, 5).stroke({ width: 2.3, color: 0xf2c86b, alpha: 0.98 });
-  } else if (spec.inCombat) {
-    g.roundRect(x - 1.5, y - 1.5, COUNTER_W + 3, COUNTER_H + 3, 4.5).stroke({ width: 1.5, color: 0xd9563f, alpha: 0.85 });
-  }
 
   // Main hard cardstock body
   g.roundRect(x, y, COUNTER_W, COUNTER_H, 3.5).fill(cardBg);
@@ -289,18 +280,22 @@ export function drawCardstockBase(g: Graphics, spec: CounterBaseSpec): void {
   }
 }
 
-/** Draw lightweight per-unit dynamic overlay (twin bars, supply alert, lock, march ring, encircled badge). */
+/** Draw lightweight per-unit dynamic overlay (selection/combat ring, twin bars, supply alert, lock, march, encircled). */
 export function drawCardstockDynamicOverlay(g: Graphics, spec: CounterDrawSpec): void {
   const x = -COUNTER_W * 0.5;
   const y = -COUNTER_H * 0.5;
   const isStarving = spec.supplyStatus === 'starving';
   const isLowSupply = spec.supplyStatus === 'low';
 
-  if (!spec.selected && isStarving) {
+  if (spec.selected) {
+    g.roundRect(x - 2.2, y - 2.2, COUNTER_W + 4.4, COUNTER_H + 4.4, 5).stroke({ width: 2.3, color: 0xf2c86b, alpha: 0.98 });
+  } else if (isStarving) {
     if (spec.starveFlash) {
       g.roundRect(x - 3.0, y - 3.0, COUNTER_W + 6.0, COUNTER_H + 6.0, 5.5).stroke({ width: 2.4, color: 0xf24b3d, alpha: 0.85 });
     }
     g.roundRect(x - 1.8, y - 1.8, COUNTER_W + 3.6, COUNTER_H + 3.6, 4.6).stroke({ width: 2.2, color: 0x170b0a, alpha: 0.96 });
+  } else if (spec.inCombat) {
+    g.roundRect(x - 1.5, y - 1.5, COUNTER_W + 3, COUNTER_H + 3, 4.5).stroke({ width: 1.5, color: 0xd9563f, alpha: 0.85 });
   }
 
   // Bottom bold twin 4px status bars (Org top, Strength bottom)

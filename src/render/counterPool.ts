@@ -1,7 +1,7 @@
 /**
- * Reusable PixiJS DisplayObject pool for unit counters (Sandbox Batch S2).
- * Eliminates per-frame/per-snapshot Container/Graphics/Text destroy & recreate churn,
- * and caches text strings to avoid unnecessary canvas text re-rasterization.
+ * Key-preserving reusable PixiJS DisplayObject pool for unit counters (Sandbox Batch S2).
+ * Retains identical counter nodes by box.key across camera pans/jumps and snapshots so
+ * unchanged cards skip overlay Graphics clear/redraw and Text canvas re-rasterization.
  */
 import { Container, Graphics, Sprite, Text, TextStyle } from 'pixi.js';
 
@@ -56,17 +56,18 @@ export interface PooledCounterNode {
   fallbackG: Graphics;
   overlayG: Graphics;
   mainTxt: Text;
-  cornerTxt: Text;
-  postureTxt: Text;
-  encTxt: Text;
-  groupTxt: Text;
-  etaTxt: Text;
+  cornerTxt: Text | null;
+  postureTxt: Text | null;
+  encTxt: Text | null;
+  groupTxt: Text | null;
+  etaTxt: Text | null;
   lastMainText: string;
   lastMainMode: MainTextMode;
   lastCornerText: string;
   lastPostureText: string;
   lastGroupText: string;
   lastEtaText: string;
+  lastVisualSig: string;
 }
 
 function makeText(style: TextStyle, initial = ''): Text {
@@ -79,15 +80,28 @@ function makeText(style: TextStyle, initial = ''): Text {
 
 export class CounterNodePool {
   private readonly parent: Container;
-  private readonly nodes: PooledCounterNode[] = [];
-  private activeCount = 0;
+  private activeByKey = new Map<string, PooledCounterNode>();
+  private nextActiveByKey = new Map<string, PooledCounterNode>();
+  private readonly freeList: PooledCounterNode[] = [];
+  private allocated = 0;
 
   constructor(parent: Container) {
     this.parent = parent;
   }
 
-  acquire(index: number): PooledCounterNode {
-    let node = this.nodes[index];
+  beginFrame(): void {
+    this.nextActiveByKey.clear();
+  }
+
+  acquireByKey(key: string): PooledCounterNode {
+    const existing = this.activeByKey.get(key);
+    if (existing) {
+      this.activeByKey.delete(key);
+      this.nextActiveByKey.set(key, existing);
+      existing.root.visible = true;
+      return existing;
+    }
+    let node = this.freeList.pop();
     if (!node) {
       const root = new Container();
       const baseSprite = new Sprite();
@@ -96,43 +110,46 @@ export class CounterNodePool {
       const fallbackG = new Graphics();
       fallbackG.visible = false;
       const overlayG = new Graphics();
-
       const mainTxt = makeText(COUNT_STYLE);
-      const cornerTxt = makeText(CORNER_CODE_STYLE);
-      const postureTxt = makeText(L0_POSTURE_STYLE);
-      const encTxt = makeText(ENCIRCLED_STYLE, '围');
-      const groupTxt = makeText(ETA_TAG_STYLE);
-      const etaTxt = makeText(ETA_TAG_STYLE);
-
-      root.addChild(baseSprite, fallbackG, overlayG, mainTxt, cornerTxt, postureTxt, encTxt, groupTxt, etaTxt);
+      root.addChild(baseSprite, fallbackG, overlayG, mainTxt);
       this.parent.addChild(root);
-
       node = {
-        root, baseSprite, fallbackG, overlayG,
-        mainTxt, cornerTxt, postureTxt, encTxt, groupTxt, etaTxt,
+        root, baseSprite, fallbackG, overlayG, mainTxt,
+        cornerTxt: null, postureTxt: null, encTxt: null, groupTxt: null, etaTxt: null,
         lastMainText: '', lastMainMode: 'count',
         lastCornerText: '', lastPostureText: '', lastGroupText: '', lastEtaText: '',
+        lastVisualSig: '',
       };
-      this.nodes[index] = node;
+      this.allocated += 1;
+    } else {
+      node.lastVisualSig = '';
     }
     node.root.visible = true;
+    this.nextActiveByKey.set(key, node);
     return node;
   }
 
-  commitActiveCount(count: number): void {
-    for (let i = count; i < this.activeCount; i++) {
-      const n = this.nodes[i];
-      if (n) n.root.visible = false;
+  endFrame(): void {
+    for (const unused of this.activeByKey.values()) {
+      unused.root.visible = false;
+      this.freeList.push(unused);
     }
-    this.activeCount = count;
+    this.activeByKey.clear();
+    const tmp = this.activeByKey;
+    this.activeByKey = this.nextActiveByKey;
+    this.nextActiveByKey = tmp;
+  }
+
+  releaseAll(): void {
+    for (const n of this.activeByKey.values()) {
+      n.root.visible = false;
+      this.freeList.push(n);
+    }
+    this.activeByKey.clear();
   }
 
   getAllocatedCount(): number {
-    return this.nodes.length;
-  }
-
-  getActiveCount(): number {
-    return this.activeCount;
+    return this.allocated;
   }
 }
 
@@ -153,4 +170,19 @@ export function setPooledMainText(
   }
   node.mainTxt.position.set(x, y);
   node.mainTxt.visible = true;
+}
+
+export function ensureOptionalText(
+  node: PooledCounterNode,
+  slot: 'cornerTxt' | 'postureTxt' | 'encTxt' | 'groupTxt' | 'etaTxt',
+  style: TextStyle,
+  initial = '',
+): Text {
+  let t = node[slot];
+  if (!t) {
+    t = makeText(style, initial);
+    node[slot] = t;
+    node.root.addChild(t);
+  }
+  return t;
 }

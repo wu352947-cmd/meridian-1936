@@ -347,16 +347,15 @@ export class CombatBubbleLayer {
     }
   }
 
-  private getSealBaseTexture(selected: boolean, pillEdge: number): Texture | null {
+  private getSealBaseTexture(pillEdge: number): Texture | null {
     if (!this.renderer) return null;
-    const key = `${selected ? 1 : 0}:${pillEdge}`;
+    const key = `${pillEdge}`;
     const hit = this.sealTexCache.get(key);
     if (hit) return hit;
 
     const wrap = new Container();
     const g = new Graphics();
     g.poly(octPoints(SEAL_R + 0.8, 1.6, 2.6)).fill({ color: 0x0e0a08, alpha: 0.54 });
-    if (selected) g.poly(octPoints(SEAL_R + 4.0)).stroke({ width: 2.6, color: 0xf2cb6c, alpha: 0.98, join: 'round' });
     g.poly(octPoints(SEAL_R)).fill(0xa92f25).stroke({ width: 1.6, color: 0x19120e, join: 'round' });
     g.poly(octPoints(SEAL_R - 2.4)).stroke({ width: 0.95, color: 0xe8cd96, alpha: 0.78, join: 'round' });
     g.poly(octPoints(SEAL_R - 3.7)).fill(0x221914).stroke({ width: 0.9, color: 0x120d0a, join: 'round' });
@@ -371,7 +370,7 @@ export class CombatBubbleLayer {
       target: wrap,
       frame: SEAL_TEX_FRAME,
       resolution: 2,
-      antialias: true,
+      antialias: false,
     });
     wrap.destroy({ children: true });
     this.sealTexCache.set(key, tex);
@@ -481,11 +480,12 @@ export class CombatBubbleLayer {
       const g = node.overlayG;
       g.clear();
 
-      const sealTex = this.getSealBaseTexture(selected, pillEdge);
+      const sealTex = this.getSealBaseTexture(pillEdge);
       if (sealTex) {
         node.sealSprite.texture = sealTex;
         node.sealSprite.visible = true;
         node.fallbackWrap.visible = false;
+        if (selected) g.poly(octPoints(SEAL_R + 4.0)).stroke({ width: 2.6, color: 0xf2cb6c, alpha: 0.98, join: 'round' });
       } else {
         node.sealSprite.visible = false;
         node.fallbackWrap.visible = true;

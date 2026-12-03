@@ -12,7 +12,6 @@ import {
   type CounterRelation,
 } from './counterArt';
 import {
-  drawDivisionGroupRim,
   drawLod0BadgeBase,
   drawStackDeckBacking,
 } from './counterArtLod';
@@ -25,11 +24,8 @@ export interface CardTextureKeySpec {
   owner: string;
   leadType: BrigadeType;
   relation: CounterRelation;
-  selected: boolean;
-  inCombat: boolean;
   armyColor: string;
   stackLayers: number;
-  divRimColor?: number;
 }
 
 export interface Lod0TextureKeySpec {
@@ -37,8 +33,6 @@ export interface Lod0TextureKeySpec {
   armyColor: string;
   isArmyGroup: boolean;
   relation: CounterRelation;
-  selected: boolean;
-  inCombat: boolean;
 }
 
 export interface TextureCacheStats {
@@ -67,7 +61,8 @@ export class CounterTextureCache {
   getCardBaseTexture(spec: CardTextureKeySpec): Texture | null {
     if (!this.renderer) return null;
     const stackL = spec.stackLayers > 0 ? Math.min(2, spec.stackLayers) : 0;
-    const key = `C|${spec.owner}|${spec.leadType}|${spec.relation}|${spec.selected ? 1 : 0}|${spec.inCombat ? 1 : 0}|${spec.armyColor}|${stackL}|${spec.divRimColor ?? ''}`;
+    const ownColor = spec.relation === 'own' ? spec.armyColor : '';
+    const key = `C|${spec.owner}|${spec.leadType}|${spec.relation}|${ownColor}|${stackL}`;
     const cached = this.cache.get(key);
     if (cached) {
       this.hits += 1;
@@ -84,18 +79,13 @@ export class CounterTextureCache {
       owner: spec.owner,
       leadType: spec.leadType,
       relation: spec.relation,
-      selected: spec.selected,
-      inCombat: spec.inCombat,
-      armyColor: spec.armyColor,
+      armyColor: ownColor || undefined,
     });
-    if (spec.divRimColor !== undefined && !spec.selected) {
-      drawDivisionGroupRim(this.scratchG, COUNTER_W, COUNTER_H, spec.divRimColor);
-    }
     const tex = this.renderer.generateTexture({
       target: this.scratchG,
       frame: CARD_FRAME,
       resolution: 2,
-      antialias: true,
+      antialias: false,
     });
     this.cache.set(key, tex);
     return tex;
@@ -103,7 +93,7 @@ export class CounterTextureCache {
 
   getLod0BaseTexture(spec: Lod0TextureKeySpec): Texture | null {
     if (!this.renderer) return null;
-    const key = `L0|${spec.owner}|${spec.isArmyGroup ? 1 : 0}|${spec.relation}|${spec.selected ? 1 : 0}|${spec.inCombat ? 1 : 0}|${spec.armyColor}`;
+    const key = `L0|${spec.owner}|${spec.isArmyGroup ? 1 : 0}|${spec.relation}|${spec.armyColor}`;
     const cached = this.cache.get(key);
     if (cached) {
       this.hits += 1;
@@ -118,7 +108,7 @@ export class CounterTextureCache {
       target: this.scratchG,
       frame: L0_FRAME,
       resolution: 2,
-      antialias: true,
+      antialias: false,
     });
     this.cache.set(key, tex);
     return tex;
