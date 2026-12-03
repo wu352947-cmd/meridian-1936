@@ -4,6 +4,7 @@
  */
 import { dateStringToTick, formatDateIso, TICKS_PER_DAY, tickToDate, type SimSpeed } from './ClockCalendar';
 import { clampInt, FIXED_SCALE, mulFixed } from './FixedMath';
+import { resolveRulesConfig, type RulesConfig } from './RulesConfig';
 import {
   CommandQueue,
   type AssignBrigadeArmyPayload,
@@ -37,6 +38,7 @@ import {
   type SetGovernanceLawPayload,
   type SetHistoricalAiPayload,
   type SetLineFactoriesPayload,
+  type SetLineLockGenPayload,
   type SetOffensiveArrowPayload,
   type SetSpeedPayload,
   type SetStandingDirectivePayload,
@@ -63,6 +65,7 @@ import {
 import { SeededRng } from './SeededRng';
 import type { SimNationSnapshot, WorldSnapshot } from './SnapshotCodec';
 import { BRIGADE_TEMPLATES } from '../data/brigadeTemplates';
+import { getMaxUnlockedGen } from '../data/equipmentGenerations';
 import { ALL_PLAYABLE_NATIONS_1936, isPlayableTag } from '../data/nations1936';
 import { RHINELAND_DMZ_PROVINCE_IDS } from '../data/oob1936';
 import { getCapitalProvince, getSimProvince } from '../data/provinces1936';
@@ -162,9 +165,11 @@ export class SimEngine {
   private directiveRevision = 1;
   private diplomacyRevision = 1;
   private combinedModsCache = new Map<string, NationModifiers>();
+  private rules: RulesConfig;
 
-  constructor(seed = 19360101, playerTag = 'GER') {
+  constructor(seed = 19360101, playerTag = 'GER', rules?: Partial<RulesConfig>) {
     this.seed = seed >>> 0;
+    this.rules = resolveRulesConfig(rules);
     this.rng = new SeededRng(this.seed);
     this.effectCtx = createSimEffectContext({
       getTick: () => this.tick,
@@ -223,6 +228,7 @@ export class SimEngine {
   resetScenario(opts: InitScenarioPayload): void {
     this.tick = 0;
     this.seed = opts.seed >>> 0;
+    if (opts.rules) this.rules = resolveRulesConfig(opts.rules);
     this.rng = new SeededRng(this.seed);
     this.playerTag = isPlayableTag(opts.countryTag) ? opts.countryTag : 'GER';
     this.speed = opts.speed ?? 2;
@@ -285,6 +291,10 @@ export class SimEngine {
       rateModifierPermille: this.getCombinedModifiers(tag).conscription_rate,
     }));
 
+    this.industry.setEquipmentGenerationsConfig(
+      this.rules.equipmentGenerations,
+      (tag, eq) => getMaxUnlockedGen(tag, eq, (tid) => this.tech.isCompleted(tag, tid)),
+    );
     this.industry.reset(this.getCohesionMap(), this.buildIndustryModsMap());
     if (typeof opts.autoTrade === 'boolean') {
       this.industry.toggleAutoTrade(this.playerTag, opts.autoTrade, this.getCohesionMap());
@@ -1229,6 +1239,15 @@ export class SimEngine {
         }
         break;
       }
+      case 'SET_LINE_LOCK_GEN': {
+        const { eqType, lockGen } = cmd.payload as SetLineLockGenPayload;
+        const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
+        if (this.industry.setLineLockGen(actor, eqType, lockGen, this.getCohesionMap())) {
+          this.syncNationsFromSystems();
+          this.industryRevision += 1;
+        }
+        break;
+      }
       case 'SWITCH_PRODUCTION_LINE': {
         const { fromType, toType, count } = cmd.payload as SwitchProductionLinePayload;
         const actor = isPlayableTag(cmd.actorTag) ? cmd.actorTag : this.playerTag;
@@ -1899,6 +1918,18 @@ export class SimEngine {
 
   getSupplyNetworkForTest(): SupplyNetwork {
     return this.supply;
+  }
+
+  getIndustrySystemForTest(): IndustrySystem {
+    return this.industry;
+  }
+
+  getTechSystemForTest(): TechSystem {
+    return this.tech;
+  }
+
+  getRulesConfig(): Readonly<RulesConfig> {
+    return this.rules;
   }
 
   declareMockWar(tagA: string, tagB: string): void {

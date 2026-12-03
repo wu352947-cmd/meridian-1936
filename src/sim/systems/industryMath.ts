@@ -95,8 +95,13 @@ export function calcLineDailyUnitsFixed(
   cohesionPermille: number,
   techMultPermille: number,
   resourceMultPermille: number,
+  unitCostPermille = FIXED_SCALE,
 ): number {
   if (factories <= 0 || spec.unitCostFixed <= 0) return 0;
+  const effUnitCostFixed =
+    unitCostPermille === FIXED_SCALE
+      ? spec.unitCostFixed
+      : Math.max(1, mulFixed(spec.unitCostFixed, clampInt(unitCostPermille, 200, 5000)));
   const cohMult = calcCohesionMultPermille(cohesionPermille);
   const dailyIc = BigInt(factories) * BigInt(spec.baseOutputFixed);
   const scaled =
@@ -107,6 +112,6 @@ export function calcLineDailyUnitsFixed(
     BigInt(clampInt(resourceMultPermille, 200, FIXED_SCALE));
   const denom = BigInt(MASTERY_SCALE) * 1000n * 1000n * 1000n;
   const effIcFixed = scaled / denom;
-  const unitsFixed = (effIcFixed * BigInt(FIXED_SCALE)) / BigInt(spec.unitCostFixed);
+  const unitsFixed = (effIcFixed * BigInt(FIXED_SCALE)) / BigInt(effUnitCostFixed);
   return Number(unitsFixed);
 }

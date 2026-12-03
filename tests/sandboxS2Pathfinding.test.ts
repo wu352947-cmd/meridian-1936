@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { YEAR_TICKS_365 } from '../src/sim/core/ClockCalendar';
+import { LEGACY_S3_RULES_CONFIG } from '../src/sim/core/RulesConfig';
 import { SimEngine } from '../src/sim/core/SimEngine';
 import { getCapitalProvince, getOwnerProvinces, getSimProvince } from '../src/sim/data/provinces1936';
 import { findLandPath } from '../src/sim/systems/pathfinding';
@@ -108,10 +109,10 @@ describe('Sandbox Batch S2 — Division-Shared Pathfinding & Deterministic Path 
   });
 
   it('3. produces bit-exact 1-year state hash matching legacyPath=true and S1 baseline reference', () => {
-    const optEng = new SimEngine(19360101, 'GER');
+    const optEng = new SimEngine(19360101, 'GER', LEGACY_S3_RULES_CONFIG);
     optEng.stepMany(YEAR_TICKS_365);
 
-    const legEng = new SimEngine(19360101, 'GER');
+    const legEng = new SimEngine(19360101, 'GER', LEGACY_S3_RULES_CONFIG);
     legEng.setLegacyPathMode(true);
     legEng.stepMany(YEAR_TICKS_365);
 

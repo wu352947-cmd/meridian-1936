@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatDateIso, YEAR_TICKS_365 } from '../src/sim/core/ClockCalendar';
+import { LEGACY_S3_RULES_CONFIG } from '../src/sim/core/RulesConfig';
 import {
   migrateArmySaveState,
   SAVE_SCHEMA_VERSION,
@@ -79,7 +80,7 @@ describe('Sandbox S3 — Save Migration v3→v4 & 1-Year Determinism', () => {
   });
 
   it('2. matches S2 reference 1-year hash bit-identically when the Staff TO&E Desk is not used', () => {
-    const eng = new SimEngine(19360101, 'GER');
+    const eng = new SimEngine(19360101, 'GER', LEGACY_S3_RULES_CONFIG);
     eng.stepMany(YEAR_TICKS_365);
     expect(formatDateIso(eng.tick)).toBe('1936-12-31');
     expect(eng.computeStateHashHex()).toBe(S2_REF_HASH_1YR_GER);

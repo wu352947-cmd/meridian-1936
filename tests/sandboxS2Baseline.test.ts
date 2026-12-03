@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseUrlHarness } from '../src/debug/urlHarness';
 import { formatDateIso, YEAR_TICKS_365 } from '../src/sim/core/ClockCalendar';
+import { LEGACY_S3_RULES_CONFIG } from '../src/sim/core/RulesConfig';
 import { SimEngine } from '../src/sim/core/SimEngine';
 import { STRESS_LATE_WAR_LABEL_ZH } from '../src/sim/systems/stressPresets';
 
@@ -20,7 +21,7 @@ describe('Sandbox Batch S2 — Stress Preset & Pre/Post Optimization Hash Lock',
   });
 
   it('2. preserves exact S1 pre-optimization 1-year (1,460 tick) & GER_POL war state hashes', () => {
-    const eng = new SimEngine(19360101, 'GER');
+    const eng = new SimEngine(19360101, 'GER', LEGACY_S3_RULES_CONFIG);
     const t0 = performance.now();
     let worstDailyMs = 0;
     for (let i = 0; i < YEAR_TICKS_365; i++) {
@@ -34,7 +35,7 @@ describe('Sandbox Batch S2 — Stress Preset & Pre/Post Optimization Hash Lock',
     expect(formatDateIso(eng.tick)).toBe('1936-12-31');
     expect(eng.computeStateHashHex()).toBe(S1_REF_HASH_1YR_GER);
 
-    const warEng = new SimEngine(19360101, 'GER');
+    const warEng = new SimEngine(19360101, 'GER', LEGACY_S3_RULES_CONFIG);
     warEng.resetScenario({ scenarioId: '1936', countryTag: 'GER', seed: 19360101, mockWar: 'GER_POL', paused: true });
     warEng.stepMany(120);
     expect(warEng.computeStateHashHex()).toBe(S1_REF_HASH_GER_POL_120T);
@@ -48,7 +49,7 @@ describe('Sandbox Batch S2 — Stress Preset & Pre/Post Optimization Hash Lock',
     expect(STRESS_LATE_WAR_LABEL_ZH).toContain('合成压力场景');
 
     const runStress = (startDate?: string) => {
-      const eng = new SimEngine(19360101, 'GER');
+      const eng = new SimEngine(19360101, 'GER', LEGACY_S3_RULES_CONFIG);
       eng.resetScenario({
         scenarioId: '1936',
         countryTag: 'GER',

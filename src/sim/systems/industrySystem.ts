@@ -3,8 +3,20 @@
  * Pure TypeScript — zero DOM/PIXI references.
  */
 import { clampInt, FIXED_SCALE } from '../core/FixedMath';
+import {
+  getEquipmentGenSpec,
+  getNationalEquipmentDisplay,
+} from '../data/equipmentGenerations';
 import { ALL_PLAYABLE_NATIONS_1936 } from '../data/nations1936';
 import { REGIONS_1936 } from '../data/regions1936';
+import {
+  addStockAtGen,
+  consumeNewestFromBuckets,
+  consumeStrictlyNewerWhole,
+  createStockByGen,
+  sumStockByGen,
+  type GenConsumeResult,
+} from './industryGenHelper';
 import {
   calcConsumerGoodsCiv,
   calcDailyCpFixed,
@@ -19,6 +31,7 @@ import {
   CONSUMER_GOODS_PERMILLE,
   EQUIPMENT_LIST,
   EQUIPMENT_SPECS,
+  MASTERY_GEN_SWITCH_DROP_MICRO,
   MASTERY_INIT_MICRO,
   MASTERY_MAX_INIT_MICRO,
   MAX_CIV_PER_PROJECT,
@@ -84,6 +97,10 @@ interface LineState {
   masteryMicro: number;
   masteryMaxMicro: number;
   stockpileFixed: number;
+  stockByGen: number[];
+  activeGen: number;
+  maxUnlockedGen: number;
+  lockGen: number | null;
   lastDailyUnitsFixed: number;
   lastResourceMultPermille: number;
 }
@@ -132,6 +149,16 @@ export class IndustrySystem {
   private reparationCivDelta = new Map<string, number>();
   private nationOrder: string[] = [];
   private nextProjectId = 1;
+  private equipmentGenerationsEnabled = true;
+  private unlockedGenResolver: ((tag: string, eq: EquipmentType) => number) | null = null;
+
+  setEquipmentGenerationsConfig(
+    enabled: boolean,
+    unlockedGenResolver: ((tag: string, eq: EquipmentType) => number) | null,
+  ): void {
+    this.equipmentGenerationsEnabled = enabled;
+    this.unlockedGenResolver = unlockedGenResolver;
+  }
 
   reset(cohesionByTag: ReadonlyMap<string, number>, modsByTag?: ReadonlyMap<string, IndustryLawTechMods>): void {
     this.modsByTag.clear();
@@ -165,11 +192,19 @@ export class IndustrySystem {
       const stock = buildOpeningStockpilesFixed(p);
       const lines = {} as Record<EquipmentType, LineState>;
       for (const eq of EQUIPMENT_LIST) {
+        const stockByGen = createStockByGen(eq, stock[eq]);
+        const maxU = this.equipmentGenerationsEnabled && this.unlockedGenResolver
+          ? clampInt(this.unlockedGenResolver(p.tag, eq), 0, stockByGen.length - 1)
+          : 0;
         lines[eq] = {
           factories: alloc[eq],
           masteryMicro: MASTERY_INIT_MICRO,
           masteryMaxMicro: MASTERY_MAX_INIT_MICRO,
           stockpileFixed: stock[eq],
+          stockByGen,
+          activeGen: maxU,
+          maxUnlockedGen: maxU,
+          lockGen: null,
           lastDailyUnitsFixed: 0,
           lastResourceMultPermille: FIXED_SCALE,
         };
@@ -231,12 +266,80 @@ export class IndustrySystem {
     const src = this.nations.get(fromTag)?.lines[eqType];
     const dst = this.nations.get(toTag)?.lines[eqType];
     if (!src || !dst) return 0;
-    const avail = Math.floor(src.stockpileFixed / FIXED_SCALE);
-    const send = Math.min(avail, Math.trunc(units));
-    if (send <= 0) return 0;
-    src.stockpileFixed -= send * FIXED_SCALE;
-    dst.stockpileFixed += send * FIXED_SCALE;
-    return send;
+    if (!this.equipmentGenerationsEnabled) {
+      const avail = Math.floor(src.stockpileFixed / FIXED_SCALE);
+      const send = Math.min(avail, Math.trunc(units));
+      if (send <= 0) return 0;
+      src.stockpileFixed -= send * FIXED_SCALE;
+      src.stockByGen[0] = src.stockpileFixed;
+      dst.stockpileFixed += send * FIXED_SCALE;
+      dst.stockByGen[0] = dst.stockpileFixed;
+      return send;
+    }
+    const res = consumeNewestFromBuckets(src.stockByGen, units);
+    if (res.taken <= 0) return 0;
+    src.stockpileFixed = sumStockByGen(src.stockByGen);
+    for (let g = 0; g < res.byGen.length; g++) {
+      const q = res.byGen[g]!;
+      if (q > 0) dst.stockpileFixed = addStockAtGen(dst.stockByGen, g, q * FIXED_SCALE);
+    }
+    return res.taken;
+  }
+
+  /** Sync unlocked generations across all nations (auto-upgrading unlocked lines with -10% mastery drop). */
+  syncUnlockedGenerations(cohesionByTag?: ReadonlyMap<string, number>): boolean {
+    if (!this.equipmentGenerationsEnabled || !this.unlockedGenResolver) return false;
+    let anyChanged = false;
+    for (const tag of this.nationOrder) {
+      const n = this.nations.get(tag)!;
+      for (const eq of EQUIPMENT_LIST) {
+        const line = n.lines[eq];
+        const maxU = clampInt(this.unlockedGenResolver(tag, eq), 0, line.stockByGen.length - 1);
+        line.maxUnlockedGen = maxU;
+        if (line.lockGen !== null && line.lockGen > maxU) line.lockGen = maxU;
+        const desired = line.lockGen !== null ? line.lockGen : maxU;
+        if (desired !== line.activeGen) {
+          line.activeGen = desired;
+          if (line.factories > 0) {
+            line.masteryMicro = Math.max(MASTERY_INIT_MICRO, line.masteryMicro - MASTERY_GEN_SWITCH_DROP_MICRO);
+          }
+          anyChanged = true;
+        }
+      }
+    }
+    if (anyChanged && cohesionByTag) {
+      this.recomputeEconomyPreview(cohesionByTag);
+    }
+    return anyChanged;
+  }
+
+  /** Set or clear lockGen on a nation's production line (null = auto-follow highest unlocked generation). */
+  setLineLockGen(
+    tag: string,
+    eqType: EquipmentType,
+    lockGen: number | null,
+    cohesionByTag: ReadonlyMap<string, number>,
+  ): boolean {
+    if (!this.equipmentGenerationsEnabled) return false;
+    const n = this.nations.get(tag);
+    if (!n) return false;
+    const line = n.lines[eqType];
+    const maxU = this.unlockedGenResolver
+      ? clampInt(this.unlockedGenResolver(tag, eqType), 0, line.stockByGen.length - 1)
+      : line.maxUnlockedGen;
+    line.maxUnlockedGen = maxU;
+    const nextLock = lockGen === null ? null : clampInt(Math.trunc(lockGen), 0, maxU);
+    const desired = nextLock !== null ? nextLock : maxU;
+    if (nextLock === line.lockGen && desired === line.activeGen) return false;
+    line.lockGen = nextLock;
+    if (desired !== line.activeGen) {
+      line.activeGen = desired;
+      if (line.factories > 0) {
+        line.masteryMicro = Math.max(MASTERY_INIT_MICRO, line.masteryMicro - MASTERY_GEN_SWITCH_DROP_MICRO);
+      }
+    }
+    this.recomputeEconomyPreview(cohesionByTag);
+    return true;
   }
 
   private getMods(tag: string): IndustryLawTechMods {
@@ -306,8 +409,19 @@ export class IndustrySystem {
           spec.factoryKind === 'MIL'
             ? clampInt(FIXED_SCALE + m.factoryOutputModPermille + m.milOutputModPermille, 200, 3000)
             : clampInt(FIXED_SCALE + m.factoryOutputModPermille + (m.dockyardOutputModPermille ?? 0), 200, 3000);
+        const costPermille = this.equipmentGenerationsEnabled
+          ? getEquipmentGenSpec(eq, line.activeGen).unitCostPermille
+          : FIXED_SCALE;
         line.lastResourceMultPermille = resMult;
-        line.lastDailyUnitsFixed = calcLineDailyUnitsFixed(spec, line.factories, line.masteryMicro, coh, outMult, resMult);
+        line.lastDailyUnitsFixed = calcLineDailyUnitsFixed(
+          spec,
+          line.factories,
+          line.masteryMicro,
+          coh,
+          outMult,
+          resMult,
+          costPermille,
+        );
       }
 
       let remBuild = usableCiv - n.civTrade;
@@ -338,7 +452,8 @@ export class IndustrySystem {
       for (const eq of EQUIPMENT_LIST) {
         const line = n.lines[eq];
         if (line.factories <= 0) continue;
-        line.stockpileFixed += line.lastDailyUnitsFixed;
+        const targetGen = this.equipmentGenerationsEnabled ? line.activeGen : 0;
+        line.stockpileFixed = addStockAtGen(line.stockByGen, targetGen, line.lastDailyUnitsFixed);
         line.masteryMicro = stepMasteryMicro(line.masteryMicro, line.masteryMaxMicro);
       }
       // 2. Construction progress
@@ -360,6 +475,7 @@ export class IndustrySystem {
       n.queue = remainingQueue;
     }
 
+    this.syncUnlockedGenerations();
     this.recomputeEconomyPreview(cohesionByTag);
     return completed;
   }
@@ -495,24 +611,66 @@ export class IndustrySystem {
     return this.regionById.get(regionId)?.infra ?? 2;
   }
 
-  /** Consume up to `units` whole pieces of equipment from stockpile; returns actual units taken. */
-  consumeEquipment(tag: string, eqType: EquipmentType, units: number): number {
+  /** Consume up to `units` whole pieces preferring newest generation; returns count + weighted avgGenMilli. */
+  consumeEquipmentNewest(tag: string, eqType: EquipmentType, units: number): GenConsumeResult {
     const line = this.nations.get(tag)?.lines[eqType];
     const req = Math.max(0, Math.trunc(units));
-    if (!line || req <= 0) return 0;
-    const avail = Math.floor(line.stockpileFixed / FIXED_SCALE);
-    const taken = Math.min(avail, req);
-    if (taken > 0) {
-      line.stockpileFixed = Math.max(0, line.stockpileFixed - taken * FIXED_SCALE);
+    if (!line || req <= 0) return { taken: 0, avgGenMilli: 0, byGen: line ? new Array(line.stockByGen.length).fill(0) : [] };
+    if (!this.equipmentGenerationsEnabled) {
+      const avail = Math.floor(line.stockpileFixed / FIXED_SCALE);
+      const taken = Math.min(avail, req);
+      const byGen = new Array<number>(line.stockByGen.length).fill(0);
+      if (taken > 0) {
+        line.stockpileFixed = Math.max(0, line.stockpileFixed - taken * FIXED_SCALE);
+        line.stockByGen[0] = line.stockpileFixed;
+        byGen[0] = taken;
+      }
+      return { taken, avgGenMilli: 0, byGen };
     }
-    return taken;
+    const res = consumeNewestFromBuckets(line.stockByGen, req);
+    line.stockpileFixed = sumStockByGen(line.stockByGen);
+    return res;
   }
 
-  refundEquipment(tag: string, eqType: EquipmentType, units: number): void {
+  /** Consume up to `units` whole pieces strictly newer than `currentGenMilli` (for daily brigade retrofit). */
+  consumeEquipmentStrictlyNewer(tag: string, eqType: EquipmentType, units: number, currentGenMilli: number): GenConsumeResult {
+    const line = this.nations.get(tag)?.lines[eqType];
+    if (!line || !this.equipmentGenerationsEnabled) {
+      return { taken: 0, avgGenMilli: 0, byGen: line ? new Array(line.stockByGen.length).fill(0) : [] };
+    }
+    const res = consumeStrictlyNewerWhole(line.stockByGen, units, currentGenMilli);
+    if (res.taken > 0) line.stockpileFixed = sumStockByGen(line.stockByGen);
+    return res;
+  }
+
+  /** Consume up to `units` whole pieces of equipment from stockpile; returns actual units taken. */
+  consumeEquipment(tag: string, eqType: EquipmentType, units: number): number {
+    return this.consumeEquipmentNewest(tag, eqType, units).taken;
+  }
+
+  refundEquipmentAtGen(tag: string, eqType: EquipmentType, units: number, genIndex: number): void {
     const line = this.nations.get(tag)?.lines[eqType];
     const add = Math.max(0, Math.trunc(units));
     if (!line || add <= 0) return;
-    line.stockpileFixed += add * FIXED_SCALE;
+    const g = this.equipmentGenerationsEnabled ? clampInt(Math.trunc(genIndex), 0, line.stockByGen.length - 1) : 0;
+    line.stockpileFixed = addStockAtGen(line.stockByGen, g, add * FIXED_SCALE);
+  }
+
+  refundEquipment(tag: string, eqType: EquipmentType, units: number, genIndex = 0): void {
+    this.refundEquipmentAtGen(tag, eqType, units, genIndex);
+  }
+
+  getLineMaxUnlockedGen(tag: string, eqType: EquipmentType): number {
+    const line = this.nations.get(tag)?.lines[eqType];
+    if (!line || !this.equipmentGenerationsEnabled) return 0;
+    return this.unlockedGenResolver
+      ? clampInt(this.unlockedGenResolver(tag, eqType), 0, line.stockByGen.length - 1)
+      : line.maxUnlockedGen;
+  }
+
+  getStockByGenFixed(tag: string, eqType: EquipmentType): number[] {
+    const line = this.nations.get(tag)?.lines[eqType];
+    return line ? line.stockByGen.slice() : [];
   }
 
   getNationSummary(tag: string): { civ: number; mil: number; doc: number; steelNet: number; oilNet: number; rareNet: number } | null {
@@ -535,6 +693,10 @@ export class IndustrySystem {
     const lines: ProductionLineSnap[] = EQUIPMENT_LIST.map((eq) => {
       const l = n.lines[eq];
       const sp = EQUIPMENT_SPECS[eq];
+      const activeGen = this.equipmentGenerationsEnabled ? l.activeGen : 0;
+      const maxUnlockedGen = this.equipmentGenerationsEnabled ? l.maxUnlockedGen : 0;
+      const disp = getNationalEquipmentDisplay(n.tag, eq, activeGen);
+      const genSpec = getEquipmentGenSpec(eq, activeGen);
       return {
         type: eq,
         factories: l.factories,
@@ -546,6 +708,13 @@ export class IndustrySystem {
         needSteel: l.factories * sp.steelPerFac,
         needOil: l.factories * sp.oilPerFac,
         needRare: l.factories * sp.rarePerFac,
+        activeGen,
+        maxUnlockedGen,
+        lockGen: this.equipmentGenerationsEnabled ? l.lockGen : null,
+        activeModelNameZh: disp.nameZh,
+        activeModelYear: disp.year,
+        unitCostPermille: this.equipmentGenerationsEnabled ? genSpec.unitCostPermille : FIXED_SCALE,
+        stockByGenFixed: l.stockByGen.slice(),
       };
     });
 
@@ -641,6 +810,10 @@ export class IndustrySystem {
         const l = n.lines[eq];
         mix(l.factories ^ l.masteryMicro);
         mix(l.stockpileFixed);
+        if (this.equipmentGenerationsEnabled) {
+          mix(l.activeGen + ((l.lockGen ?? -1) << 8));
+          for (let g = 0; g < l.stockByGen.length; g++) mix(l.stockByGen[g]!);
+        }
       }
       mix(n.queue.length);
       for (const p of n.queue) {
@@ -663,11 +836,20 @@ export class IndustrySystem {
     this.nationOrder.push(tag);
     const lines = {} as Record<EquipmentType, LineState>;
     for (const eq of EQUIPMENT_LIST) {
+      const initFixed = eq === 'INF_EQ' ? 1200 * FIXED_SCALE : 200 * FIXED_SCALE;
+      const stockByGen = createStockByGen(eq, initFixed);
+      const maxU = this.equipmentGenerationsEnabled && this.unlockedGenResolver
+        ? clampInt(this.unlockedGenResolver(tag, eq), 0, stockByGen.length - 1)
+        : 0;
       lines[eq] = {
         factories: 0,
         masteryMicro: MASTERY_INIT_MICRO,
         masteryMaxMicro: MASTERY_MAX_INIT_MICRO,
-        stockpileFixed: eq === 'INF_EQ' ? 1200 * FIXED_SCALE : 200 * FIXED_SCALE,
+        stockpileFixed: initFixed,
+        stockByGen,
+        activeGen: maxU,
+        maxUnlockedGen: maxU,
+        lockGen: null,
         lastDailyUnitsFixed: 0,
         lastResourceMultPermille: FIXED_SCALE,
       };
@@ -724,12 +906,21 @@ export class IndustrySystem {
     return true;
   }
 
-  addEquipmentImmediate(tag: string, eqType: EquipmentType, units: number): void {
+  addEquipmentImmediate(tag: string, eqType: EquipmentType, units: number, genIndex?: number): void {
     const n = this.nations.get(tag);
     if (!n || units === 0) return;
     const line = n.lines[eqType];
     if (!line) return;
-    line.stockpileFixed = Math.max(0, line.stockpileFixed + Math.trunc(units) * FIXED_SCALE);
+    const delta = Math.trunc(units);
+    if (delta > 0) {
+      const g = this.equipmentGenerationsEnabled
+        ? clampInt(genIndex ?? line.activeGen, 0, line.stockByGen.length - 1)
+        : 0;
+      line.stockpileFixed = addStockAtGen(line.stockByGen, g, delta * FIXED_SCALE);
+    } else {
+      const remove = -delta;
+      this.consumeEquipmentNewest(tag, eqType, remove);
+    }
   }
 
   transferRegionsByProvinces(

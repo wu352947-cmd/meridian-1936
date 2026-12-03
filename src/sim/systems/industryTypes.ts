@@ -77,6 +77,8 @@ export const MASTERY_SCALE = 1_000_000;
 export const MASTERY_INIT_MICRO = 300_000;      // 30.0%
 export const MASTERY_MAX_INIT_MICRO = 750_000;  // 75.0%
 export const MASTERY_DAILY_GAIN_MICRO = 12_000; // 0.012
+/** Sandbox S4: absolute mastery drop when switching a production line to another generation (-10%, floor 30%). */
+export const MASTERY_GEN_SWITCH_DROP_MICRO = 100_000;
 
 export const TRADE_UNITS_PER_CIV = 8;
 export const SEA_CONVOYS_PER_LOT = 2;
@@ -122,6 +124,20 @@ export interface ProductionLineSnap {
   needSteel: number;
   needOil: number;
   needRare: number;
+  /** Sandbox S4: currently produced generation index (0 = 1936 baseline). */
+  activeGen: number;
+  /** Sandbox S4: highest unlocked generation index for this nation & equipment type. */
+  maxUnlockedGen: number;
+  /** Sandbox S4: null = auto-follow highest unlocked gen; number = locked generation index. */
+  lockGen: number | null;
+  /** Sandbox S4: national (or fallback generic) display name for activeGen. */
+  activeModelNameZh: string;
+  /** Sandbox S4: historical/game year for activeGen. */
+  activeModelYear: number;
+  /** Sandbox S4: unit IC cost multiplier in permille for activeGen (1000 = 1.00x). */
+  unitCostPermille: number;
+  /** Sandbox S4: stockpile per generation index in fixed x1000 (sum === stockpileFixed). */
+  stockByGenFixed: number[];
 }
 
 export interface RegionDynamicSnap {

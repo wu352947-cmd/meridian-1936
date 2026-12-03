@@ -3,6 +3,7 @@
  * Pure JSON-serializable payloads for replayability and desync-free simulation.
  */
 import type { SimSpeed } from './ClockCalendar';
+import type { RulesConfig } from './RulesConfig';
 import type { BrigadeType } from '../data/brigadeTemplates';
 import type { DivisionKind } from '../data/divisionKinds';
 import type { ArmyPosture } from '../systems/armyTypes';
@@ -21,6 +22,7 @@ export type CommandType =
   | 'CANCEL_CONSTRUCTION'
   | 'REORDER_CONSTRUCTION'
   | 'SET_LINE_FACTORIES'
+  | 'SET_LINE_LOCK_GEN'
   | 'SWITCH_PRODUCTION_LINE'
   | 'TOGGLE_AUTO_TRADE'
   | 'SET_GOVERNANCE_LAW'
@@ -106,6 +108,8 @@ export interface InitScenarioPayload {
   demoRecall?: number;
   stressPreset?: string;
   demoToe?: 'custom' | 'train' | 'reorg';
+  /** Sandbox S4: optional RulesConfig overrides (defaults to both flags enabled). */
+  rules?: Partial<RulesConfig>;
 }
 
 export interface SelectCountryPayload {
@@ -141,6 +145,11 @@ export interface ReorderConstructionPayload {
 export interface SetLineFactoriesPayload {
   eqType: EquipmentType;
   factories: number;
+}
+
+export interface SetLineLockGenPayload {
+  eqType: EquipmentType;
+  lockGen: number | null;
 }
 
 export interface SwitchProductionLinePayload {
@@ -356,6 +365,7 @@ export type GameCommandPayload =
   | CancelConstructionPayload
   | ReorderConstructionPayload
   | SetLineFactoriesPayload
+  | SetLineLockGenPayload
   | SwitchProductionLinePayload
   | ToggleAutoTradePayload
   | SetGovernanceLawPayload

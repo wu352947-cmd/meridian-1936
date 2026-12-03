@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { YEAR_TICKS_365 } from '../src/sim/core/ClockCalendar';
+import { LEGACY_S3_RULES_CONFIG } from '../src/sim/core/RulesConfig';
 import { SimEngine } from '../src/sim/core/SimEngine';
 import { getSimProvince } from '../src/sim/data/provinces1936';
 
@@ -31,7 +32,7 @@ describe('Sandbox Batch S2 — Idle Brigade Skip, Spatial Index & Batched Land C
   });
 
   it('2. resolves batched land combat with lazy battle snapshots & exact breakdown materialization', () => {
-    const eng = new SimEngine(19360101, 'GER');
+    const eng = new SimEngine(19360101, 'GER', LEGACY_S3_RULES_CONFIG);
     eng.resetScenario({ scenarioId: '1936', countryTag: 'GER', seed: 19360101, mockWar: 'GER_POL', paused: true });
 
     // Advance 6 ticks during active combat and verify snapshots materialize cleanly with full breakdown factors
@@ -54,7 +55,7 @@ describe('Sandbox Batch S2 — Idle Brigade Skip, Spatial Index & Batched Land C
   });
 
   it('3. preserves exact S1 1-year state hash and skips majority of non-engaged brigades under late_war stress', () => {
-    const eng1yr = new SimEngine(19360101, 'GER');
+    const eng1yr = new SimEngine(19360101, 'GER', LEGACY_S3_RULES_CONFIG);
     eng1yr.stepMany(YEAR_TICKS_365);
     expect(eng1yr.computeStateHashHex()).toBe(S1_REF_HASH_1YR_GER);
 
