@@ -6,6 +6,11 @@ import { dateStringToTick, formatDateIso, TICKS_PER_DAY, tickToDate, type SimSpe
 import { clampInt, FIXED_SCALE, mulFixed } from './FixedMath';
 import { resolveRulesConfig, type RulesConfig } from './RulesConfig';
 import {
+  migrateArmySaveState,
+  type LegacySavePayload,
+  type MigratedSavePayload,
+} from './SaveMigration';
+import {
   CommandQueue,
   type AssignBrigadeArmyPayload,
   type AssignCommanderPayload,
@@ -1985,6 +1990,30 @@ export class SimEngine {
 
   getRulesConfig(): Readonly<RulesConfig> {
     return this.rules;
+  }
+
+  /** Export versioned save payload (v5: includes army hierarchy + per-generation industry lines). */
+  exportSaveState(): MigratedSavePayload {
+    const armySave = this.army.exportSaveState();
+    return {
+      ...armySave,
+      industryLines: this.industry.exportSaveLines(),
+    };
+  }
+
+  /** Import and migrate a v1..v5 save payload into both ArmySystem and IndustrySystem deterministically. */
+  importSaveState(raw: LegacySavePayload): MigratedSavePayload {
+    const migrated = migrateArmySaveState(raw);
+    this.army.importSaveState(migrated);
+    if (migrated.industryLines) {
+      this.industry.importSaveLines(migrated.industryLines, this.getCohesionMap());
+    }
+    this.recomputeSupplyNetwork(false);
+    this.refreshBrigadeSupplyPreview();
+    this.syncNationsFromSystems();
+    this.industryRevision += 1;
+    this.armyRevision += 1;
+    return migrated;
   }
 
   declareMockWar(tagA: string, tagB: string): void {

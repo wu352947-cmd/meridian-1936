@@ -1846,7 +1846,11 @@ export class ArmySystem {
           : null,
         arrow: a.arrow ? { ...a.arrow, waypointProvIds: [...a.arrow.waypointProvIds] } : null,
       })),
-      brigades: this.brigades.map((b) => ({ ...b, path: [...b.path] })),
+      brigades: this.brigades.map((b) => ({
+        ...b,
+        path: [...b.path],
+        ...(b.eqGenMilli ? { eqGenMilli: { ...b.eqGenMilli } } : {}),
+      })),
       divisions: this.divisions.map((d) => ({ ...d, brigadeIds: [...d.brigadeIds] })),
       armyGroups: this.armyGroups.map((g) => ({ ...g, armyIds: [...g.armyIds] })),
       divisionTemplates: this.templateStore.exportAll(),
@@ -1855,6 +1859,15 @@ export class ArmySystem {
         divisionSlots: o.divisionSlots ? [...o.divisionSlots] : undefined,
         slotEquipRatioPermille: o.slotEquipRatioPermille ? [...o.slotEquipRatioPermille] : undefined,
         equipmentTaken: { ...o.equipmentTaken },
+        ...(o.equipmentTakenByGen
+          ? {
+              equipmentTakenByGen: Object.fromEntries(
+                Object.entries(o.equipmentTakenByGen).map(([k, arr]) => [k, arr ? [...arr] : []]),
+              ),
+            }
+          : {}),
+        ...(o.equipmentGenMilli ? { equipmentGenMilli: { ...o.equipmentGenMilli } } : {}),
+        ...(o.slotEquipGenMilli ? { slotEquipGenMilli: o.slotEquipGenMilli.map((m) => ({ ...m })) } : {}),
       })),
       overseasPools: this.overseasPools.map((p) => ({ ...p, divisions: p.divisions.map((s) => ({ ...s })) })),
       overseasRecalls: this.overseasRecalls.map((r) => ({ ...r })),
@@ -1864,7 +1877,11 @@ export class ArmySystem {
 
   importSaveState(raw: LegacySavePayload): MigratedSavePayload {
     const migrated = migrateArmySaveState(raw);
-    this.brigades = migrated.brigades.map((b) => ({ ...b, path: [...b.path] }));
+    this.brigades = migrated.brigades.map((b) => ({
+      ...b,
+      path: [...b.path],
+      ...(b.eqGenMilli ? { eqGenMilli: { ...b.eqGenMilli } } : {}),
+    }));
     this.brigadeById.clear();
     let maxBrigId = 0;
     for (const b of this.brigades) {

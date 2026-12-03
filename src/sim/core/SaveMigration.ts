@@ -7,6 +7,7 @@
  */
 import { DIVISION_KIND_SPECS, inferDivisionKindFromTemplates } from '../data/divisionKinds';
 import { BUILTIN_DIVISION_TEMPLATE_SPECS } from '../data/divisionTemplateRules';
+import { getEquipmentGenList } from '../data/equipmentGenerations';
 import type {
   ArmyGroupState,
   ArmyState,
@@ -20,8 +21,33 @@ import type {
   TrainingOrderState,
 } from '../systems/armyTypes';
 import { mergeLegacyFrontlines } from '../systems/armyOrderSystem';
+import { initBrigadeEqGenMilli } from '../systems/equipmentRetrofit';
+import { createStockByGen, sumStockByGen } from '../systems/industryGenHelper';
+import { MASTERY_MAX_INIT_MICRO, type EquipmentType } from '../systems/industryTypes';
 
-export const SAVE_SCHEMA_VERSION = 4;
+export const SAVE_SCHEMA_VERSION = 5;
+
+export interface LegacyProductionLineSaveRecord {
+  type: EquipmentType;
+  factories: number;
+  masteryMicro: number;
+  masteryMaxMicro?: number;
+  stockpileFixed: number;
+  stockByGen?: number[];
+  activeGen?: number;
+  lockGen?: number | null;
+}
+
+export interface MigratedProductionLineRecord {
+  type: EquipmentType;
+  factories: number;
+  masteryMicro: number;
+  masteryMaxMicro: number;
+  stockpileFixed: number;
+  stockByGen: number[];
+  activeGen: number;
+  lockGen: number | null;
+}
 
 export type ArmyPostureCompat = 'advance' | 'hold';
 
@@ -53,6 +79,8 @@ export interface LegacySavePayload {
   overseasPools?: OverseasPoolState[];
   overseasRecalls?: OverseasRecallOrderState[];
   generalMobilizedTags?: string[];
+  /** Sandbox S4 (v5): optional per-nation production lines (v4 carries stockpileFixed only; v5 carries stockByGen & lockGen). */
+  industryLines?: Record<string, LegacyProductionLineSaveRecord[]>;
 }
 
 export interface MigratedArmyRecord extends ArmyState {
@@ -70,6 +98,7 @@ export interface MigratedSavePayload {
   overseasPools: OverseasPoolState[];
   overseasRecalls: OverseasRecallOrderState[];
   generalMobilizedTags: string[];
+  industryLines?: Record<string, MigratedProductionLineRecord[]>;
   migratedFromVersion: number;
 }
 
@@ -130,6 +159,8 @@ export function migrateArmySaveState(raw: LegacySavePayload): MigratedSavePayloa
       path: [...b.path],
       encircled: Boolean(b.encircled),
       encircledDays: typeof b.encircledDays === 'number' ? Math.max(0, Math.trunc(b.encircledDays)) : 0,
+      // v4 -> v5: legacy saves default every brigade eqGenMilli to 0 (gen0); v5 preserves saved eqGenMilli
+      eqGenMilli: initBrigadeEqGenMilli(b.template, fromVer >= 5 ? b.eqGenMilli : undefined),
     };
     brigById.set(copy.id, copy);
     return copy;
@@ -231,7 +262,7 @@ export function migrateArmySaveState(raw: LegacySavePayload): MigratedSavePayloa
     }
   }
 
-  // v3 -> v4: preserve in-progress training orders intact and inject builtin templates per owner
+  // v3 -> v4 -> v5: preserve in-progress training orders intact and inject builtin templates per owner
   const training: TrainingOrderState[] = Array.isArray(raw.training)
     ? raw.training.map((o) => ({
         ...o,
@@ -240,6 +271,17 @@ export function migrateArmySaveState(raw: LegacySavePayload): MigratedSavePayloa
         divisionSlots: Array.isArray(o.divisionSlots) ? [...o.divisionSlots] : undefined,
         slotEquipRatioPermille: Array.isArray(o.slotEquipRatioPermille) ? [...o.slotEquipRatioPermille] : undefined,
         equipmentTaken: { ...o.equipmentTaken },
+        ...(fromVer >= 5 && o.equipmentTakenByGen
+          ? {
+              equipmentTakenByGen: Object.fromEntries(
+                Object.entries(o.equipmentTakenByGen).map(([k, arr]) => [k, Array.isArray(arr) ? [...arr] : []]),
+              ),
+            }
+          : {}),
+        ...(fromVer >= 5 && o.equipmentGenMilli ? { equipmentGenMilli: { ...o.equipmentGenMilli } } : {}),
+        ...(fromVer >= 5 && Array.isArray(o.slotEquipGenMilli)
+          ? { slotEquipGenMilli: o.slotEquipGenMilli.map((m) => ({ ...m })) }
+          : {}),
       }))
     : [];
 
@@ -281,6 +323,43 @@ export function migrateArmySaveState(raw: LegacySavePayload): MigratedSavePayloa
     }
   }
 
+  // v4 -> v5: migrate per-nation production lines (v4 stockpileFixed -> gen0 bucket, lockGen=null, auto-follow)
+  let industryLines: Record<string, MigratedProductionLineRecord[]> | undefined;
+  if (raw.industryLines && typeof raw.industryLines === 'object') {
+    industryLines = {};
+    for (const [tag, list] of Object.entries(raw.industryLines)) {
+      if (!Array.isArray(list)) continue;
+      industryLines[tag] = list.map((rec) => {
+        const genCount = getEquipmentGenList(rec.type).length;
+        let stockByGen: number[];
+        let activeGen = 0;
+        let lockGen: number | null = null;
+        if (fromVer >= 5 && Array.isArray(rec.stockByGen) && rec.stockByGen.length > 0) {
+          stockByGen = new Array<number>(genCount).fill(0);
+          for (let g = 0; g < Math.min(genCount, rec.stockByGen.length); g++) {
+            stockByGen[g] = Math.max(0, Math.trunc(rec.stockByGen[g] ?? 0));
+          }
+          activeGen = Math.max(0, Math.min(genCount - 1, Math.trunc(rec.activeGen ?? 0)));
+          lockGen = typeof rec.lockGen === 'number'
+            ? Math.max(0, Math.min(genCount - 1, Math.trunc(rec.lockGen)))
+            : null;
+        } else {
+          stockByGen = createStockByGen(rec.type, rec.stockpileFixed);
+        }
+        return {
+          type: rec.type,
+          factories: Math.max(0, Math.trunc(rec.factories)),
+          masteryMicro: Math.max(0, Math.trunc(rec.masteryMicro)),
+          masteryMaxMicro: Math.max(300_000, Math.trunc(rec.masteryMaxMicro ?? MASTERY_MAX_INIT_MICRO)),
+          stockpileFixed: sumStockByGen(stockByGen),
+          stockByGen,
+          activeGen,
+          lockGen,
+        };
+      });
+    }
+  }
+
   return {
     version: SAVE_SCHEMA_VERSION,
     armies,
@@ -294,6 +373,7 @@ export function migrateArmySaveState(raw: LegacySavePayload): MigratedSavePayloa
       : [],
     overseasRecalls: Array.isArray(raw.overseasRecalls) ? raw.overseasRecalls.map((r) => ({ ...r })) : [],
     generalMobilizedTags: Array.isArray(raw.generalMobilizedTags) ? [...raw.generalMobilizedTags] : [],
+    ...(industryLines ? { industryLines } : {}),
     migratedFromVersion: fromVer,
   };
 }

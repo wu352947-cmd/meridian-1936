@@ -3,6 +3,7 @@
  * Pure TypeScript — zero DOM/PIXI references.
  */
 import { clampInt, FIXED_SCALE } from '../core/FixedMath';
+import type { MigratedProductionLineRecord } from '../core/SaveMigration';
 import {
   getEquipmentGenSpec,
   getNationalEquipmentDisplay,
@@ -805,6 +806,55 @@ export class IndustrySystem {
       deals: n.deals.slice(),
       regions,
     };
+  }
+
+  exportSaveLines(): Record<string, MigratedProductionLineRecord[]> {
+    const out: Record<string, MigratedProductionLineRecord[]> = {};
+    for (const tag of this.nationOrder) {
+      const n = this.nations.get(tag);
+      if (!n) continue;
+      out[tag] = EQUIPMENT_LIST.map((eq) => {
+        const l = n.lines[eq];
+        return {
+          type: eq,
+          factories: l.factories,
+          masteryMicro: l.masteryMicro,
+          masteryMaxMicro: l.masteryMaxMicro,
+          stockpileFixed: l.stockpileFixed,
+          stockByGen: l.stockByGen.slice(),
+          activeGen: l.activeGen,
+          lockGen: l.lockGen,
+        };
+      });
+    }
+    return out;
+  }
+
+  importSaveLines(
+    linesByTag: Readonly<Record<string, readonly MigratedProductionLineRecord[]>>,
+    cohesionByTag: ReadonlyMap<string, number>,
+  ): void {
+    for (const [tag, records] of Object.entries(linesByTag)) {
+      const n = this.nations.get(tag);
+      if (!n) continue;
+      for (const rec of records) {
+        const l = n.lines[rec.type];
+        if (!l) continue;
+        l.factories = Math.max(0, Math.trunc(rec.factories));
+        l.masteryMicro = Math.max(MASTERY_INIT_MICRO, Math.trunc(rec.masteryMicro));
+        l.masteryMaxMicro = Math.max(MASTERY_INIT_MICRO, Math.trunc(rec.masteryMaxMicro));
+        const nextBuckets = new Array<number>(l.stockByGen.length).fill(0);
+        for (let g = 0; g < Math.min(nextBuckets.length, rec.stockByGen.length); g++) {
+          nextBuckets[g] = Math.max(0, Math.trunc(rec.stockByGen[g] ?? 0));
+        }
+        l.stockByGen = nextBuckets;
+        l.stockpileFixed = sumStockByGen(nextBuckets);
+        l.lockGen = rec.lockGen === null ? null : clampInt(rec.lockGen, 0, nextBuckets.length - 1);
+        l.activeGen = clampInt(rec.activeGen, 0, nextBuckets.length - 1);
+      }
+    }
+    this.syncUnlockedGenerations();
+    this.recomputeEconomyPreview(cohesionByTag);
   }
 
   mixHash(mix: (v: number) => void): void {

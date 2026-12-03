@@ -15,8 +15,8 @@ import { ArmySystem } from '../src/sim/systems/armySystem';
 const S2_REF_HASH_1YR_GER = 'b10d03159ba3678d';
 
 describe('Sandbox S3 — Save Migration v3→v4 & 1-Year Determinism', () => {
-  it('1. migrates v3 saves to v4: injects builtin templates, sets existing divisions templateId=null, preserves single-brigade training', () => {
-    expect(SAVE_SCHEMA_VERSION).toBe(4);
+  it('1. migrates v3 saves to v4+: injects builtin templates, sets existing divisions templateId=null, preserves single-brigade training', () => {
+    expect(SAVE_SCHEMA_VERSION).toBeGreaterThanOrEqual(4);
 
     const src = new ArmySystem();
     src.reset();
@@ -44,7 +44,7 @@ describe('Sandbox S3 — Save Migration v3→v4 & 1-Year Determinism', () => {
     };
 
     const migrated = migrateArmySaveState(legacyV3);
-    expect(migrated.version).toBe(4);
+    expect(migrated.version).toBe(SAVE_SCHEMA_VERSION);
     expect(migrated.migratedFromVersion).toBe(3);
 
     // Every existing v3 division receives templateId = null
