@@ -45,3 +45,12 @@
 - **SOV（苏维埃联盟）**：俄文维基 1936-01-01 红军步兵师总表（CC BY-SA 4.0）、RKKA.ru（RGVA ф.40442 оп.2а д.121 索引）及《哈桑湖之战》ОКДВА 1937-01-01 编成节选（均标 `verified: false` 待一手档案复核）
 - **POL（波兰）**：波兰文维基 *Wojsko Polskie (II RP)*（CC BY-SA 4.0）及 wp39.struktury.net *Wielkie jednostki kawalerii 1930–1936*
 - **ITA（意大利）**：Baldelli, Istituto del Nastro Azzurro / CESVAM（1934 巴伊斯特罗基陆军编制及 1936-06-02“特伦托”摩托化师组建史料）
+
+---
+
+## 5. 1936–1945 主要国家制式装备世代名称与服役年份参考出处（Equipment Generations）
+
+沙盘批 S4 的 6 大国（`GER / FRA / GBR / SOV / POL / ITA`）陆军装备历史通称与列装年份仅引用开放历史百科与博物馆公开条目（逐条完整出处 URL 见 [docs/SANDBOX_S4_SOURCES.md](docs/SANDBOX_S4_SOURCES.md)；全部战斗/造价倍率与补给权重为本作原创设计值）：
+
+- **The Tank Museum (Bovington, UK)**：公开馆藏战车档案（Panzer III、Matilda II、Cromwell、T-34 等公开网页条目）
+- **Wikipedia（CC BY-SA 4.0）**：各主要参战国 1936–1945 制式步兵火器、野战火炮、军用卡车与装甲战车公开条目（详见 `docs/SANDBOX_S4_SOURCES.md` 逐项列表）
